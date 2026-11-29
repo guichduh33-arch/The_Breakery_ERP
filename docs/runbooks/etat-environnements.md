@@ -26,6 +26,30 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 29 novembre 2026, 21 h 30 — annulation d'un bon corrigé (`cancel_purchase_order` v2), back-office `54bffbb6`
+
+Relevé du 29 novembre 2026, de 20 h 35 à 21 h 35, UTC+8. Base de production et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK. Observé
+directement, sauf les lignes rapportées par GitHub.
+
+Motif : livrer la PR #794. Un bon passé par « Correct order » (ADR-050), ou dont
+les réceptions étaient annulées, ne pouvait plus être annulé.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `54bffbb6` | `ci.yml` run `46260442405` (push) vert. `pgtap-pr.yml` run `46263389944` (`workflow_dispatch`) vert | Rapporté par GitHub |
+| Base de production, avant publication | Corps live de `cancel_purchase_order_v1` identique à celui relevé sur dev. Partie additive appliquée sous la version `20261129203957` (`cancel_purchase_order_v2_additive`), avec `SET LOCAL lock_timeout = '5s'` : `_v2` présente, exécutable par `authenticated`, pas par `anon` ; `md5` de sa définition (retours chariot retirés) `b5269ca8…`, égal au dev | — |
+| Publication | `production-backoffice.yml`, run `46267327598`, approuvé par Mamat, terminé en succès à 21 h 27 | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-D1SO9bA8.js` ; sur 334 fichiers JS parcourus, un cite `cancel_purchase_order_v2` et `PO_HAS_PAYMENT`, aucun ne cite `_v1` ; référence Supabase de production seule, aucune de dev | Lecture des fichiers servis ; aucune annulation faite dans l'interface de production |
+| Retrait | Aucune fonction ni vue ne citait `_v1`. Retrait appliqué sous la version `20261129212941` (`cancel_purchase_order_v2_drop_v1`), avec `SET LOCAL lock_timeout = '5s'`. Après : seule `_v2` reste, pas exécutable par `anon` | — |
+
+Effet attendu : le bouton « Cancel » d'un bon `pending` apparaît dès qu'aucune
+réception active ni aucun paiement non contre-passé ne reste. Un onglet ouvert
+avant la publication appelle `_v1`, supprimée, jusqu'à son rechargement.
+
+Retour : republier `3d315d2e` exige d'abord de recréer `_v1` depuis la
+migration qui l'a introduite ; ce geste n'a pas été essayé.
+
 ## Complément du 29 novembre 2026, 18 h 27 — arrondi bancaire sur 4960 (ADR-051), back-office `3d315d2e`
 
 Relevé du 29 novembre 2026, de 18 h 05 à 18 h 30, UTC+8. Base de production et
