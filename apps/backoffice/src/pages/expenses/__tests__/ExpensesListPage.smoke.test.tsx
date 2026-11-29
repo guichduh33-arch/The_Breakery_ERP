@@ -157,6 +157,22 @@ describe('ExpensesListPage', () => {
     expect(screen.getByTestId('counter-all')).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('marks an expense capitalised as equipment, and only that one', () => {
+    currentPerms = new Set(['expenses.read', 'expenses.create']);
+    const row = ROWS[1];
+    if (row === undefined) throw new Error('fixture row missing');
+    row.asset_type = 'equipment';
+    try {
+      renderPage();
+      const badges = screen.getAllByTestId('expense-equipment-badge');
+      expect(badges).toHaveLength(1);
+      expect(badges[0]).toHaveTextContent('Equipment');
+      expect(badges[0]).toHaveAttribute('title', expect.stringMatching(/depreciated, not expensed/));
+    } finally {
+      row.asset_type = null;
+    }
+  });
+
   it('shows the New expense CTA when create permission is granted', () => {
     currentPerms = new Set(['expenses.read', 'expenses.create']);
     renderPage();
