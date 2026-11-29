@@ -26,6 +26,35 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 29 novembre 2026, 18 h 27 — arrondi bancaire sur 4960 (ADR-051), back-office `3d315d2e`
+
+Relevé du 29 novembre 2026, de 18 h 05 à 18 h 30, UTC+8. Base de production et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK. Un shift
+était ouvert en production au relevé. Observé directement, sauf les lignes
+rapportées par GitHub ou par une autre session.
+
+Motif : inventaire de ce qui est fusionné sur `master` sans être en production.
+Seul écart trouvé : la PR #791 (migration `20261129000001_bank_reconciliation_rounding`
+et écrans de rapprochement bancaire). Depuis `bda02a30`, la caisse et les tablettes
+n'ont reçu qu'un numéro de version Android (APK déjà installée) et des lignes de
+types sans effet d'exécution : aucune installation nécessaire.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `3d315d2e` | `ci.yml` run `46226365630` (push) vert. `pgtap-pr.yml` run `46246523006` (`workflow_dispatch`) vert, onze jobs en succès | Rapporté par GitHub |
+| Base de production, avant publication | Partie additive appliquée par une autre session sous la version `20261129174550` (`bank_reconciliation_rounding_additive`) : compte `4960` « Rounding differences » présent, `bank_reconciliation_post_v7` et `_v6` présentes, ni l'une ni l'autre exécutable par `anon` | Geste de l'autre session, non rejoué ici |
+| Premier essai de publication | `production-backoffice.yml`, run `46249022883` : échec à l'envoi vers Vercel (`fetch failed` après cinq minutes). Le domaine servait encore `index-D2GPMsbq.js` (`51e0907e`), qui appelle `_v6` | Rapporté par GitHub ; relevé du bundle servi fait ici |
+| Publication | `production-backoffice.yml`, run `46251302675`, approuvé par Mamat, job `publish` vert à 18 h 23 | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-CvcKJHck.js` ; ses 307 fichiers citent `bank_reconciliation_post_v7`, aucun `_v6` ; référence Supabase de production seule, aucune de dev | Lecture des fichiers servis ; aucun rapprochement passé dans l'interface de production |
+| Retrait | Aucune fonction ni vue ne citait `_v6`. Retrait appliqué par MCP sous la version `20261129182712` (`bank_reconciliation_rounding_drop_v6`), avec `SET LOCAL lock_timeout = '5s'`. Après : seule `_v7` reste, exécutable par `authenticated`, pas par `anon` ; `md5` de sa définition (retours chariot retirés) `33d16403…`, égal au dev | — |
+
+Effet attendu : un écart d'arrondi de moins d'un rupiah se solde sur le compte
+`4960` au rapprochement. Un onglet ouvert avant la publication appelle `_v6`,
+supprimée, jusqu'à son rechargement.
+
+Retour : republier `51e0907e` exige d'abord de recréer `_v6` depuis la
+migration qui l'a introduite ; ce geste n'a pas été essayé.
+
 ## Complément du 29 novembre 2026, 10 h 12 — back-office `51e0907e` publié (terminaux POS, correction guidée des bons de commande)
 
 Relevé du 29 novembre 2026, UTC+8. Back-office de production seul ; aucune
