@@ -1,4 +1,4 @@
--- 20261130000002_cash_safe_wallet_retire.sql
+-- 20261130000003_cash_safe_wallet_retire.sql
 --
 -- Retrait des versions remplacées par 20261130000001_cash_safe_wallet.sql.
 -- En production, à appliquer APRÈS la publication du back-office qui appelle

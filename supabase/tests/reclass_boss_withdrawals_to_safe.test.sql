@@ -10,7 +10,7 @@ SELECT pg_temp.authenticate_pin('00000000-0000-0000-0000-000000000001');
 CREATE OR REPLACE FUNCTION public.has_permission(p_uid uuid, p_perm text)
 RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
 
-SELECT plan(14);
+SELECT plan(18);
 
 DO $$
 BEGIN
@@ -51,9 +51,13 @@ SELECT is(
      AND metadata->>'movement_type' = 'boss_withdrawal_safe_reclass'),
   0, 'refused batch writes nothing');
 
--- 3. Passage réel.
+-- 3. Passage réel. Soldes lus AVANT par la RPC de la page Cash Treasury.
 DO $$
 BEGIN
+  PERFORM set_config('rc.undepo_before', (SELECT balance::text FROM get_cash_wallet_balances_v5()
+    WHERE account_code = '1110'), true);
+  PERFORM set_config('rc.safe_before', (SELECT balance::text FROM get_cash_wallet_balances_v5()
+    WHERE account_code = '11101'), true);
   PERFORM reclass_boss_withdrawals_to_safe_v1(ARRAY[current_setting('rc.boss')::uuid], false,
                                               current_setting('rc.actor')::uuid);
   PERFORM set_config('rc.new', (SELECT id FROM journal_entries
@@ -77,6 +81,24 @@ SELECT is(
   (SELECT entry_date FROM journal_entries WHERE id = current_setting('rc.new')::uuid),
   (SELECT entry_date FROM journal_entries WHERE id = current_setting('rc.boss')::uuid),
   'reclass keeps the date of the withdrawal');
+SELECT is(
+  (SELECT total_debit = total_credit AND total_debit = 120000
+          AND created_by = current_setting('rc.actor')::uuid
+     FROM journal_entries WHERE id = current_setting('rc.new')::uuid),
+  true, 'reclass entry is balanced and created by the actor profile');
+SELECT is(
+  (SELECT balance FROM get_cash_wallet_balances_v5() WHERE account_code = '11101')
+    - current_setting('rc.safe_before')::numeric,
+  120000::numeric, 'the Safe balance shown in Cash Treasury rises by the withdrawal');
+SELECT is(
+  (SELECT balance FROM get_cash_wallet_balances_v5() WHERE account_code = '1110'),
+  current_setting('rc.undepo_before')::numeric, 'Undeposited 1110 does not move');
+SELECT ok(
+  EXISTS (SELECT 1 FROM audit_logs
+           WHERE action = 'accounting.boss_withdrawal_safe_reclass.posted'
+             AND actor_id = current_setting('rc.actor')::uuid
+             AND entity_id = current_setting('rc.new')::uuid),
+  'the reclass is audited with the actor profile');
 
 -- 4. Rejeu refusé, droits.
 SELECT throws_ok(

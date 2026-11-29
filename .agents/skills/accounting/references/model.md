@@ -140,6 +140,7 @@ SELECT code, name, account_class, is_active, is_postable, cash_flow_section
 | Code | Nom | Classe | Notes |
 |------|-----|--------|-------|
 | **1110** | Cash on Hand | 1 asset | Caisse shift ; `CASH_WALLET_UNDEPOSITED` |
+| **11101** | Undeposited Funds – Safe | 1 asset | Coffre physique (décision de Mamat du 2026-11-30) ; `CASH_WALLET_SAFE`, alimenté et vidé par les seuls mouvements de coffre ; code à 5 chiffres parce que 1110 à 1119 sont pris, le préfixe `111` le garde en trésorerie |
 | **1111** | Petty Cash | 1 asset | `CASH_WALLET_PETTY`, `EXPENSE_CASH_OUT` |
 | **1112** | Bank Mandiri (current account) | 1 asset | `CASH_MOVEMENT_BANK`, `SALE_PAYMENT_TRANSFER` (vente et règlement B2B par virement) ; `B2B_PAYMENT_BANK` n'est plus lue par aucun émetteur |
 | **1115** | Cash - QRIS Clearing | 1 asset | `SALE_PAYMENT_QRIS` |
@@ -228,7 +229,7 @@ Toutes `SECURITY DEFINER`, la plupart perm-gatées et audit-logged.
 | `get_pb1_report` | month, year | `reports.financial.read` | rapport mensuel PB1 |
 | `update_account_active` | account_id, is_active | `accounting.coa.write` SUPER_ADMIN | pas d'UPDATE direct sur `accounts` |
 | `update_accounting_mapping` | mapping_key, account_code, is_active, reason | `accounting.mapping.update` | repointe un mapping sans migration |
-| `get_cash_wallet_balances` / `_ledger` / `_analysis` | — / account_code+dates / dates | `accounting.cash.read` (gate SQL vérifiée 2026-08-17 sur les versions live) | coffres 1110/1111/1117 |
+| `get_cash_wallet_balances` / `_ledger` / `_analysis` | — / account_code+dates / dates | `accounting.cash.read` (gate SQL vérifiée 2026-08-17 sur les versions live) | coffres 1110/11101/1111/1117 |
 | `record_cash_wallet_movement` | type, amount, date, remark, idempotency_key, wallet_code | `accounting.cash.write` | idempotent |
 | `retry_sale_journal_entry` | order_id | `pos.sale.create` | ré-émet la JE d'une vente dont le trigger a échoué |
 

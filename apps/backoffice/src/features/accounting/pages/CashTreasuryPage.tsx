@@ -167,7 +167,7 @@ export default function CashTreasuryPage() {
         />
       </Card>
 
-      {selectedWallet && ['1110','1111','1117'].includes(selectedWallet.account_code) && (
+      {selectedWallet && ['1110','11101','1111','1117'].includes(selectedWallet.account_code) && (
         <CashReconciliationPanel wallet={selectedWallet} />
       )}
 

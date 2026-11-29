@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Card, Button } from '@/components/BackofficeUi.js';
 import { todayIsoDate } from '@breakery/utils';
 import type { WalletBalance } from '../hooks/useCashWallets.js';
-import { useRecordCashMovement } from '../hooks/useRecordCashMovement.js';
+import { useRecordCashMovement, type AdjustableWalletCode } from '../hooks/useRecordCashMovement.js';
 import { useAuthStore } from '@/stores/authStore.js';
 // Le champ « Counted » rendait ~37 px (`py-2`) sans anneau de focus, contre les
 // 44 px et l'anneau or de DESIGN.md § Champs. C'est le champ sur lequel on saisit
@@ -43,7 +43,7 @@ export function CashReconciliationPanel({ wallet }: { wallet: WalletBalance }) {
         amount: Math.abs(diff),
         movementDate: todayIsoDate(),
         remark: `Reconciliation ${wallet.account_code}: counted ${counted} vs GL ${wallet.balance}`,
-        walletCode: wallet.account_code as '1110' | '1111' | '1117',
+        walletCode: wallet.account_code as AdjustableWalletCode,
       },
       { onSuccess: () => setCounted('') },
     );

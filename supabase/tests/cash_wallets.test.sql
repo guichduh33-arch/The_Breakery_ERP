@@ -12,7 +12,7 @@ SELECT pg_temp.authenticate_pin('00000000-0000-0000-0000-000000000001');
 CREATE OR REPLACE FUNCTION public.has_permission(p_uid uuid, p_perm text)
 RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
 
-SELECT plan(43);
+SELECT plan(44);
 
 -- ── Task 1: COA accounts, mappings, permissions ───────────────────────────────
 SELECT ok( (SELECT is_postable FROM accounts WHERE code='1117'), '1117 Small Money is postable');
@@ -105,6 +105,8 @@ BEGIN
     'safe back', 'c0000004-0000-0000-0000-000000000004', NULL)::text, true);
   PERFORM set_config('cash.safe_adj', record_cash_wallet_movement_v3('adjustment_gain', 2000, CURRENT_DATE,
     'safe count over', 'c0000005-0000-0000-0000-000000000005', '11101')::text, true);
+  PERFORM set_config('cash.safe_short', record_cash_wallet_movement_v3('adjustment_loss', 1500, CURRENT_DATE,
+    'safe count short', 'c0000006-0000-0000-0000-000000000006', '11101')::text, true);
 END $$;
 
 CREATE FUNCTION pg_temp.je_line(p_je text, p_code text) RETURNS text LANGUAGE sql AS $$
@@ -121,10 +123,11 @@ SELECT is( pg_temp.je_line('cash.safe_petty', '11101'), 'D0 C10000', 'safe_to_pe
 SELECT is( pg_temp.je_line('cash.safe_back', '1110'),  'D5000 C0', 'safe_to_undepo debits Undeposited 1110');
 SELECT is( pg_temp.je_line('cash.safe_back', '11101'), 'D0 C5000', 'safe_to_undepo credits Safe 11101');
 SELECT is( pg_temp.je_line('cash.safe_adj', '11101'), 'D2000 C0', 'adjustment_gain on 11101 debits the Safe');
+SELECT is( pg_temp.je_line('cash.safe_short', '11101'), 'D0 C1500', 'adjustment_loss on 11101 credits the Safe');
 SELECT ok( EXISTS(SELECT 1 FROM get_cash_wallet_balances_v5() WHERE account_code='11101'), 'balances include 11101');
 SELECT cmp_ok(
   (SELECT count(*)::int FROM get_cash_wallet_ledger_v5('11101', CURRENT_DATE-1, CURRENT_DATE+1)), '>=', 5,
-  'safe ledger returns the five safe movements');
+  'safe ledger returns the safe movements');
 SELECT is(
   has_function_privilege('anon','get_cash_wallet_balances_v5()','EXECUTE'),
   false, 'anon has no EXECUTE on get_cash_wallet_balances_v5');
