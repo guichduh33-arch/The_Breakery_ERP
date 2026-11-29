@@ -49,14 +49,18 @@ journal ; l'édition d'un bon de commande passe par `update_purchase_order_v3`.
 Un onglet ouvert avant la publication garde l'ancien bundle jusqu'à son
 rechargement.
 
-Retour : republier `c04b8775` par le même workflow. Tant que
-`update_purchase_order_v2` existe en production, ce retour est compatible avec
-la base.
+Après publication, la session des bons de commande a retiré
+`update_purchase_order_v2` en production (version MCP
+`po_guided_correction_final_drop_update_v2`, étape finale de
+`20261128000002`, désormais entière en production). Relevé ensuite ici :
+`update_purchase_order_v2` absente, `update_purchase_order_v3` et
+`start_po_correction_v1` présentes.
 
-Reste à faire : la session des bons de commande retire `update_purchase_order_v2`
-en production (étape finale de `20261128000002`) ; après ce retrait, le retour
-ci-dessus n'est plus possible sans recréer la fonction. Aucun renommage
-d'appareil n'a été fait en production.
+Retour : republier `c04b8775` par le même workflow exige d'abord de recréer
+`update_purchase_order_v2` depuis la migration qui l'a introduite ; ce geste
+n'a pas été essayé.
+
+Reste à faire : aucun renommage d'appareil n'a été fait en production.
 
 ## Complément du 28 novembre 2026, 22 h 38 — retraits S3-01 et S3-02 appliqués en production, back-office `c04b8775` en attente
 
