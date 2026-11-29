@@ -149,6 +149,29 @@ describe('PurchaseOrderDetailPage (Phase 5.A rewrite)', () => {
     expect(screen.getByRole('button', { name: /Cancel/i })).toBeInTheDocument();
   });
 
+  // cancel_purchase_order v2 : une réception annulée ne masque plus Cancel,
+  // une réception active le masque toujours.
+  it.each([
+    ['2026-11-19T03:00:00Z', true],
+    [null, false],
+  ])('Cancel with one receipt cancelled_at=%s is shown: %s', (cancelledAt, shown) => {
+    currentPerms = new Set(['purchasing.po.read', 'purchasing.po.cancel']);
+    const grn: PurchaseOrderDetail['goods_receipt_notes'][number] = {
+      id: 'grn-1', grn_number: 'GRN-0001', po_id: 'po-1', received_date: '2026-11-18T03:00:00Z',
+      subtotal: 600000, vat_amount: 60000, total: 660000, payment_terms: 'credit',
+      cancelled_at: cancelledAt, cancelled_by: null, cancel_reason: null, cancel_idempotency_key: null,
+      created_at: '2026-11-18T03:00:00Z', idempotency_key: null, metadata: {}, notes: null, received_by: null,
+    };
+    Object.assign(PO, { goods_receipt_notes: [grn] });
+    try {
+      renderPage();
+      const btn = screen.queryByRole('button', { name: /^Cancel$/ });
+      if (shown) expect(btn).toBeInTheDocument(); else expect(btn).not.toBeInTheDocument();
+    } finally {
+      Object.assign(PO, { goods_receipt_notes: [] });
+    }
+  });
+
   it('hides Receive + Cancel when only read permission is granted', () => {
     currentPerms = new Set(['purchasing.po.read']);
     renderPage();

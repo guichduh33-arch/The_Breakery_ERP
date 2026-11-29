@@ -9597,7 +9597,7 @@ export type Database = {
         }
         Returns: Json
       }
-      cancel_purchase_order_v1: {
+      cancel_purchase_order_v2: {
         Args: { p_po_id: string; p_reason: string }
         Returns: Json
       }

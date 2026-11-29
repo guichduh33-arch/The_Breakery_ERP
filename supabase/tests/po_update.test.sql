@@ -97,7 +97,7 @@ BEGIN
   ))->>'po_id' INTO v_po_cancel_id;
 
   -- Cancel PO 3.
-  PERFORM cancel_purchase_order_v1(p_po_id := v_po_cancel_id::uuid, p_reason := 'test cancel');
+  PERFORM cancel_purchase_order_v2(p_po_id := v_po_cancel_id::uuid, p_reason := 'test cancel');
 
   -- Receive PO 2 to get a GRN.
   DECLARE v_item_id UUID;

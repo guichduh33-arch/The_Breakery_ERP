@@ -5,7 +5,7 @@
 BEGIN;
 \ir helpers/pin_session.sql
 \ir helpers/payment_invoice.sql
-SELECT plan(31);
+SELECT plan(37);
 
 CREATE TEMP TABLE pgc(k text PRIMARY KEY, id uuid);
 CREATE FUNCTION pg_temp.v(p_key text) RETURNS uuid LANGUAGE sql AS $$ SELECT id FROM pgc WHERE k = p_key $$;
@@ -58,7 +58,7 @@ BEGIN
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid);
   po := (create_purchase_order_v3(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
-  PERFORM cancel_purchase_order_v1(po, 'PGC fixture cancel');
+  PERFORM cancel_purchase_order_v2(po, 'PGC fixture cancel');
   INSERT INTO pgc VALUES ('D', po);
   po := (create_purchase_order_v3(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
@@ -109,6 +109,8 @@ SELECT throws_ok($q$SELECT start_po_correction_v1(pg_temp.v('C'), 'nothing here'
   'P0001', 'po_correction_nothing_to_correct', 'C : rien à corriger');
 SELECT throws_like($q$SELECT start_po_correction_v1(pg_temp.v('D'), 'cancelled one', '246810', gen_random_uuid())$q$,
   'po_correction_invalid_status%', 'D : un bon annulé est refusé');
+SELECT throws_ok($q$SELECT cancel_purchase_order_v2(pg_temp.v('B'), 'prepaid one')$q$,
+  'P0002', 'PO_HAS_PAYMENT', 'annulation : un paiement vivant bloque');
 SELECT throws_ok($q$SELECT start_po_correction_v1(pg_temp.v('E'), 'imported one', '246810', gen_random_uuid())$q$,
   'P0003', 'po_correction_historical_import', 'E : un import historique est refusé');
 
@@ -146,6 +148,20 @@ SELECT ok((SELECT (r->>'ok')::boolean AND jsonb_array_length(r->'reversed_paymen
   FROM (SELECT start_po_correction_v1(pg_temp.v('B'), 'Paid the wrong order', '246810', gen_random_uuid()) r) x),
   'B : le paiement d''avance est contre-passé, aucune réception touchée');
 SELECT is((SELECT po_payment_status(o) FROM purchase_orders o WHERE id = pg_temp.v('B')), 'unpaid', 'B : redevenu impayé');
+
+-- ─── Annulation après correction (cancel_purchase_order_v2) ──────────────────
+SELECT ok(to_regprocedure('public.cancel_purchase_order_v1(uuid,text)') IS NULL
+  AND NOT has_function_privilege('anon', 'public.cancel_purchase_order_v2(uuid,text)', 'EXECUTE')
+  AND NOT has_function_privilege('public', 'public.cancel_purchase_order_v2(uuid,text)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.cancel_purchase_order_v2(uuid,text)', 'EXECUTE'),
+  'annulation : v1 supprimée, v2 pour authenticated seulement');
+SELECT is((cancel_purchase_order_v2(pg_temp.v('A'), 'Supplier never delivered'))->>'status', 'cancelled',
+  'A : une réception annulée ne bloque plus l''annulation');
+SELECT is((SELECT status FROM purchase_orders WHERE id = pg_temp.v('A')), 'cancelled', 'A : statut cancelled');
+SELECT is((cancel_purchase_order_v2(pg_temp.v('B'), 'Order dropped'))->>'status', 'cancelled',
+  'B : un paiement contre-passé ne bloque plus l''annulation');
+SELECT throws_ok($q$SELECT cancel_purchase_order_v2(pg_temp.v('A'), 'again')$q$,
+  'P0002', 'PO_ALREADY_CANCELLED', 'A : une seconde annulation est refusée');
 
 SELECT * FROM finish();
 ROLLBACK;

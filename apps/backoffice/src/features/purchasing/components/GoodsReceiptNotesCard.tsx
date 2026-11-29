@@ -6,9 +6,9 @@
 // Une réception active offre « Cancel receipt » quand l'utilisateur a
 // `purchasing.po.cancel` et que le serveur peut l'accepter (bon `partial` ou
 // `received`, hors import historique). Une réception annulée reste listée,
-// marquée, avec sa date et sa raison, sans action : elle compte toujours
-// comme réception pour `cancel_purchase_order_v1`, qui refuse donc ensuite
-// d'annuler le bon lui-même (limite connue, signalée sous le tableau).
+// marquée, avec sa date et sa raison, sans action. Elle ne bloque plus
+// l'annulation du bon : `cancel_purchase_order` v2 ne compte que les
+// réceptions actives (note sous le tableau).
 
 import { useState, type JSX } from 'react';
 import { Badge } from '@breakery/ui';
@@ -153,8 +153,8 @@ export function GoodsReceiptNotesCard({ po, canCancelReceipt = false }: GoodsRec
       )}
       {allCancelled && (
         <p role="status" className="text-xs text-text-muted">
-          Every receipt on this order is cancelled. The order can be received again, but it
-          can no longer be cancelled itself: cancelled receipts stay on record.
+          Every receipt on this order is cancelled. The order can be received again, or
+          cancelled once no payment remains. Cancelled receipts stay on record.
         </p>
       )}
 
