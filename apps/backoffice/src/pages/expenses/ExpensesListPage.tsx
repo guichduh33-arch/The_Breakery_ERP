@@ -28,7 +28,8 @@ import {
   Search,
   Tag,
 } from 'lucide-react';
-import { Tabs, TabsContent, type DataTableColumn } from '@breakery/ui';
+import { Badge, Tabs, TabsContent, type DataTableColumn } from '@breakery/ui';
+import { FIXED_ASSET_TYPE_LABEL } from '@/features/accounting/components/fixedAssetContract.js';
 import { DataTable, TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
 import { formatCurrency, formatDate } from '@breakery/utils';
 import { ListCounterStrip, type ListCounter } from '@/components/ListCounterStrip.js';
@@ -186,7 +187,23 @@ export default function ExpensesListPage(): JSX.Element {
         // distingue de ses voisines — l'ellipsis les coupait sans recours, et la
         // fiche de détail était le seul moyen de les relire.
         <div className="min-w-0">
-          <div className="text-text-primary truncate" title={r.description}>{r.description}</div>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-text-primary truncate" title={r.description}>{r.description}</span>
+            {/* Une dépense marquée équipement (ADR-047) est filtrée sous sa
+              * catégorie, mais son débit va au compte d'immobilisation, pas à la
+              * charge : sans marque, un ordinateur se lisait comme du papier
+              * toilette dans « Supplies ». */}
+            {r.asset_type !== null && (
+              <Badge
+                variant="outline"
+                className="shrink-0"
+                title={`Capitalised as ${FIXED_ASSET_TYPE_LABEL[r.asset_type]} — depreciated, not expensed`}
+                data-testid="expense-equipment-badge"
+              >
+                Equipment
+              </Badge>
+            )}
+          </div>
           {r.vendor_name !== null && r.vendor_name !== '' && (
             <div className="text-xs text-text-muted truncate" title={r.vendor_name}>{r.vendor_name}</div>
           )}
