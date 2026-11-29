@@ -54,7 +54,7 @@ function classify(message: string): CancelPOErrorCode {
 // Libellés lisibles pour les refus qu'un opérateur peut rencontrer.
 const MESSAGES: Partial<Record<CancelPOErrorCode, string>> = {
   PO_PARTIALLY_RECEIVED: 'Goods were received on this order. Cancel the receipt first.',
-  PO_HAS_PAYMENT:        'A payment is recorded on this order. Reverse it first with Correct order.',
+  PO_HAS_PAYMENT:        'A payment is recorded on this order. The owner must reverse it first with Correct order.',
 };
 
 export function useCancelPurchaseOrder() {
