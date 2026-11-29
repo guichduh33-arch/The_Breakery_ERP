@@ -76,10 +76,10 @@ INSERT INTO antifraud_results(tap) SELECT throws_ok('SELECT public.get_movement_
 INSERT INTO antifraud_results(tap) SELECT throws_ok('SELECT * FROM public.get_cash_wallet_ledger_v5(''1141'',current_date,current_date)','42501','financial_statements_required','Cash ledger cannot expose inventory accounts');
 INSERT INTO antifraud_results(tap) SELECT lives_ok('SELECT * FROM public.get_customer_segments_v2()','Segmentation preserves its CTE column aliases');
 INSERT INTO antifraud_results(tap) SELECT is((SELECT count(*) FROM public.shift_cash_treasury WHERE session_id=(SELECT session_id FROM antifraud_ids)),0::bigint,'Direct treasury read hides an open shift');
-INSERT INTO antifraud_results(tap) SELECT ok((public.get_dashboard_overview_v8()->'kpis'->'cash_on_hand'->>'drawer') IS NULL
- AND (public.get_dashboard_overview_v8()->'kpis'->'cash_on_hand'->>'safe') IS NULL,'Dashboard hides live drawer and derived safe from ADMIN');
-INSERT INTO antifraud_results(tap) SELECT ok((public.get_dashboard_overview_v8()->'cost_mtd'->>'restricted')::boolean
- AND public.get_dashboard_overview_v8()->'cost_mtd'->'lines'='[]'::jsonb,'Dashboard costs cannot expose stock loss valuations to ADMIN');
+INSERT INTO antifraud_results(tap) SELECT ok((public.get_dashboard_overview_v9()->'kpis'->'cash_on_hand'->>'drawer') IS NULL
+ AND (public.get_dashboard_overview_v9()->'kpis'->'cash_on_hand'->>'safe') IS NULL,'Dashboard hides live drawer and derived safe from ADMIN');
+INSERT INTO antifraud_results(tap) SELECT ok((public.get_dashboard_overview_v9()->'cost_mtd'->>'restricted')::boolean
+ AND public.get_dashboard_overview_v9()->'cost_mtd'->'lines'='[]'::jsonb,'Dashboard costs cannot expose stock loss valuations to ADMIN');
 RESET ROLE;
 UPDATE public.pos_sessions SET status='closed',closed_at=now() WHERE id=(SELECT session_id FROM antifraud_ids);
 SET LOCAL ROLE authenticated;

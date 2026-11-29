@@ -117,7 +117,7 @@ CREATE TEMP TABLE s18_functions AS SELECT p.oid,p.proname,p.prosrc FROM pg_proc 
   'get_product_dashboard_v9','get_production_suggestions_v5','get_production_vs_sales_v5','get_reorder_suggestions_v4',
   'get_stock_config_issues_v5','get_stock_counters_v4','get_stock_levels_v7','get_stock_movement_ledger_v5',
   'get_stock_movements_v7','get_stock_position_v4','get_stock_variance_v6','get_general_ledger_v5',
-  'get_dashboard_overview_v8','recipe_bom_full_v6','recipe_direct_cost_v4','search_ingredients_v4',
+  'get_dashboard_overview_v9','recipe_bom_full_v6','recipe_direct_cost_v4','search_ingredients_v4',
   'get_dashboard_action_queue_v4','get_balance_sheet_v6','get_cash_flow_v5','get_cash_wallet_ledger_v5',
   'get_profit_loss_v5','get_trial_balance_v6','get_gross_margin_by_product_v6','calculate_pb1_payable_v6',
   'get_pb1_report_v8']);
