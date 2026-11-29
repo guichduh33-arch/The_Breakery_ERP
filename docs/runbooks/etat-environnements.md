@@ -26,6 +26,42 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 29 novembre 2026, 10 h 12 — back-office `51e0907e` publié (terminaux POS, correction guidée des bons de commande)
+
+Relevé du 29 novembre 2026, UTC+8. Back-office de production seul ; aucune
+migration appliquée par cette livraison, aucune Edge Function, aucun paquet
+caisse. Observé directement, sauf les lignes rapportées par GitHub ou par la
+session des bons de commande.
+
+Motif : publier l'écran des terminaux POS (PR #788), resté en attente le
+28 novembre. Le SHA publié inclut la PR #790 (correction guidée des bons de
+commande, ADR-050), fusionnée entre-temps.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `51e0907e` | `ci.yml` run `46167620736` vert. `pgtap-pr.yml` run `46167676820` (`workflow_dispatch`) vert : six morceaux, `pgtap-exclusive`, `pgtap` et `db-gate` | Rapporté par GitHub |
+| Base de production, avant publication | `update_purchase_order_v3`, `start_po_correction_v1`, `po_paid_amount` et `po_payment_status` présentes, exécutables par `authenticated`, pas par `anon`. `update_purchase_order_v2` conservée. Les RPC appelées par `apps/backoffice/src` et `packages` à `51e0907e` existent toutes ; seul `adjust_stock` manque, cité dans un commentaire de test | Partie additive de `20261128000002_po_guided_correction` appliquée par la session des bons de commande ; non rejouée ici |
+| Publication | `production-backoffice.yml`, run `46214414593`, approuvé par Mamat, job `publish` vert à 10 h 12 | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-D2GPMsbq.js`. Ses fichiers citent `update_purchase_order_v3`, `start_po_correction_v1`, `register_pos_device_v1` et le libellé « POS terminals » ; aucune mention de `update_purchase_order_v2` ; référence Supabase de production seule, aucune de dev | Lecture des fichiers servis ; aucun parcours exécuté dans l'interface de production |
+
+Effet attendu : l'écran « POS terminals » permet de nommer les appareils du
+journal ; l'édition d'un bon de commande passe par `update_purchase_order_v3`.
+Un onglet ouvert avant la publication garde l'ancien bundle jusqu'à son
+rechargement.
+
+Après publication, la session des bons de commande a retiré
+`update_purchase_order_v2` en production (version MCP
+`po_guided_correction_final_drop_update_v2`, étape finale de
+`20261128000002`, désormais entière en production). Relevé ensuite ici :
+`update_purchase_order_v2` absente, `update_purchase_order_v3` et
+`start_po_correction_v1` présentes.
+
+Retour : republier `c04b8775` par le même workflow exige d'abord de recréer
+`update_purchase_order_v2` depuis la migration qui l'a introduite ; ce geste
+n'a pas été essayé.
+
+Reste à faire : aucun renommage d'appareil n'a été fait en production.
+
 ## Complément du 28 novembre 2026, 22 h 38 — retraits S3-01 et S3-02 appliqués en production, back-office `c04b8775` en attente
 
 Relevé du 28 novembre 2026, de 21 h 50 à 23 h 10, UTC+8. Base de production
