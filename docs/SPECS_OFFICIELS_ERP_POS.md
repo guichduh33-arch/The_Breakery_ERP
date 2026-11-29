@@ -742,6 +742,14 @@ place (ADR-050).
 **FAIT** — Développée en dev le 2026-11-28 (ADR-050) : action « Correct order »
 sur la fiche du bon. La production attend la publication.
 
+**RÈGLE** — Les montants d'achat s'expriment en rupiah entières ; un écart de
+moins d'un rupiah entre la banque et le grand livre se solde au rapprochement
+sur le compte 4960 « Rounding differences » (ADR-051).
+**FAIT** — Au relevé de production du 2026-11-28, 33 bons, 31 réceptions et 22
+paiements fournisseurs portent des centimes.
+**FAIT** — Le solde de l'écart au rapprochement est développé en dev le
+2026-11-29 ; la prévention sur les nouveaux bons reste à livrer.
+
 **RÈGLE** — Chaque écran des achats distingue les dates d'un bon : création de
 la saisie, jour de commande, livraison prévue, réception, jour réel du paiement
 et instant de saisie du paiement, sous les mêmes noms partout.

@@ -9542,7 +9542,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_post_v6: {
+      bank_reconciliation_post_v7: {
         Args: {
           p_bank_gl_line_ids?: string[]
           p_bank_line_ids: string[]
