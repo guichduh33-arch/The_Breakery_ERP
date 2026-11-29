@@ -26,6 +26,36 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 30 novembre 2026, 4 h 05 — coffre physique 11101 et reclassement des Boss withdrawal, back-office `8dbfdd18`
+
+Relevé du 30 novembre 2026, de 3 h 00 à 4 h 10, UTC+8. Base de production et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK. Observé
+directement, sauf les lignes rapportées par GitHub.
+
+Motif : livrer les PR #796 (compte 11101 « Undeposited Funds – Safe » et
+reclassement des retraits « Boss withdrawal » sur le coffre, décision de Mamat
+du 2026-11-30) et #797 (marque « Equipment » dans la liste des dépenses).
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `8dbfdd18` | `ci.yml` run `46300093982` (push) vert. `pgtap-pr.yml` run `46300152449` (`workflow_dispatch`) vert, `pgtap` et `db-gate` compris | Rapporté par GitHub |
+| Base de production, avant publication | Corps live de `record_cash_wallet_movement_v2`, `get_cash_wallet_balances_v4`, `_dashboard_cash_on_hand_v2` et `get_dashboard_overview_v8` égaux au dev, retours chariot retirés. Partie additive appliquée sous la version `20261130030900` (`cash_safe_wallet`) : compte 11101 (classe 1, `cash_flow_section = 'none'`), mapping `CASH_WALLET_SAFE`, et `md5` des quatre nouvelles versions égaux au fichier et au dev. Fonction de reclassement appliquée sous `20261130030936`, exécutable par le seul `service_role` | Appliquées sans `lock_timeout` |
+| Reclassement | Simulation puis passage réel de `reclass_boss_withdrawals_to_safe_v1` sur les 12 écritures débit 3110 / crédit 1110 du 31 octobre au 27 novembre, acteur = profil SUPER_ADMIN de Mamat. 12 écritures de reclassement équilibrées et une ligne d'audit. Soldes du grand livre avant → après : 1110 `3 591 000` → `3 591 000`, 11101 `0` → `207 424 100`, 3110 `193 354 144` → `−14 069 956` | Montant au coffre non compté physiquement |
+| Publication | `production-backoffice.yml`, run `46303648089`, approuvé par Mamat, terminé en succès à 3 h 58 | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-DiGdNSm3.js`. Sur 334 fichiers JS parcourus, les nouvelles versions et la marque Equipment sont citées, aucune ancienne version ne l'est, et seule la référence Supabase de production apparaît. Lecture par la RPC des soldes, sous l'identité de Mamat et dans une transaction annulée : 11101 = `207 424 100` | Aucun mouvement ni rapprochement fait dans l'interface de production |
+| Retrait | La seule fonction qui citait une ancienne version était `get_dashboard_overview_v8`, elle-même retirée. Retrait appliqué sous `20261130040403` (`cash_safe_wallet_retire`) ; après, seules les nouvelles versions restent. Base dev : même retrait appliqué après la fusion | — |
+
+Effet attendu : la page Cash Treasury montre le coffre, ses mouvements et sa
+fiche Reconcile. La tuile « Cash on hand » compte le coffre et dit
+« outside drawer » pour la part hors tiroir. Les futurs « Boss withdrawal »
+restent débit 3110 / crédit 1110. Un onglet ouvert avant la publication
+appelle les anciennes versions, supprimées, jusqu'à son rechargement.
+
+Retour : republier un back-office antérieur exige d'abord de recréer les
+anciennes versions depuis leurs migrations d'origine ; ce geste n'a pas été
+essayé. Les 12 reclassements se contre-passent par écriture, jamais par
+suppression.
+
 ## Complément du 29 novembre 2026, 21 h 30 — annulation d'un bon corrigé (`cancel_purchase_order` v2), back-office `54bffbb6`
 
 Relevé du 29 novembre 2026, de 20 h 35 à 21 h 35, UTC+8. Base de production et
