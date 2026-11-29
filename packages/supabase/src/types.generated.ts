@@ -8127,7 +8127,7 @@ export type Database = {
         Args: { p_order_number?: string; p_session_id: string }
         Returns: Json
       }
-      _dashboard_cash_on_hand_v2: { Args: never; Returns: Json }
+      _dashboard_cash_on_hand_v3: { Args: never; Returns: Json }
       _dashboard_cost_mtd_v3: {
         Args: { p_today: string; p_tz: string }
         Returns: Json
@@ -8315,7 +8315,7 @@ export type Database = {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
-      get_cash_wallet_balances_v4: {
+      get_cash_wallet_balances_v5: {
         Args: never
         Returns: {
           account_code: string
@@ -8384,7 +8384,7 @@ export type Database = {
       }
       get_dashboard_action_queue_v4: { Args: never; Returns: Json }
       get_dashboard_open_orders_v4: { Args: never; Returns: Json }
-      get_dashboard_overview_v8: { Args: never; Returns: Json }
+      get_dashboard_overview_v9: { Args: never; Returns: Json }
       get_discounts_loyalty_v3: {
         Args: { p_end_date: string; p_start_date: string }
         Returns: Json
@@ -10854,7 +10854,7 @@ export type Database = {
         }
         Returns: Json
       }
-      record_cash_wallet_movement_v2: {
+      record_cash_wallet_movement_v3: {
         Args: {
           p_amount: number
           p_idempotency_key: string

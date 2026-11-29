@@ -301,11 +301,14 @@ export function DashboardKpiStrip({
           ) : (
             <span
               className={NOTE}
-              title={`drawer ${formatIdr(cash.drawer)} · safe ${formatIdr(cash.safe)} — drawer is derived from open POS sessions, not a dedicated ledger account.`}
+              title={`drawer ${formatIdr(cash.drawer)} · outside drawer ${formatIdr(cash.safe)} — drawer is derived from open POS sessions, not a dedicated ledger account.`}
             >
-              {/* Le MOT, deuxième signal : la couleur ne porte jamais seule. */}
+              {/* Le MOT, deuxième signal : la couleur ne porte jamais seule.
+                * `cash.safe` = tous les coffres moins le tiroir ouvert, pas le
+                * seul compte 11101 : depuis que le coffre physique a son compte,
+                * le libellé « safe » mentait (2026-11-30). */}
               {cash.value !== null && cash.value < 0 && 'overdrawn · '}
-              drawer {formatIdrShort(cash.drawer)} · safe {formatIdrShort(cash.safe)}
+              drawer {formatIdrShort(cash.drawer)} · outside drawer {formatIdrShort(cash.safe)}
               {cash.is_derived === true && ' (derived)'}
             </span>
           )}

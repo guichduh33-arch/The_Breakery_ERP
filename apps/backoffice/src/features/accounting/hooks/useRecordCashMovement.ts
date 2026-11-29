@@ -1,5 +1,5 @@
 // apps/backoffice/src/features/accounting/hooks/useRecordCashMovement.ts
-// Cash Wallets module — wraps record_cash_wallet_movement_v2 RPC.
+// Cash Wallets module — wraps record_cash_wallet_movement_v3 RPC (v3 : coffre 11101).
 // Idempotency key is a useRef UUID, reset on successful mutation so each
 // new form submit gets a fresh key while retries within the same attempt reuse it.
 import { useRef } from 'react';
@@ -15,15 +15,22 @@ export type CashMovementType =
   | 'boss_withdrawal'
   | 'small_money_lend'
   | 'small_money_repay'
+  | 'undepo_to_safe'
+  | 'safe_to_undepo'
+  | 'safe_to_petty'
+  | 'safe_bank_deposit'
   | 'adjustment_gain'
   | 'adjustment_loss';
+
+/** Coffres comptables qu'un ajustement de comptage peut viser. */
+export type AdjustableWalletCode = '1110' | '11101' | '1111' | '1117';
 
 export interface RecordCashMovementInput {
   movementType:  CashMovementType;
   amount:        number;
   movementDate:  string;                          // ISO date YYYY-MM-DD
   remark:        string;
-  walletCode?:   '1110' | '1111' | '1117' | null; // required for adjustments
+  walletCode?:   AdjustableWalletCode | null;     // required for adjustments
 }
 
 export function useRecordCashMovement() {
@@ -32,7 +39,7 @@ export function useRecordCashMovement() {
 
   return useMutation({
     mutationFn: async (input: RecordCashMovementInput) => {
-      const { data, error } = await supabase.rpc('record_cash_wallet_movement_v2', {
+      const { data, error } = await supabase.rpc('record_cash_wallet_movement_v3', {
         p_movement_type:   input.movementType,
         p_amount:          input.amount,
         p_movement_date:   input.movementDate,

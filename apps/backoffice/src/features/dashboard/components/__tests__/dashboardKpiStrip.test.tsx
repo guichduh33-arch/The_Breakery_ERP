@@ -92,7 +92,17 @@ describe('DashboardKpiStrip — comparisons with no baseline', () => {
     kpis.cash_on_hand = { value: 2_100_000, drawer: null, safe: null, wallets: [], is_derived: false };
     wrap(<DashboardKpiStrip kpis={kpis} isLoading={false} />);
     expect(screen.getByText('Closed-shift cash balances')).toBeInTheDocument();
-    expect(screen.queryByText(/drawer .*safe/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/drawer .*outside drawer/)).not.toBeInTheDocument();
+  });
+
+  // `safe` du payload = tous les coffres moins le tiroir ouvert, pas le compte
+  // 11101 : le libellé dit « outside drawer » depuis que le coffre a son compte.
+  it('labels the non-drawer share as outside drawer, not safe', () => {
+    const kpis = kpisWith(null, null);
+    kpis.cash_on_hand = { value: 2_100_000, drawer: 900_000, safe: 1_200_000, wallets: [], is_derived: true };
+    wrap(<DashboardKpiStrip kpis={kpis} isLoading={false} />);
+    expect(screen.getByText(/drawer .*· outside drawer /)).toBeInTheDocument();
+    expect(screen.queryByText(/· safe /)).not.toBeInTheDocument();
   });
 });
 

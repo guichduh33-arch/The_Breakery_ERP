@@ -16,7 +16,11 @@ import { DialogContent, DialogHeader, DialogTitle, Button } from '@/components/B
 import { todayIsoDate } from '@breakery/utils';
 import { useAuthStore } from '@/stores/authStore.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
-import { useRecordCashMovement, type CashMovementType } from '../hooks/useRecordCashMovement.js';
+import {
+  useRecordCashMovement,
+  type AdjustableWalletCode,
+  type CashMovementType,
+} from '../hooks/useRecordCashMovement.js';
 
 const TYPES: { value: CashMovementType; label: string; needsWallet?: boolean; requiresAdjust?: boolean }[] = [
   { value: 'undepo_to_petty',   label: 'Transfer Undeposited → Petty Cash' },
@@ -25,6 +29,10 @@ const TYPES: { value: CashMovementType; label: string; needsWallet?: boolean; re
   { value: 'boss_withdrawal',   label: 'Boss withdrawal',                  requiresAdjust: true },
   { value: 'small_money_lend',  label: 'Small Money lends to Undeposited' },
   { value: 'small_money_repay', label: 'Repay Small Money' },
+  { value: 'undepo_to_safe',    label: 'Transfer Undeposited → Safe' },
+  { value: 'safe_to_undepo',    label: 'Return Safe → Undeposited' },
+  { value: 'safe_to_petty',     label: 'Transfer Safe → Petty Cash' },
+  { value: 'safe_bank_deposit', label: 'Bank deposit from Safe' },
   { value: 'adjustment_gain',   label: 'Adjustment — count overage',       needsWallet: true, requiresAdjust: true },
   { value: 'adjustment_loss',   label: 'Adjustment — count shortage',      needsWallet: true, requiresAdjust: true },
 ];
@@ -55,7 +63,7 @@ export function RecordCashMovementModal({
   // période potentiellement close.
   const [date, setDate]     = useState(todayIsoDate());
   const [remark, setRemark] = useState('');
-  const [wallet, setWallet] = useState<'1110' | '1111' | '1117'>('1110');
+  const [wallet, setWallet] = useState<AdjustableWalletCode>('1110');
   const mut                 = useRecordCashMovement();
 
   // Reset to a permitted default if the current selection is gated and perm is lost.
@@ -116,9 +124,10 @@ export function RecordCashMovementModal({
               <select
                 className={inputCls}
                 value={wallet}
-                onChange={(e) => setWallet(e.target.value as '1110' | '1111' | '1117')}
+                onChange={(e) => setWallet(e.target.value as AdjustableWalletCode)}
               >
                 <option value="1110">Undeposited Funds</option>
+                <option value="11101">Safe</option>
                 <option value="1111">Petty Cash</option>
                 <option value="1117">Small Money</option>
               </select>
