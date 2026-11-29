@@ -84,5 +84,15 @@ describe('manual selection verdict', () => {
     expect(selectionVerdict(-100n, 100n, 1, 1).kind).toBe('mismatch');
     expect(selectionVerdict(100n, 0n, 1, 0)).toEqual({ kind: 'empty' });
   });
+  it('treats a gap under Rp 1 as rounding, in both directions', () => {
+    // Paiement fournisseur saisi 948 603,59 ; la banque a payé 948 603.
+    expect(selectionVerdict(-94_860_300n, -94_860_359n, 1, 2)).toEqual({ kind: 'rounding', difference: '0.59' });
+    // La banque a payé un peu plus que le grand livre.
+    expect(selectionVerdict(-24_050_000n, -24_049_997n, 1, 1)).toEqual({ kind: 'rounding', difference: '-0.03' });
+    // 1 Rp pile n'est plus un arrondi.
+    expect(selectionVerdict(-24_050_000n, -24_049_900n, 1, 1).kind).not.toBe('rounding');
+    // Sens opposés : jamais un arrondi.
+    expect(selectionVerdict(50n, -10n, 1, 1).kind).toBe('mismatch');
+  });
   it('rounds the rate in basis points', () => { expect(rateBp(102_210n, 7_014_000n)).toBe(146); expect(rateBp(1n, 0n)).toBe(0); });
 });

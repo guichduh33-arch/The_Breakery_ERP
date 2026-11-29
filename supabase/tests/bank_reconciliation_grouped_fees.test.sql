@@ -49,7 +49,7 @@ DO $$ DECLARE a uuid:=gen_random_uuid();p uuid:=gen_random_uuid();b uuid;inc uui
  END LOOP;
 END $$;
 CREATE FUNCTION pg_temp.grp_fee(p_fee numeric DEFAULT 2500,p_key uuid DEFAULT gen_random_uuid()) RETURNS jsonb LANGUAGE sql AS $$
- SELECT public.bank_reconciliation_post_v6(rec,ARRAY[bank_ids[1],bank_ids[2]],'{}',expense,p_fee,'2093-01-05',
+ SELECT public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[1],bank_ids[2]],'{}',expense,p_fee,'2093-01-05',
   'Supplier transfer fee','285741',p_key,'net_fee',ARRAY[src_line]) FROM grp_fixture;
 $$;
 CREATE FUNCTION pg_temp.grp_days(p_date date) RETURNS SETOF jsonb LANGUAGE sql AS $$
@@ -57,13 +57,13 @@ CREATE FUNCTION pg_temp.grp_days(p_date date) RETURNS SETOF jsonb LANGUAGE sql A
  WHERE (i->>'entry_date')::date=p_date;
 $$;
 SELECT ok(to_regprocedure('public.bank_reconciliation_post_v5(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])') IS NULL,'post_v5 signature dropped');
-SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_post_v6(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE'),
+SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_post_v7(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE'),
  'post_v6 denies anon including PUBLIC inheritance');
 SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_clearing_days_v1(uuid)','EXECUTE'),'clearing_days_v1 denies anon including PUBLIC inheritance');
 SELECT throws_ok($q$SELECT public.bank_reconciliation_clearing_days_v1(gen_random_uuid())$q$,'P0002','reconciliation_not_found',
  'clearing_days_v1 refuses an unknown reconciliation');
 SELECT throws_ok('SELECT pg_temp.grp_fee(2499)','22023','net_fee_amount_mismatch','outgoing net fee wrong amount refused');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_post_v6(rec,ARRAY[bank_ids[1]],'{}',expense,2500,'2093-01-05',
+SELECT throws_ok($q$SELECT public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[1]],'{}',expense,2500,'2093-01-05',
  'Sign mismatch','285741',gen_random_uuid(),'net_fee',ARRAY[pos_src_line]) FROM grp_fixture$q$,
  '22023','net_fee_sign_mismatch','outgoing bank movement against incoming source refused');
 UPDATE grp_fixture SET fee_result=pg_temp.grp_fee();
@@ -85,7 +85,7 @@ SELECT is((SELECT count(*)::int FROM pg_temp.grp_days('2093-01-10') i WHERE i->>
  AND (i->>'gross')::numeric=30000),1,'1116 line forms its own item');
 SELECT is((SELECT count(*)::int FROM grp_fixture f,jsonb_array_elements(public.bank_reconciliation_clearing_days_v1(f.rec)->'items') i
  WHERE (i->>'entry_date')::date<'2093-01-01'),0,'line before period_start-7 excluded');
-UPDATE grp_fixture SET settle_result=public.bank_reconciliation_post_v6(rec,ARRAY[bank_ids[3]],
+UPDATE grp_fixture SET settle_result=public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[3]],
  (SELECT array_agg(line_id ORDER BY line_id) FROM grp_clearing WHERE label IN('q1','q2')),expense,2000,'2093-01-12',
  'QRIS settlement','285741',gen_random_uuid(),'settlement','{}');
 SELECT ok((SELECT (settle_result->>'ok')::boolean FROM grp_fixture),'settlement of the grouped 1115 day posted');

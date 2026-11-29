@@ -120,17 +120,27 @@ export function standaloneFeeLines(bankLines: BankLine[], glLines: GlLine[], exc
   return bankLines.filter((line) => !exclude.has(line.id) && isFeeLine(line) && !hasOpenLedger(line, glLines));
 }
 
+/** Un écart d'arrondi est strictement inférieur à 1 Rp (100 centimes). */
+export const MAX_ROUNDING_CENTS = 100n;
+
 /**
- * Action intelligente pour une sélection manuelle : égalité exacte, frais
- * bancaire (banque = grand livre − frais, même sens), ou rien.
+ * Action intelligente pour une sélection manuelle : égalité exacte, arrondi
+ * (moins de 1 Rp dans un sens ou dans l'autre : la banque paie en rupiah
+ * entières, le grand livre a pu garder des centimes), frais bancaire
+ * (banque = grand livre − frais, même sens), ou rien.
  */
 export type SelectionVerdict =
-  | { kind: 'empty' } | { kind: 'exact' } | { kind: 'fee'; fee: string } | { kind: 'mismatch'; difference: string };
+  | { kind: 'empty' } | { kind: 'exact' } | { kind: 'rounding'; difference: string }
+  | { kind: 'fee'; fee: string } | { kind: 'mismatch'; difference: string };
 export function selectionVerdict(bankSum: bigint, glSum: bigint, bankCount: number, glCount: number): SelectionVerdict {
   if (bankCount === 0 || glCount === 0) return { kind: 'empty' };
   if (bankSum === glSum) return { kind: 'exact' };
   const fee = glSum - bankSum;
   const sameSign = (bankSum > 0n && glSum > 0n) || (bankSum < 0n && glSum < 0n);
+  const gap = bankSum - glSum;
+  if (sameSign && gap !== 0n && (gap < 0n ? -gap : gap) < MAX_ROUNDING_CENTS) {
+    return { kind: 'rounding', difference: decimalText(gap) };
+  }
   if (sameSign && fee > 0n) return { kind: 'fee', fee: decimalText(fee) };
   return { kind: 'mismatch', difference: decimalText(bankSum - glSum) };
 }

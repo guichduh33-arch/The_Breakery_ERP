@@ -13,7 +13,7 @@ export type BankManageSnapshot =
   | { kind: 'unmatch'; reconciliationId: string; matchId: string; reason: string }
   | { kind: 'balances'; reconciliationId: string; opening: string | null; closing: string | null };
 export interface BankPostSnapshot {
-  reconciliationId: string; kind: 'settlement' | 'net_fee' | 'fee' | 'interest'; bankIds: string[];
+  reconciliationId: string; kind: 'settlement' | 'net_fee' | 'fee' | 'interest' | 'rounding'; bankIds: string[];
   clearingIds: string[]; bankGlIds: string[]; counterAccountId: string | null; fee: string; date: string; description: string;
 }
 export interface BankFinalizeSnapshot { reconciliationId: string; transit: { gl_line_id: string; reason: string }[] }
@@ -65,7 +65,7 @@ export function validBankPayload(operation: string, target: string, value: unkno
   }
   if (!bankUuid(target) || value.reconciliationId !== target) return false;
   if (operation === 'bank_post') return keys(value,['kind','reconciliationId','bankIds','clearingIds','bankGlIds','counterAccountId','fee','date','description'])
-    && ['settlement','net_fee','fee','interest'].includes(String(value.kind)) && ids(value.bankIds,1) && ids(value.clearingIds) && ids(value.bankGlIds)
+    && ['settlement','net_fee','fee','interest','rounding'].includes(String(value.kind)) && ids(value.bankIds,1) && ids(value.clearingIds) && ids(value.bankGlIds)
     && (value.counterAccountId === null || bankUuid(value.counterAccountId)) && money(value.fee) && decimalCents(value.fee) >= 0n
     && date(value.date) && text(value.description,1000,3);
   return operation === 'bank_finalize' && keys(value,['reconciliationId','transit']) && Array.isArray(value.transit)

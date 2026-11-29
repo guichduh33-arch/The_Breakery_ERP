@@ -69,7 +69,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
     && rec.opening_balance !== null && rec.closing_balance !== null && data.source_integrity?.state !== 'changed';
   const draft = rec.status === 'draft';
   const clearSelection = () => { setBankIds([]); setGlIds([]); };
-  const verdictText = verdict.kind === 'exact' ? 'Exact match.' : verdict.kind === 'fee' ? `The bank kept ${bankMoney(verdict.fee)} as a fee.`
+  const verdictText = verdict.kind === 'exact' ? 'Exact match.' : verdict.kind === 'rounding' ? 'Less than Rp 1 apart: a rounding difference.'
+    : verdict.kind === 'fee' ? `The bank kept ${bankMoney(verdict.fee)} as a fee.`
     : verdict.kind === 'mismatch' ? 'Amounts do not fit as a match or a fee.' : 'Select lines on both sides, or bank lines only for a bank entry.';
   return <div className="min-w-0 space-y-5">
     <BankBreadcrumb current={`${account?.code ?? rec.account_code} · ${rec.period_start.slice(0,7)}`} />
@@ -106,6 +107,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
             {canPost && <Button variant="secondary" disabled={!editable || selectedBank.length === 0} onClick={() => setPost({ bankLines: selectedBank,glLines: selectedGl,preset: { kind: selectedGl.length > 0 ? 'net_fee' : 'settlement' } })}>Settlement / fees</Button>}
             {canPost && verdict.kind === 'fee' && <Button variant="secondary" disabled={!editable || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => setPost({ bankLines: selectedBank,glLines: selectedGl,
               preset: { kind: 'net_fee',description: `Bank fee on ${selectedGl.map((l) => l.entry_number).slice(0,3).join(', ')}` } })}>Match with fee {bankMoney(verdict.fee)}</Button>}
+            {canPost && verdict.kind === 'rounding' && <Button variant="secondary" disabled={!editable || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => setPost({ bankLines: selectedBank,glLines: selectedGl,
+              preset: { kind: 'rounding',description: `Rounding on ${selectedGl.map((l) => l.entry_number).slice(0,3).join(', ')}` } })}>Match with rounding {bankMoney(verdict.difference)}</Button>}
             {canManage && <Button variant="secondary" disabled={!editable || verdict.kind !== 'exact' || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => manage({ kind: 'match',reconciliationId: rec.id,bankIds: selectedBank.map((l) => l.id).sort(),glIds: selectedGl.map((l) => l.id).sort() })}>Review match</Button>}</div>
         </div>}
         <details className="rounded-md border border-border-subtle bg-bg-elevated px-4 py-3"><summary className={`cursor-pointer ${BANK_LABEL}`}>Sources, journal entries and match history</summary><div className="mt-3 space-y-3 text-sm">
