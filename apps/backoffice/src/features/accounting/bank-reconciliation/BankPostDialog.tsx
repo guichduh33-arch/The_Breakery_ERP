@@ -5,7 +5,7 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import type { BankPostSnapshot } from '@/lib/bankAttemptSchema.js';
 import type { BankAccount, BankLine, BankReconciliation, GlLine } from './contracts.js';
 import { bankMoney, decimalCents, decimalText } from './money.js';
-import { formatRate, rateBp } from './groupSuggestions.js';
+import { MAX_ROUNDING_CENTS, formatRate, rateBp } from './groupSuggestions.js';
 import { useBankClearing } from './useBankQueries.js';
 
 type Kind = BankPostSnapshot['kind'];
@@ -18,6 +18,7 @@ export const BANK_CHARGES_CODE = '6122';
 const KIND_LABEL: Record<Kind, string> = {
   settlement: 'Card / QRIS clearing settlement', net_fee: 'Fees on an existing bank movement (receipt or transfer)',
   fee: 'Bank fee without a ledger entry', interest: 'Bank interest without a ledger entry',
+  rounding: 'Rounding difference under Rp 1 (account 4960)',
 };
 const sameSet = (a: string[], b: string[]) => a.length === b.length && b.every((x) => a.includes(x));
 const lineCount = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
@@ -85,32 +86,43 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
     } finally { setLoadingDay(false); }
   }
   const bankTotal = bankLines.reduce((sum,line) => sum + decimalCents(line.amount),0n);
-  const sourceTotal = kind === 'net_fee' ? glLines.reduce((sum,line) => sum + decimalCents(line.amount),0n)
+  const usesGl = kind === 'net_fee' || kind === 'rounding';
+  const sourceTotal = usesGl ? glLines.reduce((sum,line) => sum + decimalCents(line.amount),0n)
     : presetActive ? decimalCents(preset!.clearingGross!) : chosen.reduce((sum,line) => sum + decimalCents(line.amount),0n);
   // Le frais n'est jamais saisi : c'est l'écart exact source − banque, que le
   // serveur recalcule au centime.
   const computedFee = kind === 'settlement' || kind === 'net_fee' ? sourceTotal - bankTotal : 0n;
-  const feeAbs = kind === 'fee' || kind === 'interest' ? (bankTotal < 0n ? -bankTotal : bankTotal) : computedFee;
+  // Arrondi : l'écart signé banque − grand livre, strictement sous 1 Rp ; le
+  // serveur le porte au compte 4960, sans compte à choisir.
+  const roundingGap = kind === 'rounding' ? bankTotal - sourceTotal : 0n;
+  const roundingAbs = roundingGap < 0n ? -roundingGap : roundingGap;
+  const feeAbs = kind === 'fee' || kind === 'interest' ? (bankTotal < 0n ? -bankTotal : bankTotal)
+    : kind === 'rounding' ? roundingAbs : computedFee;
   const rate = sourceTotal === 0n ? 0 : rateBp(computedFee, sourceTotal < 0n ? -sourceTotal : sourceTotal);
-  const needsCounter = kind !== 'settlement' || computedFee > 0n;
+  const needsCounter = kind !== 'rounding' && (kind !== 'settlement' || computedFee > 0n);
   const eligible = accounts.filter((a) => a.account_class === (kind === 'interest' ? 4 : 6));
   const sameDirection = (bankTotal > 0n && sourceTotal > 0n) || (bankTotal < 0n && sourceTotal < 0n);
   const relation = kind === 'fee' ? bankTotal < 0n : kind === 'interest' ? bankTotal > 0n
-    : kind === 'settlement' ? computedFee >= 0n && bankTotal > 0n : computedFee > 0n && sameDirection;
+    : kind === 'settlement' ? computedFee >= 0n && bankTotal > 0n
+    : kind === 'rounding' ? sameDirection && roundingAbs > 0n && roundingAbs < MAX_ROUNDING_CENTS
+    : computedFee > 0n && sameDirection;
   const selectionOkay = kind !== 'settlement' || (selected.length > 0 && selected.length <= 1000 && (presetActive || chosen.length === selected.length));
   const okay = bankLines.length > 0 && bankLines.length <= 1000 && bankTotal !== 0n && relation && selectionOkay
-    && (kind !== 'net_fee' || (glLines.length > 0 && glLines.length <= 1000))
+    && (!usesGl || (glLines.length > 0 && glLines.length <= 1000))
     && (!needsCounter || eligible.some((a) => a.id === counter)) && date >= reconciliation.period_start && date <= reconciliation.period_end
     && description.trim().length >= 3 && description.trim().length <= 1000;
   function next() {
     if (!okay) { setError('Check source lines, exact totals, date, description and expense account.'); return; }
     onReady({ reconciliationId: reconciliation.id,kind,bankIds: bankLines.map((l) => l.id).sort(),
-      clearingIds: kind === 'settlement' ? [...selected].sort() : [], bankGlIds: kind === 'net_fee' ? glLines.map((l) => l.id).sort() : [],
-      counterAccountId: needsCounter ? counter : null, fee: kind === 'fee' || kind === 'interest' ? '0.00' : decimalText(computedFee), date,description: description.trim() });
+      clearingIds: kind === 'settlement' ? [...selected].sort() : [], bankGlIds: usesGl ? glLines.map((l) => l.id).sort() : [],
+      counterAccountId: needsCounter ? counter : null,
+      fee: kind === 'fee' || kind === 'interest' ? '0.00' : kind === 'rounding' ? decimalText(roundingAbs) : decimalText(computedFee),
+      date,description: description.trim() });
   }
   const relationText = relation ? 'Amounts check out'
     : kind === 'settlement' ? 'The bank amount must be positive and not exceed the selected sales'
     : kind === 'net_fee' ? 'The bank movement must go the same way as the ledger lines and include a fee'
+    : kind === 'rounding' ? 'The bank and the ledger lines must go the same way and differ by less than Rp 1'
     : kind === 'fee' ? 'Select money going out of the bank' : 'Select money coming into the bank';
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
     <DialogTitle>Prepare bank entry</DialogTitle><DialogDescription>The bank fee is computed from the selected lines. Confirmation requires a manager PIN.</DialogDescription>
@@ -125,13 +137,14 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
     </div>
     <dl className="grid gap-3 rounded border border-border-subtle bg-bg-elevated p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-text-secondary">Bank movements ({bankLines.length})</dt><dd className="font-data text-base">{bankMoney(decimalText(bankTotal))}</dd></div>
-      {(kind === 'settlement' || kind === 'net_fee') && <div><dt className="text-text-secondary">{kind === 'net_fee' ? `Ledger lines (${glLines.length})` : `Sales clearing (${lineCount(selected.length)})`}</dt>
+      {(kind === 'settlement' || usesGl) && <div><dt className="text-text-secondary">{usesGl ? `Ledger lines (${glLines.length})` : `Sales clearing (${lineCount(selected.length)})`}</dt>
         <dd className="font-data text-base">{bankMoney(decimalText(sourceTotal))}</dd></div>}
-      <div><dt className="text-text-secondary">{kind === 'interest' ? 'Interest' : 'Bank fee'}</dt>
+      <div><dt className="text-text-secondary">{kind === 'interest' ? 'Interest' : kind === 'rounding' ? 'Rounding' : 'Bank fee'}</dt>
         <dd className="font-data text-base">{feeAbs < 0n ? '—' : bankMoney(decimalText(feeAbs))}{(kind === 'settlement' || kind === 'net_fee') && computedFee >= 0n && sourceTotal !== 0n && <span className="ml-2 text-xs text-text-secondary">{formatRate(rate)}</span>}</dd></div>
       <p aria-live="polite" className={`sm:col-span-3 ${relation ? 'text-success' : 'text-danger'}`}>{relationText}</p>
     </dl>
     {kind === 'net_fee' && <p className="text-sm text-text-secondary">The existing ledger lines stay as they are. Only the fee is posted, then everything is matched together.</p>}
+    {kind === 'rounding' && <p className="text-sm text-text-secondary">The bank pays whole rupiah; the ledger kept cents. The existing ledger lines stay as they are. Only the difference is posted to 4960 Rounding differences, then everything is matched together.</p>}
     {kind === 'settlement' && presetActive && <p className="text-sm">Sales to settle: <strong>{preset?.clearingLabel}</strong> · {lineCount(selected.length)}.
       <Button variant="ghost" size="sm" onClick={() => setSelected([])}>Choose other sales</Button></p>}
     {kind === 'settlement' && !presetActive && <section aria-label="Available clearing lines" className="space-y-2">
