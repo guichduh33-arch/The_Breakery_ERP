@@ -71,7 +71,7 @@ INSERT INTO journal_entries(id,entry_number,entry_date,description,reference_typ
 SELECT pg_temp.authenticate_pin((SELECT auth_id FROM historical_fixture));
 SET LOCAL ROLE authenticated;
 INSERT INTO historical_tap(result) SELECT ok(is_business_owner_v1(),'import actor is the business owner');
-INSERT INTO hist_balances SELECT 'owner',balance FROM get_cash_wallet_balances_v4() WHERE account_code=(SELECT cash_code FROM hist_ids);
+INSERT INTO hist_balances SELECT 'owner',balance FROM get_cash_wallet_balances_v5() WHERE account_code=(SELECT cash_code FROM hist_ids);
 RESET ROLE;
 
 SELECT pg_temp.authenticate_pin((SELECT admin_auth FROM hist_ids));
@@ -83,7 +83,7 @@ INSERT INTO historical_tap(result) SELECT is((SELECT count(*) FROM journal_entry
 INSERT INTO historical_tap(result) SELECT ok(NOT can_view_financial_entry_v2(open_sale_je),'open-shift sale stays hidden') FROM hist_ids;
 INSERT INTO historical_tap(result) SELECT ok(NOT can_view_financial_entry_v2(open_receipt_je),'open-shift receipt stays hidden') FROM hist_ids;
 INSERT INTO historical_tap(result) SELECT ok(NOT can_view_financial_entry_v2(forged_je),'receipt without an imported payment stays hidden') FROM hist_ids;
-INSERT INTO hist_balances SELECT 'admin',balance FROM get_cash_wallet_balances_v4() WHERE account_code=(SELECT cash_code FROM hist_ids);
+INSERT INTO hist_balances SELECT 'admin',balance FROM get_cash_wallet_balances_v5() WHERE account_code=(SELECT cash_code FROM hist_ids);
 RESET ROLE;
 
 INSERT INTO historical_tap(result) SELECT is(
