@@ -751,6 +751,9 @@ active ou un paiement non contre-passé bloquent l'annulation ; jusque-là, tout
 réception, même annulée, la bloquait, et un bon payé d'avance pouvait être
 annulé avec son paiement. Aucun geste ne supprime un bon : l'annulation le
 garde dans la liste. La production attend la publication.
+**FAIT** — Livrée en production le 2026-11-29 (back-office `54bffbb6`) ; la
+version précédente est retirée. Preuves datées dans le
+[runbook des environnements](runbooks/etat-environnements.md).
 
 **RÈGLE** — Les montants d'achat s'expriment en rupiah entières ; un écart de
 moins d'un rupiah entre la banque et le grand livre se solde au rapprochement
