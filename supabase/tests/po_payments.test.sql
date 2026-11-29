@@ -103,7 +103,7 @@ BEGIN
     p_supplier_id := v_supplier_id, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0.0
   ))->>'po_id' INTO v_po_cancelled_id;
-  PERFORM cancel_purchase_order_v1(p_po_id := v_po_cancelled_id, p_reason := 'S33 pgTAP fixture — v2 cancelled guard');
+  PERFORM cancel_purchase_order_v2(p_po_id := v_po_cancelled_id, p_reason := 'S33 pgTAP fixture — v2 cancelled guard');
 
   PERFORM set_config('t46p.mgr_uid',      v_mgr_uid::text,       true);
   PERFORM set_config('t46p.cashier_uid',  v_cashier_uid::text,   true);

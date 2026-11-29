@@ -70,9 +70,9 @@ describe('GoodsReceiptNotesCard — cancel receipt', () => {
     expect(within(row).getByText(/Cancelled .*Duplicate entry/)).toBeInTheDocument();
   });
 
-  it('explains the order-level limit once every receipt is cancelled', () => {
+  it('explains the next steps once every receipt is cancelled', () => {
     renderCard(po({ status: 'pending', goods_receipt_notes: [grn({ cancelled_at: '2026-11-19T03:00:00Z' })] }), true);
-    expect(screen.getByRole('status')).toHaveTextContent(/can no longer be cancelled itself/);
+    expect(screen.getByRole('status')).toHaveTextContent(/cancelled once no payment remains/);
     expect(screen.queryByRole('button', { name: /Cancel receipt/ })).not.toBeInTheDocument();
   });
 

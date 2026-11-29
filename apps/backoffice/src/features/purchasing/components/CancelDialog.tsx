@@ -33,15 +33,14 @@ export function CancelDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Cancel purchase order</DialogTitle>
-          {/* S3-05 — `cancel_purchase_order_v1` refuse dès qu'une réception
-              existe, même annulée (il compte toutes les lignes de
-              goods_receipt_notes). Une réception erronée se corrige par
-              « Cancel receipt » sur sa ligne ; il n'existe pas de retour
-              fournisseur. */}
+          {/* `cancel_purchase_order` v2 refuse une réception ACTIVE ou un
+              paiement VIVANT ; une réception annulée et un paiement
+              contre-passé ne bloquent plus (bon corrigé, ADR-050). Il
+              n'existe pas de retour fournisseur. */}
           <DialogDescription>
-            PO {poNumber} — cancellation is final. It is only possible while no goods
-            receipt exists on this order, even a cancelled one. A wrong receipt is
-            corrected with Cancel receipt on its row in Goods Receipt Notes.
+            PO {poNumber} — cancellation is final. It is only possible while no active
+            goods receipt and no payment remain on this order. Cancelled receipts and
+            reversed payments stay on record.
           </DialogDescription>
         </DialogHeader>
 

@@ -187,8 +187,6 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
 
   const status   = po.status as POStatus;
   const canRcv   = canReceive && (status === 'pending' || status === 'partial');
-  const canCncl  = canCancel  && status === 'pending'
-                              && (po.goods_receipt_notes?.length ?? 0) === 0;
 
   const totalDue      = Number(po.total_amount ?? 0);
   const totalPaid     = payments.data?.totalPaid ?? 0;
@@ -211,6 +209,9 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
   // Tant que les paiements chargent, on ne sait pas : pas d'édition offerte.
   const editable      = canEdit && status === 'pending' && !hasGrn && !hasLivePay
                         && payments.data !== undefined;
+  // Mêmes règles que `cancel_purchase_order` v2 : une réception annulée et un
+  // paiement contre-passé ne bloquent plus l'annulation (bon corrigé, ADR-050).
+  const canCncl       = canCancel && status === 'pending' && !hasGrn && !hasLivePay;
   const livePayments  = (payments.data?.payments ?? []).filter((p) => p.reversal_of_id === null && !reversedIds.has(p.id));
   const activeGrns    = (po.goods_receipt_notes ?? []).filter((g) => g.cancelled_at === null);
   const canCorrect    = isOwner && status !== 'cancelled' && !po.is_historical_import

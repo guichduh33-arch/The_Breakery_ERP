@@ -742,6 +742,16 @@ place (ADR-050).
 **FAIT** — Développée en dev le 2026-11-28 (ADR-050) : action « Correct order »
 sur la fiche du bon. La production attend la publication.
 
+**RÈGLE** — Un bon de commande non reçu doit pouvoir être annulé, y compris
+après une correction guidée ou l'annulation de ses réceptions : une réception
+annulée ne bloque plus l'annulation du bon (décision de Mamat du 2026-11-29).
+**FAIT** — Développée en dev le 2026-11-29 (famille `cancel_purchase_order`,
+migration `20261129000002_cancel_purchase_order_v2.sql`) : seules une réception
+active ou un paiement non contre-passé bloquent l'annulation ; jusque-là, toute
+réception, même annulée, la bloquait, et un bon payé d'avance pouvait être
+annulé avec son paiement. Aucun geste ne supprime un bon : l'annulation le
+garde dans la liste. La production attend la publication.
+
 **RÈGLE** — Les montants d'achat s'expriment en rupiah entières ; un écart de
 moins d'un rupiah entre la banque et le grand livre se solde au rapprochement
 sur le compte 4960 « Rounding differences » (ADR-051).

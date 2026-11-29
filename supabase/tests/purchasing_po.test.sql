@@ -5,7 +5,7 @@
 --   - purchase_orders + purchase_order_items + goods_receipt_notes tables + RLS
 --   - create_purchase_order_v3
 --   - receive_purchase_order_v1 (atomic, lot upfront, JE via trigger)
---   - cancel_purchase_order_v1
+--   - cancel_purchase_order (famille ; v2 depuis 20261129000002)
 --   - trg_create_purchase_je trigger attached
 --
 -- Critical invariants:
@@ -349,7 +349,7 @@ SELECT throws_ok(
       SELECT auth_user_id INTO v_uid FROM user_profiles WHERE employee_code='EMP003';
       PERFORM set_config('request.jwt.claim.sub', v_uid::text, true);
       PERFORM set_config('request.jwt.claims', json_build_object('sub', v_uid::text, 'role','authenticated')::text, true);
-      PERFORM cancel_purchase_order_v1(
+      PERFORM cancel_purchase_order_v2(
         p_po_id  := current_setting('breakery.t_po_id', true)::uuid,
         p_reason := 'too late'
       );
@@ -403,7 +403,7 @@ BEGIN
   );
   v_po_id := (v_result->>'po_id')::uuid;
 
-  PERFORM cancel_purchase_order_v1(p_po_id := v_po_id, p_reason := 'unit test cancel');
+  PERFORM cancel_purchase_order_v2(p_po_id := v_po_id, p_reason := 'unit test cancel');
   PERFORM set_config('breakery.t_po_cancelled_id', v_po_id::text, true);
 END $$;
 

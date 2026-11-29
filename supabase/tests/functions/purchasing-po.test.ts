@@ -188,7 +188,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('purchasing PO full cycl
     expect((lotsA as unknown[]).length).toBe(0);
 
     // 10. Cancel after receipt refused.
-    const { error: cancelErr } = await sb.rpc('cancel_purchase_order_v1', {
+    const { error: cancelErr } = await sb.rpc('cancel_purchase_order_v2', {
       p_po_id:  po.po_id,
       p_reason: 'should fail — already received',
     });
@@ -212,7 +212,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('purchasing PO full cycl
     });
     const poId = (createRes as { po_id: string }).po_id;
 
-    const { data: cancelRes, error: cancelErr } = await sb.rpc('cancel_purchase_order_v1', {
+    const { data: cancelRes, error: cancelErr } = await sb.rpc('cancel_purchase_order_v2', {
       p_po_id:  poId,
       p_reason: 'vitest cancel',
     });

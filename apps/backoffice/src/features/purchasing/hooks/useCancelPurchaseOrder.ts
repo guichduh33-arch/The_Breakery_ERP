@@ -1,6 +1,8 @@
 // apps/backoffice/src/features/purchasing/hooks/useCancelPurchaseOrder.ts
 //
-// Session 13 — Phase 3.A — calls cancel_purchase_order_v1 RPC.
+// Session 13 — Phase 3.A — appelle la RPC de la famille `cancel_purchase_order`.
+// v2 (20261129000002) : une réception annulée et un paiement contre-passé ne
+// bloquent plus ; un paiement vivant bloque (`PO_HAS_PAYMENT`).
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
@@ -15,6 +17,7 @@ export type CancelPOErrorCode =
   | 'PO_ALREADY_RECEIVED'
   | 'PO_ALREADY_CANCELLED'
   | 'PO_PARTIALLY_RECEIVED'
+  | 'PO_HAS_PAYMENT'
   | 'unknown';
 
 export class CancelPOError extends Error {
@@ -44,8 +47,15 @@ function classify(message: string): CancelPOErrorCode {
   if (message.includes('PO_ALREADY_RECEIVED'))      return 'PO_ALREADY_RECEIVED';
   if (message.includes('PO_ALREADY_CANCELLED'))     return 'PO_ALREADY_CANCELLED';
   if (message.includes('PO_PARTIALLY_RECEIVED'))    return 'PO_PARTIALLY_RECEIVED';
+  if (message.includes('PO_HAS_PAYMENT'))           return 'PO_HAS_PAYMENT';
   return 'unknown';
 }
+
+// Libellés lisibles pour les refus qu'un opérateur peut rencontrer.
+const MESSAGES: Partial<Record<CancelPOErrorCode, string>> = {
+  PO_PARTIALLY_RECEIVED: 'Goods were received on this order. Cancel the receipt first.',
+  PO_HAS_PAYMENT:        'A payment is recorded on this order. The owner must reverse it first with Correct order.',
+};
 
 export function useCancelPurchaseOrder() {
   const qc = useQueryClient();
@@ -55,10 +65,13 @@ export function useCancelPurchaseOrder() {
         fn: string,
         args: Record<string, unknown>,
       ) => Promise<{ data: unknown; error: { message: string } | null }>)(
-        'cancel_purchase_order_v1',
+        'cancel_purchase_order_v2',
         { p_po_id: args.poId, p_reason: args.reason },
       );
-      if (error !== null) throw new CancelPOError(classify(error.message), error.message);
+      if (error !== null) {
+        const code = classify(error.message);
+        throw new CancelPOError(code, MESSAGES[code] ?? error.message);
+      }
       if (data === null)  throw new CancelPOError('unknown', 'Empty RPC response');
       return data as CancelPOResult;
     },
