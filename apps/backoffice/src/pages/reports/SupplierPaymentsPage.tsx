@@ -288,7 +288,8 @@ export default function SupplierPaymentsPage(): JSX.Element {
                             </Link>
                           ) : po.po_number}
                         </td>
-                        <td className="py-2 text-text-secondary">
+                        {/* Lot F8-09 : une date est un chiffre — mono tabulaire. */}
+                        <td className="whitespace-nowrap py-2 font-data tabular-nums text-text-secondary">
                           {formatPoDay(po.received_on)}
                         </td>
                         <td className={NUM_CELL}>{po.age_days} d</td>
@@ -358,7 +359,7 @@ export default function SupplierPaymentsPage(): JSX.Element {
                     const poUrl = buildDrilldownUrl('purchase_order', p.po_id);
                     return (
                     <tr key={p.payment_id} className="border-b border-border-subtle">
-                      <td className="py-2 text-text-secondary">{formatPoDay(p.paid_on)}</td>
+                      <td className="whitespace-nowrap py-2 font-data tabular-nums text-text-secondary">{formatPoDay(p.paid_on)}</td>
                       <td className="py-2">{p.supplier_name}</td>
                       <td className="py-2">
                         {poUrl !== null ? (

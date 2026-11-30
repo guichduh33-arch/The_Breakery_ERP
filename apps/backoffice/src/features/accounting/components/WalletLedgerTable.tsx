@@ -12,6 +12,7 @@
 // chiffres — dates, montants In/Out, saldo — rendues en Instrument Sans.
 // `tabular-nums` seul ne suffit pas : il aligne les chiffres d'une police
 // proportionnelle, il ne la remplace pas.
+import { formatCurrency, formatDateMediumWita } from '@breakery/utils';
 import { SectionLabel } from '@/components/SectionLabel.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import type { WalletLedgerRow } from '../hooks/useCashWalletLedger.js';
@@ -22,9 +23,9 @@ import type { WalletLedgerRow } from '../hooks/useCashWalletLedger.js';
 // en haut et « 14.000.000 » en dessous, pour la même unité (critique du
 // 2026-08-26). L'unité se déclare une fois par écran, ou à chaque montant —
 // jamais à moitié. Décimales à zéro : la roupie n'en porte pas (DESIGN.md).
-const idr = new Intl.NumberFormat('id-ID', {
-  style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
-});
+// Lot F8-01 (audit Finance 2026-11-30) : le formateur local cède la place au
+// helper commun `formatCurrency` — même écriture que le reste de la Finance.
+// Lot F8-02 : la date porte son année (`28 Nov 2026`), plus d'ISO brut.
 
 const HEAD: readonly { label: string; right: boolean }[] = [
   { label: 'Date',        right: false },
@@ -105,7 +106,7 @@ function LedgerRows({ rows }: { rows: WalletLedgerRow[] }) {
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-border-row last:border-0">
-              <td className="whitespace-nowrap px-3 py-1.5 font-data text-xs text-text-secondary">{r.row_date}</td>
+              <td className="whitespace-nowrap px-3 py-1.5 font-data text-xs text-text-secondary">{formatDateMediumWita(r.row_date)}</td>
               {/* La troncature vit sur un ENFANT du `<td>`, jamais sur le `<td>`
                   lui-même : l'algorithme de table `auto` n'honore pas une
                   `max-width` posée sur une cellule — l'ellipsis promise
@@ -127,9 +128,9 @@ function LedgerRows({ rows }: { rows: WalletLedgerRow[] }) {
               <td className="px-3">
                 <div className="max-w-[160px] truncate" title={r.supplier ?? ''}>{r.supplier ?? ''}</div>
               </td>
-              <td className="whitespace-nowrap px-3 text-right font-data tabular-nums">{r.in_amount ? idr.format(r.in_amount) : ''}</td>
-              <td className="whitespace-nowrap px-3 text-right font-data tabular-nums">{r.out_amount ? idr.format(r.out_amount) : ''}</td>
-              <td className="whitespace-nowrap px-3 text-right font-data font-medium tabular-nums">{idr.format(r.saldo)}</td>
+              <td className="whitespace-nowrap px-3 text-right font-data tabular-nums">{r.in_amount ? formatCurrency(r.in_amount) : ''}</td>
+              <td className="whitespace-nowrap px-3 text-right font-data tabular-nums">{r.out_amount ? formatCurrency(r.out_amount) : ''}</td>
+              <td className="whitespace-nowrap px-3 text-right font-data font-medium tabular-nums">{formatCurrency(r.saldo)}</td>
             </tr>
           ))}
         </tbody>

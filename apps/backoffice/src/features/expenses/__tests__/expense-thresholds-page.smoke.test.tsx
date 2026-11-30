@@ -34,8 +34,15 @@ const mockSetMutateAsync  = vi.fn().mockResolvedValue(undefined);
 const mockDeleteMutateAsync = vi.fn().mockResolvedValue(true);
 
 // ── Hooks mocks ──────────────────────────────────────────────────────────────
+// Lot F8-04 : l'état de la requête est modifiable par test (erreur ≠ vide).
+interface ListValue { data: unknown; isLoading: boolean; isError: boolean; error: Error | null }
+const listState = vi.hoisted(() => {
+  const value: ListValue = { data: undefined, isLoading: false, isError: false, error: null };
+  return { value, refetch: vi.fn() };
+});
+const confirmSpy = vi.fn();
 vi.mock('@/features/settings/expense-thresholds/hooks/useExpenseThresholds.js', () => ({
-  useExpenseThresholds: () => ({ data: mockData, isLoading: false, isError: false }),
+  useExpenseThresholds: () => ({ ...listState.value, refetch: listState.refetch }),
 }));
 
 vi.mock('@/features/settings/expense-thresholds/hooks/useSetExpenseThreshold.js', () => ({
@@ -47,12 +54,14 @@ vi.mock('@/features/settings/expense-thresholds/hooks/useSetExpenseThreshold.js'
   }),
 }));
 
+// Revue F8 : l'échec de suppression est modifiable par test (T5).
+const deleteState = vi.hoisted(() => ({ isError: false, error: null as Error | null }));
 vi.mock('@/features/settings/expense-thresholds/hooks/useDeleteExpenseThreshold.js', () => ({
   useDeleteExpenseThreshold: () => ({
     mutateAsync: mockDeleteMutateAsync,
     isPending: false,
-    error: null,
-    isError: false,
+    error: deleteState.error,
+    isError: deleteState.isError,
   }),
 }));
 
@@ -79,7 +88,11 @@ function renderPage() {
 describe('ExpenseThresholdsPage smoke', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    window.confirm = vi.fn().mockReturnValue(true);
+    listState.value = { data: mockData, isLoading: false, isError: false, error: null };
+    deleteState.isError = false;
+    deleteState.error = null;
+    confirmSpy.mockReset().mockReturnValue(true);
+    window.confirm = confirmSpy;
   });
 
   it('T1 renders default rows', () => {
@@ -94,9 +107,44 @@ describe('ExpenseThresholdsPage smoke', () => {
     expect(screen.getByTestId('threshold-form-title')).toHaveTextContent('New threshold');
   });
 
-  it('T3 delete row calls useDeleteExpenseThreshold.mutateAsync with the right id', async () => {
+  // Lot F8-08 : la suppression passe par un dialogue de l'application, jamais
+  // par `window.confirm` ; rien n'est supprimé avant la confirmation.
+  it('T3 delete row asks in a dialog, then calls mutateAsync with the right id', async () => {
     renderPage();
     fireEvent.click(screen.getByTestId('delete-threshold-t1'));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(mockDeleteMutateAsync).not.toHaveBeenCalled();
+    expect(screen.getByTestId('delete-threshold-dialog')).toHaveTextContent('Rp 0 – Rp 100.000');
+    fireEvent.click(screen.getByTestId('delete-threshold-confirm'));
     await waitFor(() => expect(mockDeleteMutateAsync).toHaveBeenCalledWith('t1'));
+  });
+
+  // Revue F8 : un échec de suppression se lit DANS le dialogue ouvert, pas
+  // derrière la surcouche ; la page ne double pas l'alerte.
+  it('T5 a failed delete shows its error inside the open dialog', () => {
+    deleteState.isError = true;
+    deleteState.error = new Error('forbidden');
+    renderPage();
+    expect(screen.getByTestId('delete-threshold-error')).toHaveTextContent('forbidden');
+    fireEvent.click(screen.getByTestId('delete-threshold-t1'));
+    expect(screen.getByTestId('delete-threshold-dialog-error')).toHaveTextContent('forbidden');
+    expect(screen.getByTestId('delete-threshold-dialog-error')).toHaveAttribute('role', 'alert');
+    expect(screen.queryByTestId('delete-threshold-error')).not.toBeInTheDocument();
+  });
+
+  it('T4 a load failure shows the error banner, never the empty state', () => {
+    listState.value = { data: undefined, isLoading: false, isError: true, error: new Error('permission denied') };
+    renderPage();
+    expect(screen.getByTestId('threshold-list-error')).toHaveAttribute('role', 'alert');
+    expect(screen.queryByTestId('threshold-empty')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(listState.refetch).toHaveBeenCalled();
+  });
+
+  it('T5 an answered, empty list shows the empty state', () => {
+    listState.value = { data: [], isLoading: false, isError: false, error: null };
+    renderPage();
+    expect(screen.getByTestId('threshold-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('threshold-list-error')).not.toBeInTheDocument();
   });
 });

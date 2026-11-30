@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Dialog, DialogDescription, Input } from '@breakery/ui';
+import { Dialog, DialogDescription } from '@breakery/ui';
 import { Button, DialogContent, DialogTitle } from '@/components/BackofficeUi.js';
+import { PinField } from '@/components/PinField.js';
 import { useFinancialAttempt } from '@/lib/useFinancialAttempt.js';
 import { PENDING_MESSAGE, type FinancialPayloads } from '@/lib/pendingFinancialAttempts.js';
 import type { BankManageSnapshot, BankPostSnapshot, BankFinalizeSnapshot } from '@/lib/bankAttemptSchema.js';
@@ -47,7 +48,8 @@ export function BankAttemptDialog<K extends BankOperation>({ operation, target, 
     <DialogTitle>{title}</DialogTitle><DialogDescription>Review the saved operation before confirming.</DialogDescription>
     {attempt.pending && <p role="status" className="text-sm text-warning">{PENDING_MESSAGE}</p>}
     {effective ? <AttemptSummary operation={operation} payload={effective} /> : <p>No pending operation was found.</p>}
-    {operation === 'bank_post' && <label className="space-y-1 text-sm">Manager PIN<Input type="password" inputMode="numeric" autoComplete="off" value={pin} maxLength={12} onChange={(e) => setPin(e.target.value)} /></label>}
+    {/* Lot F8-07 : champ PIN commun, six chiffres (douze acceptés jusqu'ici). */}
+    {operation === 'bank_post' && <label className="space-y-1 text-sm">Manager PIN<PinField value={pin} onValueChange={setPin} /></label>}
     {!allowed && <p role="alert" className="text-sm text-danger">You do not have all permissions required for this operation. Sign in again if new permissions were granted.</p>}
     {attempt.storageError && <p role="alert" className="text-sm text-danger">{attempt.storageError}</p>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}

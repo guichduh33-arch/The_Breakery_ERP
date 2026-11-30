@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Input, Select, useDebouncedValue } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { formatCurrency, formatDateShortWita, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
+import { formatCurrency, formatDateMediumWita, formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { Plus, ChevronRight } from 'lucide-react';
 import {
   useJournalEntries,
@@ -32,7 +32,7 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import { TOOLBAR_BTN_PRIMARY } from '@/components/toolbarButton.js';
 
 const fmt = formatCurrency;
-const num = (n: number): string => n.toLocaleString('id-ID');
+const num = (n: number): string => formatNumber(n);
 
 const JE_HEAD: readonly { label: string; right: boolean; glossary?: GlossaryKey }[] = [
   { label: 'Date',        right: false },
@@ -338,14 +338,16 @@ export default function JournalEntriesPage(): JSX.Element {
 
       {entries.isLoading && <p className="text-sm text-text-secondary">Loading…</p>}
 
-      {/* L'état vide n'est vrai que si le serveur a répondu. */}
-      {!entries.isLoading && listError === null && rows.length === 0 && (
-        <p className="text-sm text-text-secondary">{emptyLabel}</p>
-      )}
-
-      {rows.length > 0 && (
+      {/* Lot F8-06 : le cadre et son pied restent montés quand la liste est
+          vide — l'état vide se lit DANS la table, avec son décompte, au lieu
+          d'une phrase flottante qui faisait disparaître le tableau entier.
+          L'état vide n'est vrai que si le serveur a répondu. */}
+      {!entries.isLoading && (rows.length > 0 || listError === null) && (
         <div className="rounded-lg border border-border-subtle bg-bg-elevated">
-          <div className="overflow-x-auto">
+          {rows.length === 0 && (
+            <p className="px-3 py-6 text-center text-sm text-text-secondary" data-testid="je-empty">{emptyLabel}</p>
+          )}
+          {rows.length > 0 && <div className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="je-table">
               <caption className="sr-only">Date, entry number, description, debit, credit and source per journal entry</caption>
               {/* Canon des tableaux (DESIGN.md § Tableaux, patron
@@ -379,7 +381,7 @@ export default function JournalEntriesPage(): JSX.Element {
                     className="border-t border-border-subtle cursor-pointer hover:bg-surface-4"
                     onClick={() => { triggerRef.current = null; openEntry(row); }}
                   >
-                    <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">{formatDateShortWita(row.entry_date)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">{formatDateMediumWita(row.entry_date)}</td>
                     <td className="px-3 py-2 font-mono text-xs">
                       {/* Le tiroir de détail ne s'ouvrait QUE par le `onClick` du
                           `<tr>` : les cellules étaient du texte pur et rien
@@ -429,7 +431,7 @@ export default function JournalEntriesPage(): JSX.Element {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
 
           {/* Le décompte quitte le bandeau de titre pour le pied de table : il
               y annonçait « 200 entries », soit le plafond de la requête pris

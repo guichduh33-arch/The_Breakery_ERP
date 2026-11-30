@@ -33,9 +33,14 @@ const ACCOUNTS = [
 
 interface RpcResult { data: unknown; error: { message: string } | null }
 
+// Lot F8-04 : la lecture du plan comptable peut échouer (erreur ≠ vide).
+let MOCK_FROM_ERROR: { message: string } | null = null;
+
 vi.mock('@/lib/supabase.js', () => {
   function buildChain() {
-    const result: RpcResult = { data: ACCOUNTS, error: null };
+    const result: RpcResult = MOCK_FROM_ERROR === null
+      ? { data: ACCOUNTS, error: null }
+      : { data: null, error: MOCK_FROM_ERROR };
     type Resolver = (v: RpcResult) => unknown;
     const chain: Record<string, unknown> = {
       select: () => chain,
@@ -85,6 +90,23 @@ describe('ChartOfAccountsPage (S26b Wave 1)', () => {
   beforeEach(() => {
     mockRpc.mockReset();
     MOCK_CAN_WRITE = true;
+    MOCK_FROM_ERROR = null;
+  });
+
+  // Lot F8-04 (audit Finance 2026-11-30) : un échec n'affirme jamais un plan
+  // comptable vide.
+  it('T5 — a load failure shows the error banner, never "No accounts"', async () => {
+    MOCK_FROM_ERROR = { message: 'permission denied for table accounts' };
+    renderPage();
+    const banner = await screen.findByTestId('coa-error');
+    expect(banner).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText('No accounts match filters.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('T6 — the active state is written, not carried by a glyph', async () => {
+    renderPage();
+    expect(await screen.findByTestId('coa-active-1110')).toHaveTextContent('Active');
   });
 
   it('T1 — renders accounts and class filter narrows visible rows', async () => {

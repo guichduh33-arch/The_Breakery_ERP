@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { Card, EmptyState } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { formatCurrency } from '@breakery/utils';
+import { formatCurrency, formatDateMediumWita, formatDateTime } from '@breakery/utils';
 import { useAuthStore } from '@/stores/authStore.js';
 import { useExpenseDetail } from '@/features/expenses/hooks/useExpenseDetail.js';
 import { useSubmitExpense } from '@/features/expenses/hooks/useExpenseActions.js';
@@ -58,6 +58,16 @@ const BTN_DANGER = `${TOOLBAR_BTN} border border-red bg-bg-elevated text-red-as-
 
 function fmtIdr(amount: number | string | null): string {
   return formatCurrency(Number(amount ?? 0));
+}
+
+// Lot F8-02 (audit Finance 2026-11-30) : la date de pièce porte son année
+// (`17 Apr 2026`) et un horodatage se lit au format de table du fuseau métier
+// (`17 Apr 2026, 08:00`) — plus d'ISO brut ni de `slice` d'UTC tronqué.
+function day(v: string | null | undefined): string {
+  return v ? formatDateMediumWita(v) : '—';
+}
+function stamp(v: string | null | undefined): string {
+  return v ? formatDateTime(v) : '—';
 }
 
 /**
@@ -249,7 +259,7 @@ export default function ExpenseDetailPage(): JSX.Element {
           <Card variant="default" padding="md" className="space-y-4">
             <SectionLabel as="h2" size="sm" className="text-gold">Details</SectionLabel>
             <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DetailRow icon={Calendar} label="Date" value={expense.expense_date} />
+              <DetailRow icon={Calendar} label="Date" value={day(expense.expense_date)} mono />
               <DetailRow icon={FileText} label="Remarks" value={expense.remarks ?? '—'} />
               <DetailRow icon={Tag}      label="Category" value={category?.name ?? '—'} />
               <DetailRow icon={Building2} label="Vendor" value={expense.vendor_name ?? '—'} />
@@ -260,15 +270,15 @@ export default function ExpenseDetailPage(): JSX.Element {
           <Card variant="default" padding="md" className="space-y-3">
             <SectionLabel as="h2" size="sm" className="text-gold">Traceability</SectionLabel>
             <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <DetailRow icon={Calendar} label="Created"   value={expense.created_at?.slice(0, 19).replace('T', ' ')} />
+              <DetailRow icon={Calendar} label="Created"   value={stamp(expense.created_at)} mono />
               {expense.submitted_at !== null && expense.submitted_at !== undefined && (
-                <DetailRow icon={Calendar} label="Submitted" value={expense.submitted_at.slice(0, 19).replace('T', ' ')} />
+                <DetailRow icon={Calendar} label="Submitted" value={stamp(expense.submitted_at)} mono />
               )}
               {expense.approved_at !== null && expense.approved_at !== undefined && (
-                <DetailRow icon={Calendar} label="Approved" value={expense.approved_at.slice(0, 19).replace('T', ' ')} />
+                <DetailRow icon={Calendar} label="Approved" value={stamp(expense.approved_at)} mono />
               )}
               {expense.paid_at !== null && expense.paid_at !== undefined && (
-                <DetailRow icon={Calendar} label="Paid" value={expense.paid_at.slice(0, 19).replace('T', ' ')} />
+                <DetailRow icon={Calendar} label="Paid" value={stamp(expense.paid_at)} mono />
               )}
               {expense.rejected_reason !== null && expense.rejected_reason !== undefined && (
                 <DetailRow icon={XCircle} label="Rejected reason" value={expense.rejected_reason} />
@@ -288,7 +298,7 @@ export default function ExpenseDetailPage(): JSX.Element {
             </dl>
             <div className="flex items-baseline justify-between border-t border-border-subtle pt-3">
               <SectionLabel as="span" size="sm">Total (incl. VAT)</SectionLabel>
-              <span className="font-mono text-xl tabular-nums text-gold">
+              <span className="whitespace-nowrap font-mono text-xl tabular-nums text-gold">
                 {fmtIdr(expense.amount)}
               </span>
             </div>
@@ -310,12 +320,12 @@ export default function ExpenseDetailPage(): JSX.Element {
           <Card variant="default" padding="md" className="space-y-2">
             <SectionLabel as="h2" size="sm" className="text-gold">Status Timeline</SectionLabel>
             <ul className="space-y-1.5 text-xs">
-              <TimelineItem reached label="Drafted" date={expense.created_at?.slice(0, 10) ?? '—'} />
-              <TimelineItem reached={['submitted', 'approved', 'paid', 'rejected'].includes(expense.status)} label="Submitted" date={expense.submitted_at?.slice(0, 10) ?? '—'} />
-              <TimelineItem reached={['approved', 'paid'].includes(expense.status)} label="Approved" date={expense.approved_at?.slice(0, 10) ?? '—'} />
-              <TimelineItem reached={expense.status === 'paid'} label="Paid" date={expense.paid_at?.slice(0, 10) ?? '—'} />
+              <TimelineItem reached label="Drafted" date={day(expense.created_at)} />
+              <TimelineItem reached={['submitted', 'approved', 'paid', 'rejected'].includes(expense.status)} label="Submitted" date={day(expense.submitted_at)} />
+              <TimelineItem reached={['approved', 'paid'].includes(expense.status)} label="Approved" date={day(expense.approved_at)} />
+              <TimelineItem reached={expense.status === 'paid'} label="Paid" date={day(expense.paid_at)} />
               {expense.status === 'rejected' && (
-                <TimelineItem reached cancelled label="Rejected" date={expense.rejected_at?.slice(0, 10) ?? '—'} />
+                <TimelineItem reached cancelled label="Rejected" date={day(expense.rejected_at)} />
               )}
             </ul>
           </Card>
@@ -399,7 +409,7 @@ function TimelineItem({
         />
       )}
       <span className={reached ? 'text-text-primary' : 'text-text-muted'}>{label}</span>
-      <span className="ml-auto text-text-muted tabular-nums">{date}</span>
+      <span className="ml-auto whitespace-nowrap font-data text-text-muted tabular-nums">{date}</span>
     </li>
   );
 }

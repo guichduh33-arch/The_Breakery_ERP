@@ -14,7 +14,8 @@ export function ExpenseCategoriesTab(): JSX.Element {
   if (!data) return <p role="alert">Categories are unavailable.</p>;
   return (
     <div className="space-y-4">
-      {canManage && <Button onClick={() => setEditing('new')}>New category</Button>}
+      {/* Lot F8-05 : secondaire — l'encre de l'écran est « New expense » du bandeau. */}
+      {canManage && <Button variant="secondary" onClick={() => setEditing('new')}>New category</Button>}
       {data.categories.length === 0 ? <p>No expense categories.</p> : (
         <div className="overflow-x-auto rounded-md border border-border-subtle">
           <table className="w-full text-sm">

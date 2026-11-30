@@ -142,7 +142,7 @@ describe('JournalEntriesPage — entry in the URL (lot F2)', () => {
     renderAt('/?entry=JE-20261120-0001');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByTestId('je-drawer-status')).toHaveTextContent('Posted');
-    expect(within(dialog).getByText('20/11/2026')).toBeInTheDocument();
+    expect(within(dialog).getByText('20 Nov 2026')).toBeInTheDocument();
     const cash = await within(dialog).findByRole('link', { name: /1110/ });
     expect(cash).toHaveAttribute(
       'href',

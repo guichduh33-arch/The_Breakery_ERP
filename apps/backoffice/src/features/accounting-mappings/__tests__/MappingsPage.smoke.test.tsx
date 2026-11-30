@@ -13,6 +13,9 @@ vi.mock('@/stores/authStore.js', () => ({
     sel({ hasPermission: (p: string) => currentPerms.has(p) }),
 }));
 
+// Lot F8-04 : la lecture des mappings peut échouer (erreur ≠ vide).
+let MAPPINGS_ERROR: { message: string } | null = null;
+
 const MOCK_ROWS = [
   {
     mapping_key:  'SALE_POS_REVENUE',
@@ -38,11 +41,13 @@ const MOCK_ROWS = [
 // uses `from('accounts').select(...).eq().eq().is().order(...)`.
 vi.mock('@/lib/supabase.js', () => {
   function buildChain(table: string) {
-    type Resolver = () => Promise<{ data: unknown; error: null }>;
+    type Resolver = () => Promise<{ data: unknown; error: { message: string } | null }>;
     const resolve: Resolver =
       table === 'accounts'
         ? () => Promise.resolve({ data: [], error: null })
-        : () => Promise.resolve({ data: MOCK_ROWS, error: null });
+        : () => Promise.resolve(MAPPINGS_ERROR === null
+          ? { data: MOCK_ROWS, error: null }
+          : { data: null, error: MAPPINGS_ERROR });
     const chain: Record<string, unknown> = {
       select: () => chain,
       eq:     () => chain,
@@ -73,6 +78,24 @@ describe('MappingsPage (smoke)', () => {
     currentPerms.clear();
     currentPerms.add('accounting.read');
     currentPerms.add('accounting.mapping.update');
+    MAPPINGS_ERROR = null;
+  });
+
+  // Lot F8-04 (audit Finance 2026-11-30) : un échec est un bandeau avec
+  // « Try again », jamais une table vide ni un rouge nu sans issue.
+  it('shows the error banner with a retry, never the empty table, on a load failure', async () => {
+    MAPPINGS_ERROR = { message: 'permission denied for table accounting_mappings' };
+    renderPage();
+    const banner = await screen.findByTestId('mappings-error');
+    expect(banner).toHaveAttribute('role', 'alert');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('No mappings configured yet.')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mappings-count')).not.toBeInTheDocument();
+  });
+
+  it('keeps the table footer with its count once rows are loaded', async () => {
+    renderPage();
+    expect(await screen.findByTestId('mappings-count')).toHaveTextContent('2 mappings');
   });
 
   it('renders heading + table rows for each mapping_key', async () => {

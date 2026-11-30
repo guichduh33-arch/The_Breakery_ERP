@@ -5,7 +5,7 @@ import { useMemo, type JSX } from 'react';
 import { Sheet, SheetDescription } from '@breakery/ui';
 import { SheetContent, SheetHeader, SheetTitle } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { formatCurrency, formatDate } from '@breakery/utils';
+import { formatCurrency, formatDateMediumWita } from '@breakery/utils';
 import { humanizeCode, journalSourceLabel } from '../utils/financeLabels.js';
 import { useJournalEntryLines } from '../hooks/useJournalEntryLines.js';
 import type { JournalEntryRow } from '../hooks/useJournalEntries.js';
@@ -75,7 +75,8 @@ export function JournalEntryDetailDrawer({
         <SheetHeader>
           <SheetTitle className="font-mono text-base">{entry.entry_number}</SheetTitle>
           <SheetDescription>
-            <span className="font-data tabular-nums">{formatDate(entry.entry_date)}</span> —{' '}
+            {/* Lot F8-02 : même date de pièce que la ligne du journal (`20 Nov 2026`). */}
+            <span className="font-data tabular-nums">{formatDateMediumWita(entry.entry_date)}</span> —{' '}
             {entry.description === null || entry.description === ''
               ? '(no description)'
               : <ResolvedDescription text={entry.description} names={names} />}

@@ -42,6 +42,7 @@ import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js
 import {
   categoricalColor, formatIdrCompact, formatIdrFull,
 } from '@/features/reports/utils/chartColors.js';
+import { formatNumber } from '@breakery/utils';
 import { formatCount, formatPct1, periodLabel } from '@/features/reports/utils/reportFigures.js';
 // Le libellé d'une méthode est écrit à UN endroit (`features/orders/statusMeta`),
 // jamais recalculé. Cette page portait un troisième `methodLabel` local qui
@@ -126,7 +127,8 @@ export default function PaymentByMethodPage(): JSX.Element {
       // split-tender, et il explique pourquoi paiements ≠ commandes.
       key: 'per-order', label: 'Payments / order',
       value: perOrder > 0
-        ? perOrder.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        // Lot F8-01 : helper commun, plus de `toLocaleString` local.
+        ? formatNumber(perOrder, { digits: 2 })
         : '—',
       note: 'split tender above 1,00',
     },

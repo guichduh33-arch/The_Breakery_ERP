@@ -119,7 +119,9 @@ export function ExpenseEquipmentPanel({ expense }: { expense: EquipmentExpense }
 
       {!editing && !marked && canEdit && (
         <p className="text-sm text-text-secondary">
-          Mark this purchase as equipment when each item costs at least 2,000,000 IDR, incl. VAT. It is
+          {/* Lot F8-01 : le seuil s'écrit comme tout montant (`Rp 2.000.000`), depuis la constante. */}
+          Mark this purchase as equipment when each item costs at least{' '}
+          <span className="font-data tabular-nums">{formatCurrency(FIXED_ASSET_THRESHOLD_PER_ITEM)}</span>, incl. VAT. It is
           then depreciated instead of expensed.
         </p>
       )}
@@ -151,7 +153,7 @@ export function ExpenseEquipmentPanel({ expense }: { expense: EquipmentExpense }
             <Input type="number" min="1" max="50" step="1" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="font-mono" data-testid="expense-equipment-quantity" />
           </label>
           <p className={`text-xs ${belowThreshold ? 'text-danger-as-text' : 'text-text-muted'}`} data-testid="expense-equipment-threshold">
-            2,000,000 IDR per item, incl. VAT.
+            <span className="font-data tabular-nums">{formatCurrency(FIXED_ASSET_THRESHOLD_PER_ITEM)}</span> per item, incl. VAT.
             {perItem !== null && <> Per item: <span className="font-data tabular-nums">{formatCurrency(perItem)}</span>.</>}
             {belowThreshold && ' Below the threshold: keep it as an ordinary expense.'}
           </p>

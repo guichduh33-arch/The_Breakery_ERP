@@ -13,6 +13,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { usePostableAccounts } from '../hooks/usePostableAccounts.js';
 import { useCreateManualJournalEntry, type ManualJELine } from '../hooks/useCreateManualJournalEntry.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { SectionLabel } from '@/components/SectionLabel.js';
+import { PinField } from '@/components/PinField.js';
 import { formatAccountLabel } from '../utils/financeLabels.js';
 import { MANUAL_ENTRY_ERRORS, rpcErrorCopy } from '../utils/rpcErrorCopy.js';
 
@@ -159,13 +161,15 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
           <div className="space-y-4">
             <div className="overflow-x-auto">
               <table className="w-full text-sm" data-testid="je-modal-lines-table">
+                {/* Lot F8-06 (audit Finance 2026-11-30) : en-tête au canon des
+                    tables Finance (papier inerte, label mono). */}
                 <thead>
-                  <tr className="text-left text-xs uppercase tracking-widest text-text-secondary border-b border-border-subtle">
-                    <th scope="col" className="px-2 py-2">Account</th>
-                    <th scope="col" className="px-2 py-2 text-right">Debit</th>
-                    <th scope="col" className="px-2 py-2 text-right">Credit</th>
-                    <th scope="col" className="px-2 py-2">Description</th>
-                    <th scope="col" className="px-2 py-2 w-8"><span className="sr-only">Actions</span></th>
+                  <tr className="border-b border-border-subtle bg-surface-inert text-left">
+                    <th scope="col" className="px-2 py-2.5 font-data"><SectionLabel as="span" size="xs">Account</SectionLabel></th>
+                    <th scope="col" className="px-2 py-2.5 font-data text-right"><SectionLabel as="span" size="xs">Debit</SectionLabel></th>
+                    <th scope="col" className="px-2 py-2.5 font-data text-right"><SectionLabel as="span" size="xs">Credit</SectionLabel></th>
+                    <th scope="col" className="px-2 py-2.5 font-data"><SectionLabel as="span" size="xs">Description</SectionLabel></th>
+                    <th scope="col" className="px-2 py-2.5 w-8"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -233,15 +237,19 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                           disabled={lines.length <= 2}
                           aria-label={`Remove line ${idx + 1}`}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" aria-hidden />
                         </Button>
                       </td>
                     </tr>
                   ))}
+                </tbody>
+                {/* Lot F8-06 : les totaux sont un PIED de tableau (`<tfoot>` +
+                    `<th scope="row">`), pas une ligne de plus dans le corps. */}
+                <tfoot>
                   <tr className="border-t-2 border-border-strong font-semibold">
-                    <td className="px-2 py-2 text-right">Totals</td>
-                    <td className="px-2 py-2 text-right font-mono">{fmt(totals.debit)}</td>
-                    <td className="px-2 py-2 text-right font-mono">{fmt(totals.credit)}</td>
+                    <th scope="row" className="px-2 py-2 text-right font-semibold">Totals</th>
+                    <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums">{fmt(totals.debit)}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums">{fmt(totals.credit)}</td>
                     <td className="px-2 py-2 text-xs" data-testid="je-modal-balance-state">
                       {totals.balanced ? (
                         <span className="text-success"><span aria-hidden>✓ </span>Balanced</span>
@@ -253,7 +261,7 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                     </td>
                     <td></td>
                   </tr>
-                </tbody>
+                </tfoot>
               </table>
             </div>
 
@@ -269,12 +277,9 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
 
             <label className="flex flex-col text-sm max-w-xs">
               Manager PIN (6 digits)
-              <Input
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
+              <PinField
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onValueChange={setPin}
                 data-testid="je-modal-pin"
               />
             </label>

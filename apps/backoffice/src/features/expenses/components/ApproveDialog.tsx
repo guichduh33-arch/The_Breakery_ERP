@@ -7,7 +7,7 @@ import { Dialog, DialogDescription } from '@breakery/ui';
 import { Button, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/BackofficeUi.js';
 import { useApproveExpense } from '../hooks/useExpenseActions.js';
 import type { ExpenseApprovalRow } from '../hooks/useExpenseApprovals.js';
-import { FOCUS_RING } from '@/components/focusRing.js';
+import { PinField } from '@/components/PinField.js';
 import { INVOICE_APPROVAL_MESSAGE } from '@/lib/invoiceFiles.js';
 // Lot F1 : règles partagées avec la fiche dépense (raison SoD avant le clic,
 // conséquence de l'étape courante).
@@ -90,16 +90,8 @@ export function ApproveDialog({
           <label htmlFor="approve-pin" className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">
             Manager PIN
           </label>
-          <input
-            id="approve-pin"
-            type="password"
-            inputMode="numeric"
-            maxLength={8}
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder="••••••"
-            className={`w-full rounded-md border border-border-strong bg-bg-input px-3 py-2 text-sm text-text-primary tracking-widest placeholder:text-text-muted ${FOCUS_RING}`}
-          />
+          {/* Lot F8-07 : champ PIN commun, six chiffres (huit acceptés jusqu'ici). */}
+          <PinField id="approve-pin" value={pin} onValueChange={setPin} placeholder="••••••" />
         </div>
         {invoiceBlocked && <p role="alert" className="text-sm text-danger-as-text">{INVOICE_APPROVAL_MESSAGE}</p>}
         {mut.error !== null && mut.error !== undefined && (

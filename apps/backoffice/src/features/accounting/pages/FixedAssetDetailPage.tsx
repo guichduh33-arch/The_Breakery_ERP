@@ -7,7 +7,7 @@
 import { useState, type JSX, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronRight, LogOut } from 'lucide-react';
-import { formatCurrency } from '@breakery/utils';
+import { formatCurrency, formatDateMediumWita } from '@breakery/utils';
 import { Card } from '@/components/BackofficeUi.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
@@ -28,7 +28,6 @@ import {
   FIXED_ASSET_TYPE_LABEL,
 } from '../components/fixedAssetContract.js';
 
-const fmt = formatCurrency;
 const month = (iso: string | null): string => (iso === null ? '—' : iso.slice(0, 7));
 
 function Breadcrumb({ leaf }: { leaf: string }): JSX.Element {
@@ -100,8 +99,8 @@ export default function FixedAssetDetailPage(): JSX.Element {
           <SectionLabel as="h2" size="sm" className="text-gold">Asset</SectionLabel>
           <dl className="space-y-2">
             <Row label="Account" mono>{a.account_code} — {a.account_name}</Row>
-            <Row label="In-service date" mono>{a.in_service_date}</Row>
-            <Row label="Cost (incl. VAT)" mono>{fmt(a.cost)}</Row>
+            <Row label="In-service date" mono>{formatDateMediumWita(a.in_service_date)}</Row>
+            <Row label="Cost (incl. VAT)" mono>{formatCurrency(a.cost)}</Row>
             <Row label="Origin">
               {a.origin === 'expense' && a.expense_id !== null ? (
                 <Link to={`/backoffice/expenses/${a.expense_id}`} className={`font-mono text-gold hover:underline ${FOCUS_RING}`} data-testid="fa-detail-expense-link">
@@ -111,7 +110,7 @@ export default function FixedAssetDetailPage(): JSX.Element {
             </Row>
             {a.origin === 'opening' && (
               <Row label="Accumulated at registration" mono>
-                {fmt(a.opening_accumulated)}{a.opening_accumulated_as_of !== null ? ` at ${a.opening_accumulated_as_of}` : ''}
+                {formatCurrency(a.opening_accumulated)}{a.opening_accumulated_as_of !== null ? ` at ${formatDateMediumWita(a.opening_accumulated_as_of)}` : ''}
               </Row>
             )}
           </dl>
@@ -120,13 +119,13 @@ export default function FixedAssetDetailPage(): JSX.Element {
         <Card variant="default" padding="md" className="space-y-3">
           <SectionLabel as="h2" size="sm" className="text-gold">Depreciation plan</SectionLabel>
           <dl className="space-y-2">
-            <Row label="Monthly depreciation" mono>{fmt(a.monthly_depreciation)}</Row>
+            <Row label="Monthly depreciation" mono>{formatCurrency(a.monthly_depreciation)}</Row>
             <Row label="Useful life" mono>{a.useful_life_months} months</Row>
             <Row label="Automatic depreciation from" mono>{month(a.depreciation_start_month)}</Row>
             <Row label="Months posted" mono>{a.months_posted}</Row>
             <Row label="Last posted month" mono>{month(a.last_posted_month)}</Row>
-            <Row label="Accumulated depreciation" mono>{fmt(a.accumulated_depreciation)}</Row>
-            <Row label="Net book value" mono><span data-testid="fa-detail-nbv">{fmt(a.net_book_value)}</span></Row>
+            <Row label="Accumulated depreciation" mono>{formatCurrency(a.accumulated_depreciation)}</Row>
+            <Row label="Net book value" mono><span data-testid="fa-detail-nbv">{formatCurrency(a.net_book_value)}</span></Row>
           </dl>
         </Card>
       </div>
@@ -135,9 +134,9 @@ export default function FixedAssetDetailPage(): JSX.Element {
         <Card variant="default" padding="md" className="space-y-3" data-testid="fa-detail-disposal">
           <SectionLabel as="h2" size="sm" className="text-gold">Disposal</SectionLabel>
           <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Row label="Date" mono>{a.disposed_at ?? '—'}</Row>
+            <Row label="Date" mono>{a.disposed_at !== null ? formatDateMediumWita(a.disposed_at) : '—'}</Row>
             <Row label="Reason">{a.disposal_reason !== null ? FIXED_ASSET_DISPOSAL_REASON_LABEL[a.disposal_reason] : '—'}</Row>
-            {a.disposal_price !== null && <Row label="Sale price" mono>{fmt(a.disposal_price)}</Row>}
+            {a.disposal_price !== null && <Row label="Sale price" mono>{formatCurrency(a.disposal_price)}</Row>}
             {a.disposal_proceeds_account_code !== null && <Row label="Received in" mono>{a.disposal_proceeds_account_code}</Row>}
             <Row label="Journal entry" mono><JournalEntryLink entryNumber={a.disposal_entry_number} data-testid="fa-disposal-je-link" /></Row>
             {a.disposal_notes !== null && <Row label="Notes">{a.disposal_notes}</Row>}
@@ -167,8 +166,8 @@ export default function FixedAssetDetailPage(): JSX.Element {
                   <tr key={d.period_month} className="border-t border-border-subtle">
                     <td className="px-3 py-2 font-data tabular-nums">{month(d.period_month)}</td>
                     <td className="px-3 py-2 font-data tabular-nums text-text-secondary">{d.month_index} / {a.useful_life_months}</td>
-                    <td className="px-3 py-2 font-data tabular-nums text-text-secondary">{d.entry_date}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(d.amount)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums text-text-secondary">{formatDateMediumWita(d.entry_date)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{formatCurrency(d.amount)}</td>
                     <td className="px-3 py-2">
                       <span className={d.status === 'posted' ? 'text-success' : 'text-warning'}>
                         {FIXED_ASSET_DEPRECIATION_STATUS_LABEL[d.status]}

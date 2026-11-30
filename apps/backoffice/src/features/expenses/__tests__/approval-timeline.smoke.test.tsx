@@ -21,7 +21,7 @@ function wrap(ui: React.ReactElement) {
 // ── Tests ────────────────────────────────────────────────────────────────────
 describe('ApprovalTimeline smoke', () => {
   it('T1 snapshot=1 step + 0 approvals → 1 pending row, no approver', () => {
-    vi.mocked(useExpenseApprovals).mockReturnValue({ data: [] } as any);
+    vi.mocked(useExpenseApprovals).mockReturnValue({ data: [] } as unknown as ReturnType<typeof useExpenseApprovals>);
     wrap(
       <ApprovalTimeline
         expenseId="e1"
@@ -46,7 +46,7 @@ describe('ApprovalTimeline smoke', () => {
           approved_at: '2026-05-24T10:00:00Z',
         },
       ],
-    } as any);
+    } as unknown as ReturnType<typeof useExpenseApprovals>);
     wrap(
       <ApprovalTimeline
         expenseId="e1"
@@ -60,10 +60,13 @@ describe('ApprovalTimeline smoke', () => {
     );
     expect(screen.getByTestId('timeline-approver-0')).toHaveTextContent('Bob');
     expect(screen.queryByTestId('timeline-approver-1')).not.toBeInTheDocument();
+    // Lot F8-08 : l'état de chaque étape est écrit, pas seulement dessiné.
+    expect(screen.getByTestId('timeline-state-0')).toHaveTextContent('Approved');
+    expect(screen.getByTestId('timeline-state-1')).toHaveTextContent('Waiting for approval');
   });
 
   it('T3 autoApproved=true → renders approval-timeline-auto badge', () => {
-    vi.mocked(useExpenseApprovals).mockReturnValue({ data: [] } as any);
+    vi.mocked(useExpenseApprovals).mockReturnValue({ data: [] } as unknown as ReturnType<typeof useExpenseApprovals>);
     wrap(
       <ApprovalTimeline
         expenseId="e1"

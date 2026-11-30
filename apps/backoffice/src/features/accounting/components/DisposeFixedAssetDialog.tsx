@@ -13,6 +13,7 @@ import { useMemo, useState, type JSX } from 'react';
 import { Dialog, DialogDescription, Input, Select } from '@breakery/ui';
 import { Button, DialogContent, DialogTitle } from '@/components/BackofficeUi.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { PinField } from '@/components/PinField.js';
 import { formatCurrency, todayIsoDate } from '@breakery/utils';
 import { useChartOfAccounts } from '../hooks/useChartOfAccounts.js';
 import { fixedAssetErrorMessage, useDisposeFixedAsset } from '../hooks/useFixedAssets.js';
@@ -160,15 +161,11 @@ export function DisposeFixedAssetDialog({ open, onClose, asset }: Props): JSX.El
 
           <div>
             <label htmlFor="fa-dispose-pin" className="block text-sm font-medium">Manager PIN</label>
-            <input
+            <PinField
               id="fa-dispose-pin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={6}
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-              className={`mt-1 h-touch-min w-full rounded border border-border-strong px-2 text-sm tracking-widest ${FOCUS_RING}`}
+              onValueChange={setPin}
+              className="mt-1"
               aria-invalid={pin.length > 0 && !pinOk}
               aria-describedby="fa-dispose-pin-hint"
               data-testid="fa-dispose-pin"

@@ -12,7 +12,7 @@
 import { useState, type JSX } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ChevronRight, Package, Plus } from 'lucide-react';
-import { formatCurrency } from '@breakery/utils';
+import { formatCurrency, formatDateMediumWita } from '@breakery/utils';
 import { EmptyState } from '@/components/BackofficeUi.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
@@ -121,7 +121,7 @@ export default function FixedAssetsPage(): JSX.Element {
                   <td className="px-3 py-2">{a.name}</td>
                   <td className="px-3 py-2 text-xs text-text-secondary">{FIXED_ASSET_TYPE_LABEL[a.asset_type]}</td>
                   <td className="px-3 py-2 text-xs text-text-secondary">{FIXED_ASSET_TAX_GROUP_LABEL[a.tax_group]}</td>
-                  <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums text-xs">{a.in_service_date}</td>
+                  <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums text-xs">{formatDateMediumWita(a.in_service_date)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(a.cost)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(a.accumulated_depreciation)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(a.net_book_value)}</td>

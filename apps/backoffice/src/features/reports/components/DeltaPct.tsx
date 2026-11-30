@@ -20,7 +20,8 @@ export function DeltaPct({ current, previous, className }: DeltaPctProps): JSX.E
   const color = sign > 0 ? 'text-success' : sign < 0 ? 'text-danger' : 'text-text-secondary';
   const signStr = sign > 0 ? '+' : '';
   return (
-    <span className={`text-xs ${color} ${className ?? ''}`} data-testid="delta-pct">
+    // Lot F8-09 (audit Finance 2026-11-30) : un écart est un chiffre — mono tabulaire.
+    <span className={`font-data text-xs tabular-nums ${color} ${className ?? ''}`} data-testid="delta-pct">
       {signStr}{formatPercent(pct * 100)}
     </span>
   );

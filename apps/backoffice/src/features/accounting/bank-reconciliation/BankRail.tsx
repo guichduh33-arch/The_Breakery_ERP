@@ -1,5 +1,10 @@
-// Rail de synthèse du relevé (archétype Document) : ce qui reste à expliquer
-// — la seule surface encrée de la page —, les soldes, puis la frise d'états.
+// Rail de synthèse du relevé (archétype Document) : ce qui reste à expliquer,
+// les soldes, puis la frise d'états.
+//
+// Lot F8-05 (audit Finance 2026-11-30) : « Left to explain » était un aplat
+// ENCRE alors que le bandeau porte déjà le bouton encré « Finalize » — deux
+// blocs encrés sur un écran (The One Ink Fill Rule). Le bloc passe sur la
+// feuille, bordé ; le chiffre garde sa taille, c'est lui qui hiérarchise.
 import { CheckCircle2, Circle } from 'lucide-react';
 import type { BankDetail } from './contracts.js';
 import { BANK_LABEL } from './bankUi.js';
@@ -26,13 +31,13 @@ export function BankRail({ data, explained, total, openCount, openAmount, allLoa
   const balancesEntered = rec.opening_balance !== null && rec.closing_balance !== null;
   const finalized = rec.status === 'finalized';
   return <aside aria-label="Statement summary" className="space-y-4 lg:sticky lg:top-4">
-    <section aria-label="Left to explain" className="rounded-md bg-ink p-4 text-ink-fg">
-      <p className="font-data text-xs font-semibold uppercase tracking-[0.14em] text-ink-fg-dim">Left to explain</p>
+    <section aria-label="Left to explain" className="rounded-md border border-border-strong bg-bg-elevated p-4 text-text-primary">
+      <p className={BANK_LABEL}>Left to explain</p>
       <p className="mt-1.5 whitespace-nowrap font-data text-[26px] font-semibold leading-tight tracking-[-0.03em] tabular-nums">{bankMoney(decimalText(openAmount))}</p>
-      <p className="mt-1 text-sm text-ink-fg-muted">{openCount} {openCount === 1 ? 'bank line' : 'bank lines'} open{allLoaded ? '' : ' among loaded lines'}</p>
-      <div role="progressbar" aria-label="Bank lines explained" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="mt-3 h-1.5 overflow-hidden rounded-sm bg-ink-raised">
-        <div className="h-full bg-ink-success" style={{ width: `${progress}%` }} /></div>
-      <p className="mt-1.5 font-data text-xs tabular-nums text-ink-fg-dim">{explained} of {total} explained · {progress}%</p>
+      <p className="mt-1 text-sm text-text-secondary">{openCount} {openCount === 1 ? 'bank line' : 'bank lines'} open{allLoaded ? '' : ' among loaded lines'}</p>
+      <div role="progressbar" aria-label="Bank lines explained" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="mt-3 h-1.5 overflow-hidden rounded-sm bg-surface-4">
+        <div className="h-full bg-success" style={{ width: `${progress}%` }} /></div>
+      <p className="mt-1.5 font-data text-xs tabular-nums text-text-muted">{explained} of {total} explained · {progress}%</p>
     </section>
     <section aria-label="Balances" className="rounded-md border border-border-subtle bg-bg-elevated p-4">
       <h3 className={BANK_LABEL}>Balances</h3>

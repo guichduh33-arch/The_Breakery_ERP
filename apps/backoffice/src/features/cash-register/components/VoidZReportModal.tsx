@@ -11,6 +11,7 @@ import { DialogContent, DialogFooter, DialogHeader, DialogTitle, Button } from '
 import { Loader2 } from 'lucide-react';
 import { useVoidZReport } from '../hooks/useVoidZReport.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { PinField } from '@/components/PinField.js';
 
 export interface VoidZReportModalProps {
   open:         boolean;
@@ -110,16 +111,11 @@ export function VoidZReportModal({ open, zreportId, onOpenChange, onSuccess }: V
               <label htmlFor="void-pin" className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary block mb-1">
                 Manager PIN
               </label>
-              <input
+              <PinField
                 id="void-pin"
-                type="password"
-                inputMode="numeric"
-                pattern="\d{6}"
-                maxLength={6}
                 autoFocus
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className={`w-full rounded-md border border-border-strong bg-bg-input px-3 py-2 text-sm text-text-primary tracking-widest ${FOCUS_RING}`}
+                onValueChange={setPin}
                 data-testid="void-pin-input"
               />
             </div>
@@ -135,7 +131,7 @@ export function VoidZReportModal({ open, zreportId, onOpenChange, onSuccess }: V
                 data-testid="void-submit"
               >
                 {mutation.isPending
-                  ? <><Loader2 className="h-4 w-4 mr-1 animate-spin motion-reduce:animate-none" />Voiding…</>
+                  ? <><Loader2 className="h-4 w-4 mr-1 animate-spin motion-reduce:animate-none" aria-hidden="true" />Voiding…</>
                   : 'Void'}
               </Button>
             </DialogFooter>

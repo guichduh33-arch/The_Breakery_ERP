@@ -33,10 +33,11 @@ import { lazy, Suspense } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, ClipboardList, LineChart, Scale, ChevronRight } from 'lucide-react';
 import { Skeleton } from '@breakery/ui';
-import { monthStartIsoDate, todayIsoDate } from '@breakery/utils';
+import { formatCurrency, formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { useAuthStore } from '@/stores/authStore.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { TOOLBAR_BTN_SECONDARY } from '@/components/toolbarButton.js';
 import type { PermissionCode } from '@breakery/supabase';
 import { useChartOfAccounts } from '../hooks/useChartOfAccounts.js';
 import { useJournalEntries } from '../hooks/useJournalEntries.js';
@@ -61,10 +62,9 @@ interface Tile {
 // au mois précédent. Un seul helper désormais (`@breakery/utils`), qui sort du
 // fuseau métier — les copies ne peuvent plus diverger.
 
-const idr = new Intl.NumberFormat('id-ID', {
-  style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
-});
-const num = (n: number): string => n.toLocaleString('id-ID');
+// Lot F8-01 (audit Finance 2026-11-30) : montants et compteurs passent par les
+// helpers communs de `@breakery/utils`, plus de formateur local.
+const num = (n: number): string => formatNumber(n);
 
 /** Coquille commune : squelette au chargement, tiret quand la donnée manque.
  *  Un hub ne rend jamais une erreur en pleine page — le lien reste cliquable et
@@ -108,7 +108,7 @@ function TrialBalanceValue(): JSX.Element {
     ? null
     : d.balanced
       ? `Balanced · ${num(d.lines.length)} ${d.lines.length === 1 ? 'account' : 'accounts'}`
-      : `Out of balance by ${idr.format(Math.abs(d.delta))}`;
+      : `Out of balance by ${formatCurrency(Math.abs(d.delta))}`;
   return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
 }
 
@@ -182,8 +182,13 @@ export default function AccountingIndexPage(): JSX.Element {
       <PageHeader
         title="Accounting"
         subtitle="Chart of accounts, journal entries, general ledger and trial balance."
+        // Lot F8-05 : l'import historique est une action de BANDEAU — bouton
+        // secondaire du bandeau, et non un lien flottant sous le titre dont la
+        // bordure `border-subtle` ne tenait pas les 3:1 d'une limite de contrôle.
+        actions={canImport
+          ? <Link to="/backoffice/accounting?import=historical" className={TOOLBAR_BTN_SECONDARY}>Historical financial import</Link>
+          : undefined}
       />
-      {canImport && <Link to="/backoffice/accounting?import=historical" className={`inline-flex rounded-md border border-border-subtle px-3 py-2 text-sm text-text-primary ${FOCUS_RING}`}>Historical financial import</Link>}
 
       <div className="grid gap-3 sm:grid-cols-2" data-testid="accounting-index-tiles">
         {visible.map((tile) => {

@@ -1,6 +1,6 @@
 // packages/utils/src/__tests__/dates.test.ts
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { formatDate, formatDateTime, formatDateTimeWita, formatIsoWita, formatDateTimeShortWita, formatTimeWita, formatDateLong, todayIsoDate, monthStartIsoDate, businessDateIso } from '../dates';
+import { formatDate, formatDateTime, formatDateTimeWita, formatIsoWita, formatDateTimeShortWita, formatTimeWita, formatDateLong, formatDateMediumWita, todayIsoDate, monthStartIsoDate, businessDateIso } from '../dates';
 
 describe('dates', () => {
   const utc = new Date('2026-05-03T10:30:00Z');  // 18:30 WITA
@@ -34,6 +34,21 @@ describe('dates', () => {
   it('formatDate renders dd/MM/yyyy WITA', () => {
     expect(formatDate(utc)).toBe('03/05/2026');
     expect(formatDate('2026-08-03T19:47:02Z')).toBe('04/08/2026');
+  });
+
+  // Audit Finance 2026-11-30 (F8-02) — la date de pièce d'une cellule : jour,
+  // mois en lettres, ANNÉE. Une date `yyyy-MM-dd` nue (colonne `date`) reste
+  // le même jour : minuit UTC tombe à 08 h WITA.
+  it('formatDateMediumWita renders dd MMM yyyy WITA, year included', () => {
+    expect(formatDateMediumWita(utc)).toBe('03 May 2026');
+    expect(formatDateMediumWita('2026-08-03T19:47:02Z')).toBe('04 Aug 2026');
+    expect(formatDateMediumWita('2026-11-28')).toBe('28 Nov 2026');
+  });
+
+  it('formatDateMediumWita renders a dash for an empty or malformed value instead of throwing', () => {
+    expect(formatDateMediumWita('')).toBe('—');
+    expect(formatDateMediumWita('28/11/2026 bad')).toBe('—');
+    expect(formatDateMediumWita(new Date(Number.NaN))).toBe('—');
   });
 
   it('formatDateTime is the canonical table format', () => {

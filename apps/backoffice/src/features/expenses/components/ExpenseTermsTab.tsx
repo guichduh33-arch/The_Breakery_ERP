@@ -19,7 +19,8 @@ export function ExpenseTermsTab(): JSX.Element {
     <p className="text-sm text-text-secondary">Standard names determine the category and its existing accounting account. Add transaction details in Remarks.</p>
     <div className="flex items-center gap-3"><Input aria-label="Search terms" placeholder="Search names or synonyms…" value={search}
       maxLength={120} onChange={e => setSearch(e.target.value)} />
-      {canManage && <Button size="sm" onClick={() => setEditing('new')}>New term</Button>}</div>
+      {/* Lot F8-05 : secondaire — l'encre de l'écran est « New expense » du bandeau. */}
+      {canManage && <Button size="sm" variant="secondary" onClick={() => setEditing('new')}>New term</Button>}</div>
     {rows.length === 0 ? <p>No matching expense terms.</p> : <div className="overflow-x-auto rounded-md border border-border-subtle">
       <table className="w-full text-sm"><caption className="sr-only">Standard expense terms and accounting accounts</caption>
         <thead><tr>{['Code','Standard name','Synonyms','Category','Account','Status',...(canManage ? ['Actions'] : [])]
