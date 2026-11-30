@@ -115,7 +115,7 @@ export function GlossaryTerm({ term, children, 'data-testid': testId }: Glossary
         // Un clic n'ouvre que : le focus qui le précède a déjà ouvert la bulle,
         // une bascule la refermerait aussitôt (souris et tactile).
         onClick={show}
-        className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-text-muted hover:text-text-primary ${FOCUS_RING}`}
+        className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-text-muted hover:text-text-primary ${FOCUS_RING}`}
       >
         <CircleHelp className="h-3.5 w-3.5" aria-hidden />
       </button>
