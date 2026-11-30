@@ -92,7 +92,8 @@ function LatePill({ daysLate }: { daysLate: number }): JSX.Element {
   }
   const grave = daysLate > 60;
   return (
-    <span className={cn('text-xs font-semibold', grave ? 'text-danger' : 'text-warning')}>
+    // Lot F8-09 : le retard est un chiffre — mono tabulaire.
+    <span className={cn('whitespace-nowrap font-data text-xs font-semibold tabular-nums', grave ? 'text-danger' : 'text-warning')}>
       {daysLate} d late
     </span>
   );
@@ -325,8 +326,8 @@ export default function ArAgingPage(): JSX.Element {
                             </Link>
                           ) : (inv.invoice_number ?? inv.order_number)}
                         </td>
-                        <td className="py-2 text-text-secondary">{shortDate(inv.issued_on)}</td>
-                        <td className="py-2 text-text-secondary">{shortDate(inv.due_date)}</td>
+                        <td className="whitespace-nowrap py-2 font-data tabular-nums text-text-secondary">{shortDate(inv.issued_on)}</td>
+                        <td className="whitespace-nowrap py-2 font-data tabular-nums text-text-secondary">{shortDate(inv.due_date)}</td>
                         <td className="py-2"><LatePill daysLate={inv.days_late} /></td>
                         <td className={NUM_CELL}>{formatIdrFull(inv.total)}</td>
                         <td className={NUM_CELL}>{formatIdrFull(inv.settled)}</td>

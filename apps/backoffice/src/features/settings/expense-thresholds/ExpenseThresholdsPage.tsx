@@ -4,7 +4,11 @@
 // Native HTML element pattern: @breakery/ui has no Table/Select/Input exports for forms.
 
 import { useState, type JSX } from 'react';
-import { Button } from '@/components/BackofficeUi.js';
+import { Dialog, DialogDescription } from '@breakery/ui';
+import { formatCurrency } from '@breakery/utils';
+import { Button, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/BackofficeUi.js';
+import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
+import { errorDetailText } from '@/components/errorDetailText.js';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useExpenseThresholds, type ExpenseThresholdRow } from './hooks/useExpenseThresholds.js';
 import { useDeleteExpenseThreshold } from './hooks/useDeleteExpenseThreshold.js';
@@ -13,10 +17,10 @@ import { ThresholdFormDialog } from './ThresholdFormDialog.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { PageHeader } from '@/components/PageHeader.js';
 
-const IDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
-
+// Lot F8-01 (audit Finance 2026-11-30) : le helper commun `formatCurrency`
+// remplace le formateur local (`Rp 100.000`, espace simple).
 function formatRange(min: number, max: number): string {
-  return `${IDR.format(min)} – ${IDR.format(max)}`;
+  return `${formatCurrency(min)} – ${formatCurrency(max)}`;
 }
 
 export default function ExpenseThresholdsPage(): JSX.Element {
@@ -27,6 +31,10 @@ export default function ExpenseThresholdsPage(): JSX.Element {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing]       = useState<ExpenseThresholdRow | null>(null);
+  // Lot F8-08 : la suppression se confirme dans un dialogue de l'application,
+  // et non par `window.confirm` — boîte du navigateur, hors thème, sans
+  // focus géré ni libellé de l'action.
+  const [pendingDelete, setPendingDelete] = useState<ExpenseThresholdRow | null>(null);
 
   function openCreate(): void {
     setEditing(null);
@@ -38,14 +46,11 @@ export default function ExpenseThresholdsPage(): JSX.Element {
     setDialogOpen(true);
   }
 
-  async function handleDelete(row: ExpenseThresholdRow): Promise<void> {
-    const label = row.category_name ?? 'All categories';
-    const confirmed = window.confirm(
-      `Delete threshold "${label}" (${formatRange(row.amount_min, row.amount_max)})? This cannot be undone.`,
-    );
-    if (!confirmed) return;
+  async function confirmDelete(): Promise<void> {
+    if (pendingDelete === null) return;
     try {
-      await deleteMut.mutateAsync(row.id);
+      await deleteMut.mutateAsync(pendingDelete.id);
+      setPendingDelete(null);
     } catch {
       // errors surface via deleteMut.error
     }
@@ -83,22 +88,29 @@ export default function ExpenseThresholdsPage(): JSX.Element {
         <p className="text-sm text-text-secondary">Loading…</p>
       )}
 
-      {/* Error */}
+      {/* Lot F8-04 : un échec de lecture n'est jamais rendu comme une liste
+          vide — « No thresholds configured » sur une erreur laissait croire
+          que toute dépense s'approuvait seule. */}
       {thresholds.isError && (
-        <p className="text-sm text-red" data-testid="threshold-list-error">
-          {(thresholds.error).message}
-        </p>
+        <QueryErrorBanner
+          detail={errorDetailText(thresholds.error)}
+          onRetry={() => { void thresholds.refetch(); }}
+          data-testid="threshold-list-error"
+        >
+          Approval thresholds could not be loaded — the approval chains in force are unknown.
+        </QueryErrorBanner>
       )}
 
-      {/* Delete error */}
-      {deleteMut.isError && (
-        <p className="text-sm text-red" data-testid="delete-threshold-error">
+      {/* Delete error — sur la page seulement une fois le dialogue fermé, pour
+          ne pas annoncer deux alertes à la fois. */}
+      {deleteMut.isError && pendingDelete === null && (
+        <p role="alert" className="text-sm text-danger-as-text" data-testid="delete-threshold-error">
           {(deleteMut.error).message}
         </p>
       )}
 
-      {/* Empty state */}
-      {!thresholds.isLoading && rows.length === 0 && (
+      {/* Empty state — vrai seulement si le serveur a répondu. */}
+      {!thresholds.isLoading && !thresholds.isError && rows.length === 0 && (
         <p className="text-sm text-text-secondary" data-testid="threshold-empty">
           No thresholds configured yet. Add one to start enforcing approval chains.
         </p>
@@ -130,7 +142,7 @@ export default function ExpenseThresholdsPage(): JSX.Element {
                       <span className="italic text-text-secondary">All categories</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 tabular-nums">
+                  <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">
                     {formatRange(row.amount_min, row.amount_max)}
                   </td>
                   <td className="px-3 py-2">
@@ -165,7 +177,7 @@ export default function ExpenseThresholdsPage(): JSX.Element {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => { void handleDelete(row); }}
+                          onClick={() => setPendingDelete(row)}
                           disabled={deleteMut.isPending}
                           data-testid={`delete-threshold-${row.id}`}
                           className="inline-flex items-center gap-1 text-red hover:text-red"
@@ -182,6 +194,42 @@ export default function ExpenseThresholdsPage(): JSX.Element {
           </table>
         </div>
       )}
+
+      <Dialog open={pendingDelete !== null} onOpenChange={(o) => { if (!o) setPendingDelete(null); }}>
+        <DialogContent data-testid="delete-threshold-dialog">
+          <DialogHeader>
+            <DialogTitle>Delete threshold</DialogTitle>
+            <DialogDescription>
+              {pendingDelete !== null && (
+                <>
+                  Delete the threshold for {pendingDelete.category_name ?? 'all categories'} (
+                  <span className="font-data tabular-nums">{formatRange(pendingDelete.amount_min, pendingDelete.amount_max)}</span>
+                  )? New expenses in this bracket will no longer follow its approval chain. This cannot be undone.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {/* Revue F8 : l'échec se lit DANS le dialogue — le message de la page
+              est caché derrière la surcouche modale tant qu'il est ouvert. */}
+          {deleteMut.isError && (
+            <p role="alert" className="text-sm text-danger-as-text" data-testid="delete-threshold-dialog-error">
+              {deleteMut.error.message}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setPendingDelete(null)}>Cancel</Button>
+            <Button
+              type="button"
+              variant="ink"
+              onClick={() => { void confirmDelete(); }}
+              disabled={deleteMut.isPending}
+              data-testid="delete-threshold-confirm"
+            >
+              {deleteMut.isPending ? 'Deleting…' : 'Delete threshold'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Create / Edit dialog */}
       <ThresholdFormDialog

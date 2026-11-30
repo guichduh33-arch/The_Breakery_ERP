@@ -94,4 +94,13 @@ describe('ProfitLossPage drilldown', () => {
     expect(within(screen.getByTestId('pnl-item-revenue.sales')).getByText('4100').closest('a')).toBeNull();
     expect(within(screen.getByTestId('pnl-account-detail')).queryByRole('link')).toBeNull();
   });
+
+  // Lot F8-09 (audit Finance 2026-11-30) : cinq agrégats nuls ne dessinent pas
+  // d'axe gradué de Rp 0 à Rp 0 — une phrase le dit.
+  it('T4 an all-zero period replaces the chart with a sentence', () => {
+    renderPage();
+    const card = screen.getByTestId('chart-pnl-shape');
+    expect(within(card).getByTestId('chart-pnl-zero')).toHaveTextContent('No revenue, cost or expense was posted');
+    expect(within(card).queryByRole('img')).toBeNull();
+  });
 });

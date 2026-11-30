@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Input } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { formatCurrency, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
+import { formatCurrency, formatDateMediumWita, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { useChartOfAccounts } from '@/features/accounting/hooks/useChartOfAccounts.js';
 import {
   useGeneralLedger,
@@ -198,7 +198,8 @@ export default function GeneralLedgerPage(): JSX.Element {
       )}
 
       {accountId !== '' && firstPage !== null && (
-        <div className="rounded-lg border border-border-subtle bg-bg-elevated overflow-x-auto">
+        <div className="rounded-lg border border-border-subtle bg-bg-elevated">
+          <div className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="gl-table">
             <caption className="sr-only">Date, entry number, description, source, debit, credit and running balance for the selected account</caption>
             {/* Canon des tableaux (patron `WalletLedgerTable`) : papier inerte
@@ -242,7 +243,7 @@ export default function GeneralLedgerPage(): JSX.Element {
                     data-testid={`gl-row-${line.entry_number}`}
                     className="border-t border-border-subtle"
                   >
-                    <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">{line.entry_date}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">{formatDateMediumWita(line.entry_date)}</td>
                     {/* Lot F2 — le numéro ouvre l'écriture (et sa contrepartie)
                         dans le journal : la chaîne Balance → Grand livre →
                         Écriture cassait ici. */}
@@ -297,24 +298,28 @@ export default function GeneralLedgerPage(): JSX.Element {
               </tr>
             </tfoot>
           </table>
+          </div>
+          {/* Lot F8-06 : « Load more » vit dans le pied du cadre, comme au
+              journal — il flottait sous la table, hors de son tableau. */}
+          {gl.hasNextPage && (
+            <div className="flex items-center justify-end gap-3 border-t border-border-subtle px-3 py-2">
+              <Button
+                variant="secondary"
+                // `sm` (36 px) : le cran unique de « Load more » dans tout le
+                // back-office. Sans lui ce bouton rendait au défaut `md`, soit 56 px.
+                size="sm"
+                onClick={() => { void gl.fetchNextPage(); }}
+                disabled={gl.isFetchingNextPage}
+                data-testid="gl-load-more"
+              >
+                {gl.isFetchingNextPage ? 'Loading…' : 'Load more'}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
       {restrictedAccount && <p role="status">Inventory valuation requires stock report access.</p>}
-      {gl.hasNextPage && (
-        <Button
-          variant="secondary"
-          // `sm` (36 px) : le cran unique de « Load more » dans tout le
-          // back-office. Sans lui ce bouton rendait au défaut `md`, soit 56 px —
-          // le même contrôle existait en 32, 36 et 56 px sur six pages.
-          size="sm"
-          onClick={() => { void gl.fetchNextPage(); }}
-          disabled={gl.isFetchingNextPage}
-          data-testid="gl-load-more"
-        >
-          {gl.isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </Button>
-      )}
     </div>
   );
 }

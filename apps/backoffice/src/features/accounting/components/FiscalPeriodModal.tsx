@@ -5,12 +5,13 @@
 //   Gate : permission accounting.period.close (enforced by RPC).
 
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { Input, Select, Dialog, DialogDescription } from '@breakery/ui';
+import { Select, Dialog, DialogDescription } from '@breakery/ui';
 import { Button, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/BackofficeUi.js';
 import { useFiscalPeriods, type FiscalPeriodRow } from '../hooks/useFiscalPeriods.js';
 import { useCloseFiscalPeriod } from '../hooks/useCloseFiscalPeriod.js';
 import { fiscalPeriodLabel } from '../utils/fiscalPeriodLabel.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { PinField } from '@/components/PinField.js';
 import { fiscalPeriodStatusLabel } from '../utils/financeLabels.js';
 import { PERIOD_CLOSE_ERRORS, rpcErrorCopy } from '../utils/rpcErrorCopy.js';
 import { todayIsoDate } from '@breakery/utils';
@@ -194,13 +195,10 @@ export function FiscalPeriodModal({
             )}
             <label className="flex flex-col text-sm">
               Manager PIN (6 digits)
-              <Input
+              <PinField
                 ref={pinRef}
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onValueChange={setPin}
                 data-testid="fp-modal-pin"
               />
             </label>

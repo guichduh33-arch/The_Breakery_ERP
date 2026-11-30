@@ -59,7 +59,7 @@ describe('ExpenseEquipmentPanel', () => {
     fireEvent.change(screen.getByTestId('expense-equipment-group'), { target: { value: 'group_1' } });
     // 5 000 000 pour 3 articles = 1 666 666,67 par article : sous le seuil.
     fireEvent.change(screen.getByTestId('expense-equipment-quantity'), { target: { value: '3' } });
-    expect(screen.getByTestId('expense-equipment-threshold')).toHaveTextContent('2,000,000 IDR per item, incl. VAT.');
+    expect(screen.getByTestId('expense-equipment-threshold')).toHaveTextContent('Rp 2.000.000 per item, incl. VAT.');
     expect(screen.getByTestId('expense-equipment-threshold')).toHaveTextContent('Below the threshold');
     expect(screen.getByTestId('expense-equipment-save')).toBeDisabled();
     // 2 articles à 2 500 000 : au-dessus.

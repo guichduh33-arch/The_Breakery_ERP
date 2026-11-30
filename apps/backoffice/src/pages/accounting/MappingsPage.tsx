@@ -14,6 +14,21 @@ import { Button } from '@/components/BackofficeUi.js';
 import { ChevronRight } from 'lucide-react';
 import { useChartOfAccounts } from '@/features/accounting/hooks/useChartOfAccounts.js';
 import { AccountLedgerLink } from '@/features/accounting/components/AccountLedgerLink.js';
+import { formatNumber } from '@breakery/utils';
+import { SectionLabel } from '@/components/SectionLabel.js';
+import { StatusChip } from '@/components/StatusChip.js';
+import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
+import { errorDetailText } from '@/components/errorDetailText.js';
+
+// Lot F8-06 (audit Finance 2026-11-30) : en-tête au canon des tables Finance.
+const HEAD: readonly { label: string; right: boolean; editOnly?: boolean }[] = [
+  { label: 'Mapping key',  right: false },
+  { label: 'Account code', right: false },
+  { label: 'Account name', right: false },
+  { label: 'Description',  right: false },
+  { label: 'Status',       right: false },
+  { label: 'Actions',      right: true, editOnly: true },
+];
 
 export default function MappingsPage() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -59,22 +74,31 @@ export default function MappingsPage() {
       />
 
       {list.isLoading && <div className="text-text-secondary">Loading mappings…</div>}
+      {/* Lot F8-04 : un rouge nu sans issue cède la place au bandeau commun,
+          avec « Try again » câblé sur la requête. */}
       {list.error && (
-        <div className="text-red">Failed to load mappings: {list.error.message}</div>
+        <QueryErrorBanner
+          detail={errorDetailText(list.error)}
+          onRetry={() => { void list.refetch(); }}
+          data-testid="mappings-error"
+        >
+          Account mappings could not be loaded — which account receives each
+          automatic entry is unknown.
+        </QueryErrorBanner>
       )}
 
       {!list.isLoading && !list.error && (
-        <div className="bg-bg-elevated rounded-lg border border-border-subtle overflow-auto">
+        <div className="bg-bg-elevated rounded-lg border border-border-subtle">
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="sr-only">Account code, account name, description and status per journal-entry mapping key</caption>
             <thead>
-              <tr className="text-left text-xs uppercase tracking-widest text-text-secondary border-b border-border-subtle">
-                <th scope="col" className="px-4 py-3">Mapping key</th>
-                <th scope="col" className="px-4 py-3">Account code</th>
-                <th scope="col" className="px-4 py-3">Account name</th>
-                <th scope="col" className="px-4 py-3">Description</th>
-                <th scope="col" className="px-4 py-3">Status</th>
-                {canUpdate && <th scope="col" className="px-4 py-3 text-right">Actions</th>}
+              <tr className="border-b border-border-subtle bg-surface-inert text-left">
+                {HEAD.filter((h) => canUpdate || h.editOnly !== true).map((h) => (
+                  <th key={h.label} scope="col" className={`px-4 py-2.5 font-data ${h.right ? 'text-right' : ''}`}>
+                    <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -94,19 +118,12 @@ export default function MappingsPage() {
                     {row.description ?? '—'}
                   </td>
                   <td className="px-4 py-3">
-                    {row.is_active ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-sm bg-success-soft text-success border border-success text-xs">
-                        Active
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-sm bg-bg-overlay text-text-secondary border border-border-subtle text-xs">
-                        Inactive
-                      </span>
-                    )}
+                    {/* Lot F8-03 : pastilles d'état communes, fond opaque (Worst-Ground). */}
+                    {row.is_active
+                      ? <StatusChip tone="success">Active</StatusChip>
+                      : <StatusChip tone="neutral">Inactive</StatusChip>}
                     {row.account_is_postable === false && (
-                      <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-sm bg-warning-soft text-warning border border-warning text-xs">
-                        Not postable!
-                      </span>
+                      <StatusChip tone="warning" className="ml-2">Not postable!</StatusChip>
                     )}
                   </td>
                   {canUpdate && (
@@ -132,6 +149,13 @@ export default function MappingsPage() {
               )}
             </tbody>
           </table>
+          </div>
+          {/* Lot F8-06 : pied toujours rendu, avec le décompte. */}
+          <div className="border-t border-border-subtle px-4 py-2">
+            <span className="font-data text-xs tabular-nums text-text-muted" data-testid="mappings-count">
+              {formatNumber(list.data?.length ?? 0)} {list.data?.length === 1 ? 'mapping' : 'mappings'}
+            </span>
+          </div>
         </div>
       )}
 

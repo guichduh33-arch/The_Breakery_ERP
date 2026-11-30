@@ -5,6 +5,7 @@
 
 import { useState, type JSX } from 'react';
 import { Input, Dialog, DialogDescription } from '@breakery/ui';
+import { PinField } from '@/components/PinField.js';
 import { Button, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/BackofficeUi.js';
 import type { FiscalPeriodRow } from '../hooks/useFiscalPeriods.js';
 import { useReopenFiscalPeriod } from '../hooks/useReopenFiscalPeriod.js';
@@ -81,13 +82,10 @@ export function ReopenFiscalPeriodModal({
 
           <label className="flex flex-col text-sm">
             Owner PIN (6 digits)
-            <Input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
+            <PinField
               autoFocus
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onValueChange={setPin}
               data-testid="fp-reopen-pin"
             />
           </label>

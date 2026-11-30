@@ -5,9 +5,10 @@
 //   Done   : recap (entry number, net result carried to 3200, N+1 seeded)
 
 import { useMemo, useState, type JSX } from 'react';
-import { Input, Select, Dialog, DialogDescription } from '@breakery/ui';
+import { Select, Dialog, DialogDescription } from '@breakery/ui';
 import { Button, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/BackofficeUi.js';
 import { formatCurrency } from '@breakery/utils';
+import { PinField } from '@/components/PinField.js';
 import { JournalEntryLink } from './JournalEntryLink.js';
 import { useFiscalPeriods } from '../hooks/useFiscalPeriods.js';
 import {
@@ -143,12 +144,9 @@ export function AnnualCloseModal({ onClose }: { onClose: () => void }): JSX.Elem
             </div>
             <label className="flex flex-col text-sm">
               Manager PIN (6 digits)
-              <Input
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
+              <PinField
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onValueChange={setPin}
                 data-testid="ac-modal-pin"
               />
             </label>

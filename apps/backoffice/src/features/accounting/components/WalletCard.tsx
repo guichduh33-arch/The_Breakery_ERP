@@ -1,13 +1,14 @@
 // apps/backoffice/src/features/accounting/components/WalletCard.tsx
 // Cash Wallets module — single wallet summary card, selectable.
 import { Badge } from '@breakery/ui';
+import { formatCurrency } from '@breakery/utils';
 import { Card } from '@/components/BackofficeUi.js';
 import type { WalletBalance } from '../hooks/useCashWallets.js';
 // Lot F1 : libellés partagés avec les dialogues qui déplacent l'argent, pour
 // que la tuile et l'aperçu nomment la même caisse du même nom.
 import { WALLET_LABELS as LABELS } from '../utils/accountRefs.js';
 
-const idr = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+// Lot F8-01 : montants par le helper commun `formatCurrency` (`Rp 14.000.000`).
 
 export function WalletCard({
   wallet,
@@ -81,7 +82,7 @@ export function WalletCard({
           className={`mt-2 font-data text-2xl font-semibold tabular-nums ${overdrawn ? 'text-danger-as-text' : ''}`}
           data-testid="wallet-balance"
         >
-          {idr.format(wallet.balance)}
+          {formatCurrency(wallet.balance)}
         </div>
         {overdrawn && (
           <div className="mt-1 text-xs text-danger-as-text" data-testid="wallet-overdrawn">
@@ -91,7 +92,7 @@ export function WalletCard({
         {fixedFloat != null && (
           <div className="mt-1 text-xs text-text-muted">
             Fixed float:{' '}
-            <span className="font-data tabular-nums">{idr.format(fixedFloat)}</span>
+            <span className="font-data tabular-nums">{formatCurrency(fixedFloat)}</span>
           </div>
         )}
       </Card>

@@ -20,9 +20,10 @@
 import { useMemo, useState, type JSX } from 'react';
 import { toast } from 'sonner';
 import { FileDown, FileText, Loader2, Signature, XOctagon } from 'lucide-react';
-import { Badge, type DataTableColumn } from '@breakery/ui';
-import { DataTable } from '@/components/BackofficeUi.js';
-import { formatCurrency } from '@breakery/utils';
+import { type DataTableColumn } from '@breakery/ui';
+import { Button, DataTable } from '@/components/BackofficeUi.js';
+import { formatCurrency, formatDateTime as formatStamp } from '@breakery/utils';
+import { StatusChip, type StatusTone } from '@/components/StatusChip.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { ListCounterStrip, type ListCounter } from '@/components/ListCounterStrip.js';
 import { TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
@@ -34,9 +35,12 @@ import { DateRangePicker } from '../../features/reports/components/DateRangePick
 import { useAuthStore } from '@/stores/authStore.js';
 import { zReportStatusLabel } from '@/features/accounting/utils/financeLabels.js';
 
+// Lot F8-02 (audit Finance 2026-11-30) : l'horodatage passe par le format de
+// table du fuseau métier (`24 May 2026, 18:00`). Le `slice` d'ISO rendait
+// l'heure UTC, huit heures trop tôt pour la boutique.
 function formatDateTime(iso: string | null | undefined): string {
   if (iso === null || iso === undefined || iso === '') return '—';
-  return iso.slice(0, 16).replace('T', ' ');
+  return formatStamp(iso);
 }
 
 /** Un montant absent n'est pas un montant nul — il se rend en tiret. */
@@ -44,10 +48,13 @@ function money(value: number | null): string {
   return value === null ? '—' : formatCurrency(value);
 }
 
-function statusBadgeVariant(status: ZReportStatus): 'default' | 'secondary' | 'destructive' {
-  if (status === 'signed') return 'default';
-  if (status === 'voided') return 'destructive';
-  return 'secondary';
+// Lot F8-03 : « signed » portait la variante `default` du `Badge` partagé,
+// soit un aplat d'or. Signé est la fin normale (succès), annulé un retrait
+// (danger), brouillon un état d'attente (neutre) — sans aplat.
+function statusTone(status: ZReportStatus): StatusTone {
+  if (status === 'signed') return 'success';
+  if (status === 'voided') return 'danger';
+  return 'neutral';
 }
 
 /** L'écart porte sa couleur : nul = neutre, non nul = alerte, inconnu = muet. */
@@ -171,7 +178,7 @@ export default function ZReportsListPage(): JSX.Element {
     {
       id: 'status',
       header: 'Status',
-      render: (r) => <Badge variant={statusBadgeVariant(r.status)}>{zReportStatusLabel(r.status)}</Badge>,
+      render: (r) => <StatusChip tone={statusTone(r.status)}>{zReportStatusLabel(r.status)}</StatusChip>,
     },
     {
       id: 'signed',
@@ -192,38 +199,48 @@ export default function ZReportsListPage(): JSX.Element {
       header: 'Actions',
       align: 'right',
       render: (r) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <button
+        // Lot F8-05 : actions de LIGNE au gabarit de ligne (primitif `ghost`
+        // `sm`), et non les chaînes du bandeau — trois boutons bordés par ligne
+        // rivalisaient avec le bandeau. DESIGN.md § Boutons : les chaînes
+        // `TOOLBAR_BTN_*` appartiennent au bandeau, et à lui seul.
+        <div className="flex items-center justify-end gap-1">
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => { void handleViewPdf(r); }}
             disabled={pendingPdfId === r.id}
             data-testid={`view-pdf-${r.id}`}
-            className={TOOLBAR_BTN_SECONDARY}
+            className="gap-1.5"
           >
             {pendingPdfId === r.id
               ? <Loader2 className={`${TOOLBAR_ICON} animate-pulse motion-reduce:animate-none`} aria-hidden />
               : <FileText className={TOOLBAR_ICON} aria-hidden />}
             PDF
-          </button>
+          </Button>
           {r.status === 'draft' && canSign && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => { setSignOpen(r.id); }}
               data-testid={`sign-${r.id}`}
-              className={TOOLBAR_BTN_SECONDARY}
+              className="gap-1.5"
             >
               <Signature className={TOOLBAR_ICON} aria-hidden />Sign
-            </button>
+            </Button>
           )}
           {r.status !== 'voided' && canVoid && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => { setVoidOpen(r.id); }}
               data-testid={`void-${r.id}`}
-              className={TOOLBAR_BTN_SECONDARY}
+              className="gap-1.5"
             >
               <XOctagon className={TOOLBAR_ICON} aria-hidden />Void
-            </button>
+            </Button>
           )}
         </div>
       ),

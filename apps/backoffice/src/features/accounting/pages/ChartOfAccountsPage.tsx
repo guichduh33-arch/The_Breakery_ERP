@@ -16,6 +16,9 @@ import {
 import { useUpdateAccountActive } from '@/features/accounting/hooks/useUpdateAccountActive.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
+import { errorDetailText } from '@/components/errorDetailText.js';
+import { StatusChip } from '@/components/StatusChip.js';
 import { AccountLedgerLink } from '@/features/accounting/components/AccountLedgerLink.js';
 import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { ACCOUNT_TOGGLE_ERRORS, rpcErrorCopy } from '@/features/accounting/utils/rpcErrorCopy.js';
@@ -148,7 +151,22 @@ export default function ChartOfAccountsPage(): JSX.Element {
 
       {accounts.isLoading && <p className="text-sm text-text-secondary">Loading…</p>}
 
-      {!accounts.isLoading && filtered.length === 0 && (
+      {/* Lot F8-04 (audit Finance 2026-11-30) : un échec de lecture rendait
+          « No accounts match filters » — un plan comptable vide, affirmé là
+          où le serveur n'avait rien répondu. */}
+      {accounts.isError && (
+        <QueryErrorBanner
+          detail={errorDetailText(accounts.error)}
+          onRetry={() => { void accounts.refetch(); }}
+          data-testid="coa-error"
+        >
+          The chart of accounts could not be loaded — the accounts below may be
+          missing or out of date.
+        </QueryErrorBanner>
+      )}
+
+      {/* L'état vide n'est vrai que si le serveur a répondu. */}
+      {!accounts.isLoading && !accounts.isError && filtered.length === 0 && (
         <EmptyState
           size="sm"
           icon={FileText}
@@ -198,16 +216,12 @@ export default function ChartOfAccountsPage(): JSX.Element {
                     {row.balance_type}
                   </td>
                   <td className="px-3 py-2 text-center">
-                    <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-sm text-xs ${
-                        row.is_active
-                          ? 'bg-success-soft text-success'
-                          : 'bg-bg-overlay text-text-muted'
-                      }`}
-                      aria-label={row.is_active ? 'Active' : 'Inactive'}
-                    >
-                      {row.is_active ? '✓' : '✗'}
-                    </span>
+                    {/* Lot F8-08 : l'état s'écrit. Un `aria-label` posé sur un
+                        `span` sans rôle n'est pas annoncé de façon fiable, et le
+                        glyphe ✓/✗ ne disait rien à l'œil qui ne le décode pas. */}
+                    <StatusChip tone={row.is_active ? 'success' : 'neutral'} data-testid={`coa-active-${row.code}`}>
+                      {row.is_active ? 'Active' : 'Inactive'}
+                    </StatusChip>
                   </td>
                   <td className="px-3 py-2 text-right">
                     <Button

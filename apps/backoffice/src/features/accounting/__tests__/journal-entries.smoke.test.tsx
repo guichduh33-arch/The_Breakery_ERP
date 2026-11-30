@@ -92,6 +92,8 @@ const spy = vi.hoisted(() => ({
   ors:       [] as { table: string; expr: string }[],
   /** Message d'erreur à renvoyer pour `journal_entries`, ou `null`. */
   jeError:   null as string | null,
+  /** Lot F8-06 : la période répond, mais vide. */
+  jeEmpty:   false,
   reset(): void {
     this.orders.length = 0;
     this.selects.length = 0;
@@ -99,6 +101,7 @@ const spy = vi.hoisted(() => ({
     this.eqs.length = 0;
     this.ors.length = 0;
     this.jeError = null;
+    this.jeEmpty = false;
   },
 }));
 
@@ -107,6 +110,7 @@ interface TableResult { data: unknown; error: { message: string } | null; count:
 vi.mock('@/lib/supabase.js', () => {
   function tableData(table: string): TableResult {
     if (table === 'journal_entries') {
+      if (spy.jeEmpty) return { data: [], error: null, count: 0 };
       return spy.jeError === null
         ? { data: ENTRIES, error: null, count: SERVER_COUNT }
         : { data: null, error: { message: spy.jeError }, count: null };
@@ -371,6 +375,16 @@ describe('JournalEntriesPage (S26b Wave 2)', () => {
   // T7 — LE MENSONGE. Requête en échec, la page annonçait « No journal entries
   // in this period. » : une affirmation sur le grand livre là où le serveur
   // n'avait rien répondu.
+  // Lot F8-06 (audit Finance 2026-11-30) : une période vide garde son cadre
+  // et son pied — le décompte « 0 entries » se lit à sa place habituelle.
+  it('T9 — an empty period keeps the table frame and its footer count', async () => {
+    spy.jeEmpty = true;
+    renderPage();
+    expect(await screen.findByTestId('je-empty')).toHaveTextContent('No journal entries in this period.');
+    expect(screen.getByTestId('je-count')).toHaveTextContent('0 entries');
+    expect(screen.queryByTestId('je-table')).toBeNull();
+  });
+
   it('T7 — a failed query shows the error banner, never the empty state', async () => {
     spy.jeError = 'permission denied for table journal_entries';
     renderPage();

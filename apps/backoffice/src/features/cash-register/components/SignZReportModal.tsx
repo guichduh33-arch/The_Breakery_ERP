@@ -15,7 +15,7 @@ import {
 import { useZReport } from '../hooks/useZReport.js';
 import { useSignZReport } from '../hooks/useSignZReport.js';
 import { useGenerateZReportPdf } from '../hooks/useGenerateZReportPdf.js';
-import { FOCUS_RING } from '@/components/focusRing.js';
+import { PinField } from '@/components/PinField.js';
 
 export interface SignZReportModalProps {
   open:         boolean;
@@ -187,16 +187,11 @@ export function SignZReportModal({ open, zreportId, onOpenChange, onSuccess }: S
               <label htmlFor="sign-pin" className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary block mb-1">
                 Manager PIN
               </label>
-              <input
+              <PinField
                 id="sign-pin"
-                type="password"
-                inputMode="numeric"
-                pattern="\d{6}"
-                maxLength={6}
                 autoFocus
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className={`w-full rounded-md border border-border-strong bg-bg-input px-3 py-2 text-sm text-text-primary tracking-widest ${FOCUS_RING}`}
+                onValueChange={setPin}
                 data-testid="sign-pin-input"
               />
             </div>
@@ -212,7 +207,7 @@ export function SignZReportModal({ open, zreportId, onOpenChange, onSuccess }: S
                 data-testid="sign-submit"
               >
                 {signMutation.isPending || pdfMutation.isPending
-                  ? <><Loader2 className="h-4 w-4 mr-1 animate-spin motion-reduce:animate-none" />Signing…</>
+                  ? <><Loader2 className="h-4 w-4 mr-1 animate-spin motion-reduce:animate-none" aria-hidden="true" />Signing…</>
                   : 'Sign'}
               </Button>
             </DialogFooter>

@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Input } from '@breakery/ui';
+import { Input } from '@breakery/ui';
+import { formatCurrency, formatDateMediumWita } from '@breakery/utils';
+import { Button, Card } from '@/components/BackofficeUi.js';
+import { PinField } from '@/components/PinField.js';
 import type { Json } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { JournalEntryLink } from './JournalEntryLink.js';
 import { parseCashImportFile, parseCashImportPreview, parseCashImportResult, type CashImportPreview } from './cashJournalImportContract.js';
-const money = (value: number) => new Intl.NumberFormat('id-ID').format(value);
+// Lot F8-01 : montants au format commun (`Rp 12.000`), plus de formateur local.
 
 export function CashJournalImport() {
   const allowed = useAuthStore((s) => s.hasPermission('accounting.je.create_manual') && s.hasPermission('accounting.cash.write'));
@@ -71,32 +74,34 @@ export function CashJournalImport() {
           <Input type="file" accept=".json,application/json" disabled={busy} onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
         {busy && <p role="status">Processing…</p>}
-        {error && <p role="alert" className="text-danger">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger-as-text">{error}</p>}
         {message && <p role="status">{message}</p>}
         {preview && <>
           <p>{sourceName} · {preview.ready} ready · {preview.already_imported} already imported</p>
-          <p>Balanced totals: IDR {money(preview.total_debit)} debit / IDR {money(preview.total_credit)} credit</p>
+          <p>Balanced totals: <span className="font-data tabular-nums">{formatCurrency(preview.total_debit)}</span> debit / <span className="font-data tabular-nums">{formatCurrency(preview.total_credit)}</span> credit</p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm" aria-label="Import account impacts">
-              <thead><tr><th scope="col">Account</th><th scope="col">Debit</th><th scope="col">Credit</th><th scope="col">Balance change</th></tr></thead>
+              <thead><tr><th scope="col" className="text-left">Account</th><th scope="col" className="text-right">Debit</th><th scope="col" className="text-right">Credit</th><th scope="col" className="text-right">Balance change</th></tr></thead>
               <tbody>{preview.account_impacts.map((a) => <tr key={a.account_code}>
-                <td>{a.account_code} — {a.account_name}</td><td className="text-right tabular-nums">{money(a.debit)}</td>
-                <td className="text-right tabular-nums">{money(a.credit)}</td><td className="text-right tabular-nums">{money(a.change)}</td>
+                <td>{a.account_code} — {a.account_name}</td><td className="text-right font-data tabular-nums">{formatCurrency(a.debit)}</td>
+                <td className="text-right font-data tabular-nums">{formatCurrency(a.credit)}</td><td className="text-right font-data tabular-nums">{formatCurrency(a.change)}</td>
               </tr>)}</tbody>
             </table>
           </div>
           <div className="max-h-96 overflow-auto">
             {preview.rows.map((r) => <details key={r.source_key} className="border-b border-border-subtle py-2">
-              <summary>{r.date} · {r.description} · {r.state}{r.total !== undefined ? ` · IDR ${money(r.total)}` : ''}</summary>
+              <summary>{formatDateMediumWita(r.date)} · {r.description} · {r.state}{r.total !== undefined ? ` · ${formatCurrency(r.total)}` : ''}</summary>
               <p className="text-xs text-text-muted">Source: {r.source_key}{r.corrects_je_id ? <> · Corrects journal: <JournalEntryLink entryId={r.corrects_je_id} /></> : null}</p>
-              {r.lines?.map((l, i) => <p key={i} className="text-sm tabular-nums">{l.account_code} — {l.account_name}: debit {money(l.debit)}, credit {money(l.credit)}</p>)}
+              {r.lines?.map((l, i) => <p key={i} className="text-sm font-data tabular-nums">{l.account_code} — {l.account_name}: debit {formatCurrency(l.debit)}, credit {formatCurrency(l.credit)}</p>)}
             </details>)}
           </div>
           {preview.ready > 0 && <>
             <label className="block text-sm">Your manager PIN
-              <Input type="password" autoComplete="off" inputMode="numeric" value={pin} disabled={busy} maxLength={6} onChange={(e) => setPin(e.target.value)} />
+              <PinField value={pin} disabled={busy} onValueChange={setPin} />
             </label>
-            <Button disabled={busy || !/^\d{6}$/.test(pin)} onClick={() => { void apply(); }}>Post {preview.ready} journal entries</Button>
+            {/* Lot F8-05 : action de panneau, pas un second aplat. L'encre de
+                l'écran est le bouton « New movement » du bandeau. */}
+            <Button variant="secondary" disabled={busy || !/^\d{6}$/.test(pin)} onClick={() => { void apply(); }}>Post {preview.ready} journal entries</Button>
           </>}
         </>}
       </>}

@@ -121,6 +121,11 @@ export default function ProfitLossPage(): JSX.Element {
       { item: 'Net profit',   current: data.net_profit,    compare: prevData?.net_profit    ?? 0 },
     ];
   }, [data, prevData]);
+  // Lot F8-09 (audit Finance 2026-11-30) : cinq barres nulles dessinaient un
+  // axe gradué de « Rp 0 » à « Rp 0 » — une échelle qui ne mesure rien. Le
+  // graphe cède la place à une phrase quand tout est à zéro.
+  const chartAllZero = chartData.length > 0
+    && chartData.every((d) => d.current === 0 && d.compare === 0);
 
   const tiles: KpiDescriptor[] = [
     {
@@ -267,14 +272,20 @@ export default function ProfitLossPage(): JSX.Element {
         isLoading={current.isLoading}
         testId="chart-pnl-shape"
       >
-        <PairedBarsChart
-          data={chartData}
-          xKey="item"
-          currentKey="current"
-          currentName="This period"
-          {...(showDelta ? { compareKey: 'compare', compareName: 'Previous period' } : {})}
-          ariaLabel={`Revenue, COGS, gross profit, operating expenses and net profit from ${start} to ${end}${showDelta ? ', compared with the previous period' : ''}.`}
-        />
+        {chartAllZero ? (
+          <p className="py-8 text-center text-sm text-text-secondary" data-testid="chart-pnl-zero">
+            No revenue, cost or expense was posted in this period{showDelta ? ' or the previous one' : ''}.
+          </p>
+        ) : (
+          <PairedBarsChart
+            data={chartData}
+            xKey="item"
+            currentKey="current"
+            currentName="This period"
+            {...(showDelta ? { compareKey: 'compare', compareName: 'Previous period' } : {})}
+            ariaLabel={`Revenue, COGS, gross profit, operating expenses and net profit from ${start} to ${end}${showDelta ? ', compared with the previous period' : ''}.`}
+          />
+        )}
       </PanelCard>
 
       <PanelCard title="Statement" className="mt-3" isLoading={current.isLoading} testId="pnl-statement">

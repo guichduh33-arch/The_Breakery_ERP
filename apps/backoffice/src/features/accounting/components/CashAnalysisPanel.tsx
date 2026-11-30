@@ -4,17 +4,16 @@
 //   • Top Petty Cash spend categories
 //   • Movements summary: bank deposits + boss withdrawals totals
 import { useQuery } from '@tanstack/react-query';
+import { formatCurrency } from '@breakery/utils';
 import { Card } from '@/components/BackofficeUi.js';
+import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
+import { errorDetailText } from '@/components/errorDetailText.js';
 import { supabase } from '@/lib/supabase.js';
 
-// `style: 'currency'` comme `WalletCard` et `WalletLedgerTable` : ce panneau
-// vit sur le MÊME écran que les tuiles de portefeuille, qui préfixent « Rp ».
-// Sans le style, la page rendait « Rp 14.000.000 » en haut et « 14.000.000 »
-// ici, pour la même unité. L'unité se déclare une fois par écran, ou à chaque
-// montant — jamais à moitié.
-const idr = new Intl.NumberFormat('id-ID', {
-  style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
-});
+// Ce panneau vit sur le MÊME écran que les tuiles de portefeuille, qui
+// préfixent « Rp » : l'unité se déclare à chaque montant, jamais à moitié.
+// Lot F8-01 (audit Finance 2026-11-30) : le helper commun `formatCurrency`
+// remplace le formateur local.
 
 interface Analysis {
   revenue_by_shift:        { d: string; shift: string; total: number }[];
@@ -24,7 +23,7 @@ interface Analysis {
 }
 
 export function CashAnalysisPanel({ start, end }: { start: string; end: string }) {
-  const { data } = useQuery<Analysis>({
+  const { data, isLoading, isError, error, refetch } = useQuery<Analysis>({
     queryKey: ['accounting', 'cash-analysis', start, end],
     staleTime: 60_000,
     queryFn: async () => {
@@ -37,6 +36,24 @@ export function CashAnalysisPanel({ start, end }: { start: string; end: string }
     },
   });
 
+  // Lot F8-04 : un échec n'est jamais un panneau absent. Le panneau
+  // disparaissait en silence quand la requête échouait — le lecteur concluait
+  // qu'il n'y avait rien à analyser.
+  if (isError) {
+    return (
+      <QueryErrorBanner
+        detail={errorDetailText(error)}
+        onRetry={() => { void refetch(); }}
+        data-testid="cash-analysis-error"
+      >
+        The cash analysis could not be loaded — spend categories and movement
+        totals for this period are unknown.
+      </QueryErrorBanner>
+    );
+  }
+  if (isLoading) {
+    return <p role="status" className="text-sm text-text-muted">Loading cash analysis…</p>;
+  }
   if (!data || !Array.isArray(data.top_petty_categories)) return null;
 
   return (
@@ -53,7 +70,7 @@ export function CashAnalysisPanel({ start, end }: { start: string; end: string }
                   {c.category}{' '}
                   <span className="text-text-muted">×{c.occurrences}</span>
                 </span>
-                <span className="font-data tabular-nums">{idr.format(c.total)}</span>
+                <span className="font-data tabular-nums">{formatCurrency(c.total)}</span>
               </li>
             ))}
           </ul>
@@ -64,11 +81,11 @@ export function CashAnalysisPanel({ start, end }: { start: string; end: string }
         <h3 className="font-medium mb-2">Movements summary</h3>
         <div className="flex justify-between text-sm">
           <span>Bank deposits</span>
-          <span className="font-data tabular-nums">{idr.format(data.deposits_total)}</span>
+          <span className="font-data tabular-nums">{formatCurrency(data.deposits_total)}</span>
         </div>
         <div className="flex justify-between text-sm">
           <span>Boss withdrawals</span>
-          <span className="font-data tabular-nums">{idr.format(data.boss_withdrawals_total)}</span>
+          <span className="font-data tabular-nums">{formatCurrency(data.boss_withdrawals_total)}</span>
         </div>
       </Card>
     </div>

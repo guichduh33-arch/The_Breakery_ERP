@@ -4,7 +4,11 @@
 
 import { useState, type JSX } from 'react';
 import { Button } from '@/components/BackofficeUi.js';
-import { formatDateTimeShortWita } from '@breakery/utils';
+import { formatDateTimeShortWita, formatNumber } from '@breakery/utils';
+import { SectionLabel } from '@/components/SectionLabel.js';
+import { StatusChip, type StatusTone } from '@/components/StatusChip.js';
+import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
+import { errorDetailText } from '@/components/errorDetailText.js';
 import { Lock, ChevronRight, CalendarCheck } from 'lucide-react';
 import { useFiscalPeriods, type FiscalPeriodRow } from '../hooks/useFiscalPeriods.js';
 import { fiscalPeriodLabel } from '../utils/fiscalPeriodLabel.js';
@@ -20,11 +24,23 @@ import {
   TOOLBAR_ICON,
 } from '@/components/toolbarButton.js';
 
-function statusBadgeClass(status: string): string {
-  if (status === 'locked') return 'bg-red-soft text-red';
-  if (status === 'closed') return 'bg-warning-soft text-warning';
-  return 'bg-success-soft text-success';
+// Lot F8-03 (audit Finance 2026-11-30) : « locked » était ROUGE et « closed »
+// AMBRE, deux couleurs d'alerte pour deux fins NORMALES de la vie d'une
+// période. Elles sont neutres ; le verrou se distingue par son libellé et son
+// icône. Seule la période ouverte, celle où l'on écrit encore, porte un ton.
+function statusTone(status: string): StatusTone {
+  if (status === 'locked' || status === 'closed') return 'neutral';
+  return 'success';
 }
+
+// Lot F8-06 : en-tête au canon des tables Finance (papier inerte, label mono).
+const FP_HEAD: readonly { label: string; right: boolean }[] = [
+  { label: 'Period',    right: false },
+  { label: 'Status',    right: false },
+  { label: 'Closed at', right: false },
+  { label: 'Locked at', right: false },
+  { label: 'Action',    right: true  },
+];
 
 export default function SettingsAccountingPage(): JSX.Element {
   const periods = useFiscalPeriods();
@@ -95,17 +111,36 @@ export default function SettingsAccountingPage(): JSX.Element {
 
       {periods.isLoading && <p className="text-sm text-text-secondary">Loading…</p>}
 
-      {rows.length > 0 && (
-        <div className="rounded-lg border border-border-subtle bg-bg-elevated overflow-x-auto">
+      {/* Lot F8-04 : un échec n'est ni un tableau vide ni une page muette —
+          la page ne rendait AUCUNE branche d'erreur. */}
+      {periods.isError && (
+        <QueryErrorBanner
+          detail={errorDetailText(periods.error)}
+          onRetry={() => { void periods.refetch(); }}
+          data-testid="fp-error"
+        >
+          Fiscal periods could not be loaded — which periods are open, closed or
+          locked is unknown.
+        </QueryErrorBanner>
+      )}
+
+      {!periods.isLoading && !periods.isError && (
+        <div className="rounded-lg border border-border-subtle bg-bg-elevated">
+          {rows.length === 0 ? (
+            <p className="px-3 py-6 text-center text-sm text-text-secondary" data-testid="fp-empty">
+              No fiscal period yet.
+            </p>
+          ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="fp-table">
             <caption className="sr-only">Period, status, closing date and locking date per fiscal period</caption>
             <thead>
-              <tr className="text-left text-xs uppercase tracking-widest text-text-secondary">
-                <th scope="col" className="px-3 py-2">Period</th>
-                <th scope="col" className="px-3 py-2">Status</th>
-                <th scope="col" className="px-3 py-2">Closed at</th>
-                <th scope="col" className="px-3 py-2">Locked at</th>
-                <th scope="col" className="px-3 py-2 text-right">Action</th>
+              <tr className="border-b border-border-subtle bg-surface-inert text-left">
+                {FP_HEAD.map((h) => (
+                  <th key={h.label} scope="col" className={`px-3 py-2.5 font-data ${h.right ? 'text-right' : ''}`}>
+                    <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -122,18 +157,17 @@ export default function SettingsAccountingPage(): JSX.Element {
                     {fiscalPeriodLabel(row.period_start, row.period_end)}
                   </td>
                   <td className="px-3 py-2">
-                    <span
-                      className={`inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-semibold ${statusBadgeClass(row.status)}`}
-                    >
+                    <StatusChip tone={statusTone(row.status)} className="gap-1" data-testid={`fp-status-${row.period_start}`}>
+                      {row.status === 'locked' && <Lock className="h-3 w-3" aria-hidden />}
                       {fiscalPeriodStatusLabel(row.status)}
-                    </span>
+                    </StatusChip>
                   </td>
                   {/* Le cran « ligne de table » du récapitulatif de dates.ts —
                       l'ISO à microsecondes reste dans l'audit-log, pas ici. */}
-                  <td className="px-3 py-2 text-xs text-text-secondary">
+                  <td className="whitespace-nowrap px-3 py-2 font-data text-xs tabular-nums text-text-secondary">
                     {row.closed_at === null ? '—' : formatDateTimeShortWita(row.closed_at)}
                   </td>
-                  <td className="px-3 py-2 text-xs text-text-secondary">
+                  <td className="whitespace-nowrap px-3 py-2 font-data text-xs tabular-nums text-text-secondary">
                     {row.locked_at === null ? '—' : formatDateTimeShortWita(row.locked_at)}
                   </td>
                   <td className="px-3 py-2 text-right">
@@ -164,6 +198,14 @@ export default function SettingsAccountingPage(): JSX.Element {
               ))}
             </tbody>
           </table>
+          </div>
+          )}
+          {/* Lot F8-06 : pied toujours rendu, décompte compris. */}
+          <div className="border-t border-border-subtle px-3 py-2">
+            <span className="font-data text-xs tabular-nums text-text-muted" data-testid="fp-count">
+              {formatNumber(rows.length)} {rows.length === 1 ? 'period' : 'periods'}
+            </span>
+          </div>
         </div>
       )}
 

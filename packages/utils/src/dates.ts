@@ -34,18 +34,19 @@ export function formatDateTimeShortWita(d: Date | string): string {
 // ⚠️ CES DEUX-LÀ ONT LONGTEMPS ÉTÉ APPELÉES « les deux formats canoniques de
 // l'app ». Le fichier en exporte SEPT depuis, et la phrase faisait croire à un
 // lecteur pressé que les autres étaient des accidents à supprimer. Elles
-// ne le sont pas : ce sont SEPT RÔLES distincts, et le rôle est ce qui autorise
+// ne le sont pas : ce sont des RÔLES distincts, et le rôle est ce qui autorise
 // la forme. Récapitulatif tenu à jour ici, et nulle part ailleurs :
 //
 //   formatDateTimeWita       yyyy-MM-dd HH:mm:ss   horodatage exact (audit, export)
 //   formatDateTimeShortWita  dd MMM yyyy, HH:mm    ligne de table  (= formatDateTime)
 //   formatDate               dd/MM/yyyy            date seule, saisie et filtre
+//   formatDateMediumWita     dd MMM yyyy           date de pièce dans une cellule ou une fiche
 //   formatTimeWita           HH:mm                 heure seule, dans un jour déjà nommé
 //   formatDateShortWita      dd MMM                seconde ligne d'une cellule
 //   formatDateLong           MMMM d, yyyy          titre de page
 //   formatMonthYearWita      MMMM yyyy             nom d'un MOIS entier (période fiscale)
 //
-// Une HUITIÈME forme rendue à l'écran est une forme de trop : elle vient d'un
+// Une forme de plus rendue à l'écran est une forme de trop : elle vient d'un
 // `toLocaleDateString()` oublié quelque part, et sa place est ici.
 export function formatDate(d: Date | string): string {
   const date = typeof d === 'string' ? new Date(d) : d;
@@ -54,6 +55,19 @@ export function formatDate(d: Date | string): string {
 
 export function formatDateTime(d: Date | string): string {
   return formatDateTimeShortWita(d);
+}
+
+// La date d'une pièce (écriture, dépense, immobilisation) dans une cellule de
+// table ou une fiche : « 28 Nov 2026 ». Ajoutée par l'audit Finance du
+// 2026-11-30 (F8-02) : les livres affichaient « 28 Nov » sans année ou l'ISO
+// brut. `formatDateShortWita` reste la seconde ligne d'une cellule dont l'année
+// est déjà lue ailleurs ; une date de pièce porte toujours la sienne.
+export function formatDateMediumWita(d: Date | string): string {
+  const date = typeof d === 'string' ? new Date(d) : d;
+  // Une valeur vide ou malformée (ex. une date lue dans un fichier importé)
+  // rend un tiret au lieu de lever `RangeError` et de casser toute la page.
+  if (Number.isNaN(date.getTime())) return '—';
+  return formatInTimeZone(date, TIMEZONE, 'dd MMM yyyy');
 }
 
 export function formatTimeWita(d: Date | string): string {
