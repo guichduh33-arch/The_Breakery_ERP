@@ -58,7 +58,7 @@ function wrap(ui: ReactElement) {
   );
 }
 
-function makeChain(rows: unknown[]) {
+function makeChain(rows: unknown[], count: number | null = null) {
   return {
     select: vi.fn().mockReturnThis(),
     order:  vi.fn().mockReturnThis(),
@@ -68,9 +68,9 @@ function makeChain(rows: unknown[]) {
     gte:    vi.fn().mockReturnThis(),
     lte:    vi.fn().mockReturnThis(),
     then: (
-      onFulfilled: (v: { data: unknown[]; error: null }) => unknown,
+      onFulfilled: (v: { data: unknown[]; error: null; count: number | null }) => unknown,
     ) =>
-      Promise.resolve({ data: rows, error: null }).then(onFulfilled),
+      Promise.resolve({ data: rows, error: null, count }).then(onFulfilled),
   };
 }
 
@@ -170,6 +170,45 @@ describe('ZReportsListPage', () => {
     render(wrap(<ZReportsListPage />));
     await waitFor(() => expect(screen.getByTestId('sign-z1')).toBeInTheDocument());
     expect(screen.getByTestId('counter-unresolved')).toHaveTextContent('0');
+  });
+
+  it('F7-04 each row names its shift, cashier and terminal without opening the PDF', async () => {
+    fromSpy.mockReturnValue(makeChain([
+      {
+        ...ROW_Z1,
+        shift: {
+          expected_cash: 100, closing_cash: 100, variance_total: 0,
+          opened_at: '2026-05-24T00:00:00Z', closed_at: '2026-05-24T09:30:00Z',
+          opener: { full_name: 'Ayu' }, closer: [{ full_name: 'Budi' }],
+          terminal: { name: 'Front counter' },
+        },
+      },
+      { ...ROW_Z2, shift: { opened_at: null, closed_at: null, opener: null, closer: null, terminal: null } },
+    ]));
+    render(wrap(<ZReportsListPage />));
+    await waitFor(() => expect(screen.getByTestId('zreport-shift-z1')).toBeInTheDocument());
+    // Même jour métier (WITA) : la fermeture ne répète que l'heure.
+    expect(screen.getByTestId('zreport-shift-z1')).toHaveTextContent('24 May 2026, 08:00 → 17:30');
+    expect(screen.getByTestId('zreport-cashier-z1')).toHaveTextContent('Ayu');
+    expect(screen.getByTestId('zreport-cashier-z1')).toHaveTextContent('closed by Budi');
+    expect(screen.getByTestId('zreport-terminal-z1')).toHaveTextContent('Front counter');
+    // Session ou poste illisible : un tiret, jamais un nom deviné.
+    expect(screen.getByTestId('zreport-shift-z2')).toHaveTextContent('—');
+    expect(screen.getByTestId('zreport-cashier-z2')).toHaveTextContent('—');
+    expect(screen.getByTestId('zreport-terminal-z2')).toHaveTextContent('—');
+  });
+
+  it('F7 says when the list is capped instead of counting the slice as the whole', async () => {
+    fromSpy.mockReturnValue(makeChain([ROW_Z1, ROW_Z2], 250));
+    render(wrap(<ZReportsListPage />));
+    expect(await screen.findByTestId('zreports-truncated')).toHaveTextContent('Showing the 2 most recent of 250 reports');
+  });
+
+  it('F7 stays quiet when everything is loaded', async () => {
+    fromSpy.mockReturnValue(makeChain([ROW_Z1], 1));
+    render(wrap(<ZReportsListPage />));
+    await waitFor(() => expect(screen.getByTestId('view-pdf-z1')).toBeInTheDocument());
+    expect(screen.queryByTestId('zreports-truncated')).not.toBeInTheDocument();
   });
 
   it('T3 (C3/BO-05) only the active row PDF button is disabled during generation — other rows stay enabled', async () => {
