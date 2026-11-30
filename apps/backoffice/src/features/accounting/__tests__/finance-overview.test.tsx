@@ -12,7 +12,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { formatCurrency } from '@breakery/utils';
 import { FINANCE_ROUTES } from '@/layouts/financeAccess.js';
 import {
-  draftZReports, EXPENSE_COUNTERS_UNFILTERED, lastClosedPeriod, monthOf, periodMonthLabel, withQuery,
+  draftZReports, EXPENSE_COUNTERS_UNFILTERED, lastClosedPeriod, latestStatement, monthOf,
+  periodMonthLabel, withQuery, zReportsQueueText,
 } from '../utils/financeOverview.js';
 import { overviewSections, visibleSections } from '../components/financeOverviewTiles.js';
 import type { FiscalPeriodRow } from '../hooks/useFiscalPeriods.js';
@@ -64,7 +65,11 @@ function seedHooks(): void {
     { account_code: '11101', account_name: 'Safe', balance: 2_500_000 },
     { account_code: '1119', account_name: 'Cash drawer', balance: 999_999 },
   ]));
-  hooks.useBankList.mockReturnValue(ok({ pages: [{ items: [{ period_end: '2026-11-30', status: 'draft' }], next: null }] }));
+  // Ordre de la RPC = uuid : le relevé de novembre n'est pas en tête.
+  hooks.useBankList.mockReturnValue(ok({ pages: [{ items: [
+    { period_end: '2026-10-31', status: 'finalized' },
+    { period_end: '2026-11-30', status: 'draft' },
+  ], next: null }] }));
   hooks.useArAging.mockReturnValue(ok({ summary: { total_outstanding: 4_200_000, overdue_total: 1_200_000 } }));
   hooks.useSupplierPayments.mockReturnValue(ok({ summary: { outstanding_total: 900_000, open_po_count: 2 } }));
   hooks.useExpenseCounters.mockReturnValue(ok({
@@ -118,6 +123,20 @@ describe('pure helpers', () => {
     expect(lastClosedPeriod([])).toBeNull();
   });
 
+  it('never claims every Z-report is signed on a capped read', () => {
+    expect(zReportsQueueText(0, 3, 3)).toBe('All reports signed');
+    expect(zReportsQueueText(2, 3, 3)).toBe('2 to sign');
+    expect(zReportsQueueText(0, 200, 250)).toBe('None to sign in the 200 most recent');
+    expect(zReportsQueueText(4, 200, 250)).toBe('At least 4 to sign');
+  });
+
+  it('takes the latest bank statement by period end, not by list order', () => {
+    expect(latestStatement([
+      { id: 'a', period_end: '2026-10-31' }, { id: 'b', period_end: '2026-11-30' }, { id: 'c', period_end: '2026-09-30' },
+    ])?.id).toBe('b');
+    expect(latestStatement([])).toBeNull();
+  });
+
   it('reads month and labels', () => {
     expect(monthOf('2026-12-01')).toEqual({ year: 2026, month: 12 });
     expect(periodMonthLabel('2026-10-01')).toBe('Oct 2026');
@@ -135,6 +154,11 @@ describe('F5-01 — each tile reads its page hook, with the same arguments', () 
     expect(hooks.useExpenseCounters).toHaveBeenCalledWith(EXPENSE_COUNTERS_UNFILTERED);
     expect(hooks.useZReports).toHaveBeenCalledWith({});
     expect(hooks.useBankList).toHaveBeenCalledWith('');
+    expect(hooks.useArAging).toHaveBeenCalledWith();
+    // Balance et journal : la MÊME période que les liens, pas une seconde lecture de l'horloge.
+    const [pnlStart, pnlEnd] = hooks.useProfitLoss.mock.calls[0] as [string, string];
+    expect(hooks.useTrialBalance).toHaveBeenCalledWith(pnlStart, pnlEnd);
+    expect(hooks.useJournalEntries).toHaveBeenCalledWith({ startDate: pnlStart, endDate: pnlEnd });
     const pb1Arg = hooks.usePb1Report.mock.calls[0]?.[0] as { year: number; month: number };
     expect(pb1Arg.month).toBeGreaterThanOrEqual(1);
     expect(Object.keys(pb1Arg).sort()).toEqual(['month', 'year']);
@@ -146,6 +170,7 @@ describe('F5-01 — each tile reads its page hook, with the same arguments', () 
     expect(tile('cash')).toHaveTextContent(formatCurrency(3_500_000));
     expect(tile('cash')).not.toHaveTextContent(formatCurrency(4_499_999));
     expect(tile('bank')).toHaveTextContent('in progress');
+    expect(tile('bank')).toHaveTextContent('30');
     expect(tile('receivables')).toHaveTextContent(formatCurrency(4_200_000));
     expect(tile('receivables')).toHaveTextContent(`${formatCurrency(1_200_000)} overdue`);
     expect(tile('payables')).toHaveTextContent(`${formatCurrency(900_000)} on 2 POs`);
@@ -202,12 +227,16 @@ describe('F5-03 — a tile without the right disappears, like the menu entry', (
     expect(ids(ALL, 'SUPER_ADMIN')).toHaveLength(15);
   });
 
-  it('manager approving expenses: the expense queue only', () => {
-    expect(ids(['expenses.approve'])).toEqual(['expenses-to-approve']);
+  it('reader of all expenses: both expense queues', () => {
+    expect(ids(['expenses.read'])).toEqual(['expenses-to-approve', 'expenses-to-pay']);
   });
 
-  it('cashier who pays: the payment queue only', () => {
-    expect(ids(['expenses.pay'])).toEqual(['expenses-to-pay']);
+  it('approver or payer without the read right: no queue — RLS would show only their own lines', () => {
+    // `expenses_select_auth` : lecture générale réservée à expenses.read /
+    // expenses.manage. Sinon la tuile dirait « Nothing to approve » sur une
+    // file pleine.
+    expect(ids(['expenses.approve'])).toEqual([]);
+    expect(ids(['expenses.pay'])).toEqual([]);
   });
 
   it('accountant reading the books: ledger and statements, no cash', () => {
@@ -219,7 +248,7 @@ describe('F5-03 — a tile without the right disappears, like the menu entry', (
   });
 
   it('mounts no value, so sends no request, for a hidden tile', () => {
-    perms = new Set(['expenses.approve']);
+    perms = new Set(['expenses.read']);
     renderHub();
     expect(hooks.useProfitLoss).not.toHaveBeenCalled();
     expect(hooks.useCashWallets).not.toHaveBeenCalled();

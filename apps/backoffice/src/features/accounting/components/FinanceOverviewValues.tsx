@@ -11,7 +11,7 @@
 
 import type { JSX } from 'react';
 import { Skeleton } from '@breakery/ui';
-import { formatCurrency, formatDate, formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
+import { formatCurrency, formatDate, formatNumber } from '@breakery/utils';
 import { useCashWallets } from '../hooks/useCashWallets.js';
 import { useChartOfAccounts } from '../hooks/useChartOfAccounts.js';
 import { useFiscalPeriods } from '../hooks/useFiscalPeriods.js';
@@ -19,7 +19,8 @@ import { useJournalEntries } from '../hooks/useJournalEntries.js';
 import { useTrialBalance } from '../hooks/useTrialBalance.js';
 import { cashOnHandTotal } from '../utils/cashOnHand.js';
 import {
-  draftZReports, EXPENSE_COUNTERS_UNFILTERED, lastClosedPeriod, monthOf, periodMonthLabel,
+  draftZReports, EXPENSE_COUNTERS_UNFILTERED, lastClosedPeriod, latestStatement, monthOf,
+  periodMonthLabel, zReportsQueueText,
 } from '../utils/financeOverview.js';
 import { useBankList } from '../bank-reconciliation/useBankQueries.js';
 import { useArAging } from '@/features/reports/hooks/useArAging.js';
@@ -57,16 +58,23 @@ export function CashOnHandValue(): JSX.Element {
   return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
 }
 
-/** Le dernier relevé importé, et s'il est fini. Même liste que la page. */
+/**
+ * Le relevé le plus récent, et s'il est fini. Même liste que la page — mais la
+ * RPC la trie par identifiant (uuid), pas par date : le premier élément n'est
+ * pas le dernier relevé. On prend donc la fin de période la plus tardive des
+ * relevés lus, et on dit quand la lecture n'a porté que sur une page.
+ */
 export function BankValue(): JSX.Element {
   const q = useBankList('');
   const first = q.data?.pages[0];
-  const latest = first?.items[0];
+  const latest = first === undefined ? undefined : latestStatement(first.items);
+  const partial = first !== undefined && first.next !== null;
   const text = first === undefined
     ? null
-    : latest === undefined
+    : latest === null || latest === undefined
       ? 'No statement imported yet'
-      : `Last statement to ${formatDate(latest.period_end)} · ${latest.status === 'draft' ? 'in progress' : 'finalized'}`;
+      : `Latest statement to ${formatDate(latest.period_end)} · ${latest.status === 'draft' ? 'in progress' : 'finalized'}`
+        + (partial ? ' (first 50 checked)' : '');
   return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
 }
 
@@ -148,12 +156,14 @@ export function Pb1Value({ period }: { period: Period }): JSX.Element {
   return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
 }
 
-/** Brouillons à signer, sur les rapports que la page lit sans filtre. */
+/**
+ * Brouillons à signer, sur les rapports que la page lit sans filtre. La
+ * lecture est plafonnée : au-delà, la tuile ne dit pas « tout est signé ».
+ */
 export function ZReportsValue(): JSX.Element {
   const q = useZReports({});
-  const rows = q.data?.rows;
-  const drafts = rows === undefined ? null : draftZReports(rows);
-  const text = drafts === null ? null : drafts === 0 ? 'All reports signed' : `${num(drafts)} to sign`;
+  const d = q.data;
+  const text = d === undefined ? null : zReportsQueueText(draftZReports(d.rows), d.rows.length, d.total);
   return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
 }
 
@@ -169,9 +179,13 @@ export function PeriodCloseValue(): JSX.Element {
   return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
 }
 
-/** Balance du mois en cours, la période par défaut de la page. */
-export function TrialBalanceValue(): JSX.Element {
-  const q = useTrialBalance(monthStartIsoDate(), todayIsoDate());
+/**
+ * Balance sur la période du hub — la même que son lien (`?start=&end=`). Une
+ * seule source de période : un hub resté ouvert après minuit ne montre pas un
+ * chiffre du jour sous un lien de la veille.
+ */
+export function TrialBalanceValue({ period }: { period: Period }): JSX.Element {
+  const q = useTrialBalance(period.start, period.end);
   const d = q.data;
   const text = d === undefined
     ? null
@@ -200,8 +214,8 @@ export function CoaValue(): JSX.Element {
   return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
 }
 
-export function JournalValue(): JSX.Element {
-  const q = useJournalEntries({ startDate: monthStartIsoDate(), endDate: todayIsoDate() });
+export function JournalValue({ period }: { period: Period }): JSX.Element {
+  const q = useJournalEntries({ startDate: period.start, endDate: period.end });
   const first = q.data?.pages[0];
   const latest = first?.rows[0];
   // `total` n'est demandé que sur la première page — c'est le compte EXACT des

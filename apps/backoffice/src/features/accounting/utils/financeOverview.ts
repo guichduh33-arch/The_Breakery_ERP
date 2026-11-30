@@ -59,3 +59,23 @@ export const EXPENSE_COUNTERS_UNFILTERED = { categoryId: 'all', paymentMethod: '
 export function draftZReports(rows: readonly { status: string }[]): number {
   return rows.filter((r) => r.status === 'draft').length;
 }
+
+/**
+ * Phrase de la file des Z-reports. Sur une lecture plafonnée (`loaded` <
+ * `total`), on ne peut ni dire « tout est signé » ni donner un compte exact.
+ */
+export function zReportsQueueText(drafts: number, loaded: number, total: number): string {
+  const capped = total > loaded;
+  if (drafts === 0) return capped ? `None to sign in the ${String(loaded)} most recent` : 'All reports signed';
+  return capped ? `At least ${String(drafts)} to sign` : `${String(drafts)} to sign`;
+}
+
+/**
+ * Relevé bancaire le plus récent par fin de période. La liste de la page est
+ * triée par identifiant (uuid), donc sans ordre chronologique.
+ */
+export function latestStatement<T extends { period_end: string }>(items: readonly T[]): T | null {
+  let best: T | null = null;
+  for (const it of items) if (best === null || it.period_end > best.period_end) best = it;
+  return best;
+}

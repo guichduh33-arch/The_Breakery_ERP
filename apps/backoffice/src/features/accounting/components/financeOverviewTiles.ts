@@ -36,8 +36,7 @@ export interface OverviewTile {
   rule:    AccessRule;
   /**
    * Droit SUPPLÉMENTAIRE propre à la tuile, quand la page est ouverte à tous
-   * mais que la file affichée ne concerne que certains profils (dépenses à
-   * approuver, à payer). Un seul suffit.
+   * mais que la valeur exige une lecture que tous n'ont pas. Un seul suffit.
    */
   anyOf?:  readonly PermissionCode[];
   /** Composant STABLE (même référence à chaque rendu) : pas de remontage. */
@@ -45,6 +44,15 @@ export interface OverviewTile {
 }
 
 export interface OverviewSection { id: string; title: string; tiles: OverviewTile[] }
+
+/**
+ * Les files de dépenses comptent TOUTES les dépenses : la RLS de `expenses`
+ * (`expenses_select_auth`) ne l'ouvre qu'à `expenses.read` ou
+ * `expenses.manage`. Un profil qui approuve ou paie sans ce droit ne lit que
+ * ses propres lignes : la tuile lui afficherait « Nothing to approve » sur une
+ * file pleine — un zéro faux. Elle lui reste donc cachée.
+ */
+const EXPENSE_QUEUE_READERS: readonly PermissionCode[] = ['expenses.read', 'expenses.manage'];
 
 export function overviewSections(period: OverviewPeriod): OverviewSection[] {
   const onPeriod = (path: string): string => withQuery(path, { start: period.start, end: period.end });
@@ -61,11 +69,11 @@ export function overviewSections(period: OverviewPeriod): OverviewSection[] {
           icon: ArrowUpRight, rule: FINANCE_ACCESS.payables, Value: PayablesValue },
         { id: 'expenses-to-approve', to: withQuery(FINANCE_ROUTES.expenses, { status: 'submitted' }),
           label: 'Expenses to approve', caption: 'Submitted, waiting for a decision',
-          icon: Receipt, rule: FINANCE_ACCESS.expenses, anyOf: ['expenses.approve', 'expenses.read', 'expenses.manage'],
+          icon: Receipt, rule: FINANCE_ACCESS.expenses, anyOf: EXPENSE_QUEUE_READERS,
           Value: ExpensesToApproveValue },
         { id: 'expenses-to-pay', to: withQuery(FINANCE_ROUTES.expenses, { status: 'approved' }),
           label: 'Expenses to pay', caption: 'Approved, not paid yet',
-          icon: Receipt, rule: FINANCE_ACCESS.expenses, anyOf: ['expenses.pay', 'expenses.read', 'expenses.manage'],
+          icon: Receipt, rule: FINANCE_ACCESS.expenses, anyOf: EXPENSE_QUEUE_READERS,
           Value: ExpensesToPayValue },
       ],
     },
