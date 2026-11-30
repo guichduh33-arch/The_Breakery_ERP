@@ -3,8 +3,9 @@
 // Gate route : accounting.coa.read ; toggle gated par accounting.coa.write.
 
 import { useMemo, useState, type JSX } from 'react';
-import { Input } from '@breakery/ui';
-import { Button, EmptyState } from '@/components/BackofficeUi.js';
+import { Dialog, DialogDescription, Input } from '@breakery/ui';
+import { Button, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState } from '@/components/BackofficeUi.js';
+import { useMappings } from '@/features/accounting-mappings/hooks/useMappings.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
 import { FileText, ChevronRight } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader.js';
@@ -53,12 +54,24 @@ export default function ChartOfAccountsPage(): JSX.Element {
     });
   }, [accounts.data, classFilter, search]);
 
+  // Lot F1 (audit Finance du 2026-11-30) : « Deactivate » agissait au premier
+  // clic, y compris sur un compte système qu'une écriture automatique vise par
+  // mapping. La RPC l'autorise (aucune règle métier ne l'interdit, on n'en
+  // invente pas) : on demande donc une confirmation qui dit ce que le compte
+  // porte. Réactiver reste immédiat.
+  const [confirming, setConfirming] = useState<AccountRow | null>(null);
+  const mappings = useMappings();
+  const mappedKeys = confirming === null
+    ? []
+    : (mappings.data ?? []).filter((m) => m.account_code === confirming.code).map((m) => m.mapping_key);
+
   function handleToggle(row: AccountRow) {
     setToggleError(null);
     toggle.mutate(
       { accountId: row.id, isActive: !row.is_active },
       {
-        onError: (err) => setToggleError(err.message),
+        onSuccess: () => setConfirming(null),
+        onError: (err) => { setConfirming(null); setToggleError(err.message); },
       },
     );
   }
@@ -190,7 +203,7 @@ export default function ChartOfAccountsPage(): JSX.Element {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleToggle(row)}
+                      onClick={() => (row.is_active ? setConfirming(row) : handleToggle(row))}
                       disabled={!canWrite || toggle.isPending}
                       data-testid={`coa-toggle-${row.code}`}
                     >
@@ -203,6 +216,38 @@ export default function ChartOfAccountsPage(): JSX.Element {
           </table>
         </div>
       )}
+
+      <Dialog open={confirming !== null} onOpenChange={(o) => { if (!o) setConfirming(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Deactivate {confirming?.code} — {confirming?.name}?</DialogTitle>
+            <DialogDescription>
+              No new entry can be posted to an inactive account. Its history and balance stay
+              in the ledger, and you can activate it again later.
+            </DialogDescription>
+          </DialogHeader>
+          {confirming?.is_system === true && (
+            <p className="rounded border border-border-subtle bg-surface-inert p-3 text-sm text-text-secondary" data-testid="coa-confirm-system">
+              This is a system account.
+              {mappedKeys.length > 0
+                ? ` Automatic entries post to it (${mappedKeys.join(', ')}): while it is inactive, those sales, expenses or closings can be refused.`
+                : ' Automatic entries may post to it.'}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="secondary" size="sm" onClick={() => setConfirming(null)} disabled={toggle.isPending}>Cancel</Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => { if (confirming !== null) handleToggle(confirming); }}
+              disabled={toggle.isPending}
+              data-testid="coa-confirm-deactivate"
+            >
+              {toggle.isPending ? 'Deactivating…' : 'Deactivate account'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

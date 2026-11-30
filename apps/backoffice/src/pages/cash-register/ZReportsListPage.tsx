@@ -18,6 +18,7 @@
 // conservés tels quels : la refonte porte sur la lecture, pas sur les gestes.
 
 import { useMemo, useState, type JSX } from 'react';
+import { toast } from 'sonner';
 import { FileDown, FileText, Loader2, Signature, XOctagon } from 'lucide-react';
 import { Badge, type DataTableColumn } from '@breakery/ui';
 import { DataTable } from '@/components/BackofficeUi.js';
@@ -122,7 +123,13 @@ export default function ZReportsListPage(): JSX.Element {
       const result = await pdfMutation.mutateAsync({ zreportId: row.id });
       if (result.signed_url !== null && result.signed_url !== undefined && result.signed_url !== '') {
         window.open(result.signed_url, '_blank', 'noopener,noreferrer');
+      } else {
+        toast.error('The PDF was generated without a download link. Try again in a moment.');
       }
+    } catch (e) {
+      // Lot F1 (audit Finance) : un `try/finally` sans `catch` avalait l'échec —
+      // le bouton se rallumait et rien ne disait pourquoi le PDF n'arrivait pas.
+      toast.error(`Could not open the PDF: ${e instanceof Error ? e.message : 'unknown error'}`);
     } finally {
       setPendingPdfId(null);
     }
@@ -135,8 +142,12 @@ export default function ZReportsListPage(): JSX.Element {
       render: (r) => <span className="font-data text-xs tabular-nums">{formatDateTime(r.generated_at)}</span>,
     },
     {
+      // Lot F1 (audit Finance) : l'en-tête disait « Declared » sur la valeur
+      // ATTENDUE par le système. En clôture de caisse, « déclaré » est ce que le
+      // caissier a compté — la colonne d'à côté. Sur l'écran où l'on signe un
+      // écart de façon irréversible, les deux se confondaient.
       id: 'expected_cash',
-      header: 'Declared',
+      header: 'Expected',
       align: 'right',
       render: (r) => <span className="font-data text-xs">{money(r.expected_cash)}</span>,
     },

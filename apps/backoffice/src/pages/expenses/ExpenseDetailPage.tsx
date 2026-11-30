@@ -32,6 +32,7 @@ import { useExpenseCategories } from '@/features/expenses/hooks/useExpensesList.
 import { useExpenseApprovals } from '@/features/expenses/hooks/useExpenseApprovals.js';
 import { ExpenseStatusBadge } from '@/features/expenses/components/ExpenseStatusBadge.js';
 import { ApproveDialog } from '@/features/expenses/components/ApproveDialog.js';
+import { approvalBlockReason } from '@/features/expenses/utils/approvalRules.js';
 import { RejectDialog } from '@/features/expenses/components/RejectDialog.js';
 import { PayDialog } from '@/features/expenses/components/PayDialog.js';
 import { ApprovalTimeline } from '@/features/expenses/components/ApprovalTimeline.js';
@@ -129,6 +130,7 @@ export default function ExpenseDetailPage(): JSX.Element {
   const invoiceUnconfirmed = receiptBusy || pendingReceipt;
   const paymentBlocked = missingInvoice || invoiceUnconfirmed;
   const approvalBlocked = invoiceUnconfirmed || (expense.payment_method === 'cash' && missingInvoice);
+  const sodReason = approvalBlockReason({ createdByUserId: expense.created_by ?? null, approvals, currentUserId, currentUserRole });
 
   async function handleSubmitForReview(): Promise<void> {
     if (approvalBlocked) return;
@@ -206,13 +208,17 @@ export default function ExpenseDetailPage(): JSX.Element {
             )}
             {expense.status === 'submitted' && canApprove && (
               <>
-                <button type="button" className={TOOLBAR_BTN_PRIMARY} disabled={approvalBlocked} onClick={() => setApproveOpen(true)}>
+                {/* Lot F1 : la séparation des tâches se lit AVANT le clic, pas dans le dialogue. */}
+                <button type="button" className={TOOLBAR_BTN_PRIMARY} disabled={approvalBlocked || sodReason !== null} aria-describedby={sodReason !== null ? 'expense-sod-reason' : undefined} onClick={() => setApproveOpen(true)}>
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Approve
                 </button>
                 <button type="button" className={BTN_DANGER} onClick={() => setRejectOpen(true)}>
                   <XCircle className="h-3.5 w-3.5" aria-hidden /> Reject
                 </button>
               </>
+            )}
+            {expense.status === 'submitted' && canApprove && sodReason !== null && (
+              <p id="expense-sod-reason" className="w-full text-xs text-text-muted" data-testid="expense-sod-reason">{sodReason}</p>
             )}
             {expense.status === 'submitted' && (
               <div className="w-full mt-2">
@@ -328,9 +334,11 @@ export default function ExpenseDetailPage(): JSX.Element {
         currentUserId={currentUserId}
         currentUserRole={currentUserRole}
         invoiceBlocked={approvalBlocked}
+        approvedSteps={expense.current_approval_step ?? 0}
+        totalSteps={Array.isArray(expense.required_approval_steps_snapshot) ? expense.required_approval_steps_snapshot.length : 1}
       />
       <RejectDialog  open={rejectOpen}  expenseId={id} onClose={() => setRejectOpen(false)} />
-      <PayDialog open={payOpen} expenseId={id} recordedPaymentMethod={expense.payment_method} invoiceBlocked={paymentBlocked} onClose={() => setPayOpen(false)} />
+      <PayDialog open={payOpen} expenseId={id} recordedPaymentMethod={expense.payment_method} amount={Number(expense.amount)} invoiceBlocked={paymentBlocked} onClose={() => setPayOpen(false)} />
     </div>
   );
 }

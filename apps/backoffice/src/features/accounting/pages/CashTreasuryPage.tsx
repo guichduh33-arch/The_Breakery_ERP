@@ -167,8 +167,10 @@ export default function CashTreasuryPage() {
         />
       </Card>
 
+      {/* `key` : changer de caisse repart d'un comptage vide (lot F1) — un
+          comptage saisi pour une caisse ne se poste jamais sur une autre. */}
       {selectedWallet && ['1110','11101','1111','1117'].includes(selectedWallet.account_code) && (
-        <CashReconciliationPanel wallet={selectedWallet} />
+        <CashReconciliationPanel key={selectedWallet.account_code} wallet={selectedWallet} />
       )}
 
       <CashAnalysisPanel start={start} end={end} />

@@ -94,7 +94,7 @@ function DraftPage({ticket}: {ticket: string | undefined}): JSX.Element {
       </section> : <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
         <ExpenseForm key={formGeneration} value={values} onChange={setValues} onSubmit={() => {void save();}}
           onCancel={() => {void navigate('/backoffice/expenses');}} submitting={recovery.busy || Boolean(recovery.storageError)} submitLabel="Save as draft" />
-        <ExpenseConsequenceRail categoryId={values.category_id} amount={values.amount} vatAmount={values.vat_amount} />
+        <ExpenseConsequenceRail categoryId={values.category_id} amount={values.amount} vatAmount={values.vat_amount} termId={values.expense_term_id} paymentMethod={values.payment_method} />
       </div>}
     </>}
   </div>;

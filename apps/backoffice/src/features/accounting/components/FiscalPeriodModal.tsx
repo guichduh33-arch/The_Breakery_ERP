@@ -17,17 +17,19 @@ export interface FiscalPeriodModalProps {
   onClose: () => void;
   /** Optionally pre-select a period (passed from list). */
   initialPeriodId?: string | undefined;
+  /** Ouvre directement en mode verrouillage (bouton « Lock » d'une période close). */
+  initialLock?: boolean | undefined;
 }
 
 export function FiscalPeriodModal({
-  onClose, initialPeriodId,
+  onClose, initialPeriodId, initialLock,
 }: FiscalPeriodModalProps): JSX.Element {
   const periods = useFiscalPeriods();
   const closePeriod = useCloseFiscalPeriod();
 
   const [step, setStep]           = useState<1 | 2>(1);
   const [periodId, setPeriodId]   = useState<string>(initialPeriodId ?? '');
-  const [lock, setLock]           = useState(false);
+  const [lock, setLock]           = useState(initialLock === true);
   const [pin, setPin]             = useState('');
   const [error, setError]         = useState<string | null>(null);
 
@@ -100,7 +102,13 @@ export function FiscalPeriodModal({
               Period
               <Select
                 value={periodId}
-                onChange={(e) => setPeriodId(e.target.value)}
+                onChange={(e) => {
+                  // Lot F1 : la case « lock » suit la période choisie. Sans cela, un
+                  // modal ouvert par « Lock » sur une période close, puis repointé
+                  // sur une période ouverte, la fermait ET la verrouillait d'un geste.
+                  setPeriodId(e.target.value);
+                  setLock((periods.data ?? []).find((p) => p.id === e.target.value)?.status === 'closed');
+                }}
                 className="mt-1"
                 data-testid="fp-modal-period-select"
               >

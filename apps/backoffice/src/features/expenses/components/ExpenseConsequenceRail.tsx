@@ -24,6 +24,10 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import { useRolesList } from '@/features/users/hooks/useRolesList.js';
 import { useApprovalForecast, type ApprovalForecast } from '../hooks/useApprovalForecast.js';
 import { ExpenseCategoryHistory } from './ExpenseCategoryHistory.js';
+import { useExpenseTerms } from '../hooks/useExpenseTerms.js';
+import { ConsequencePanel } from '@/features/accounting/components/ConsequencePanel.js';
+import { useMoneyAccounts } from '@/features/accounting/hooks/useMoneyAccounts.js';
+import { expenseSettlementKey } from '@/features/accounting/utils/accountRefs.js';
 import type { ExpenseThresholdRow } from '../../settings/expense-thresholds/hooks/useExpenseThresholds.js';
 
 /**
@@ -263,6 +267,78 @@ function ApprovalForecastCard({ categoryId, amount }: ForecastCardProps): JSX.El
 }
 
 // ---------------------------------------------------------------------------
+// 3. Écriture comptable prévue (lot F1, audit Finance du 2026-11-30)
+// ---------------------------------------------------------------------------
+//
+// Le rail disait le net, la taxe et la chaîne d'approbation, jamais ce que la
+// dernière approbation ÉCRIT. `_emit_expense_je` (corps live relu le
+// 2026-11-30) débite le compte de la catégorie du terme et crédite le compte
+// du moyen de règlement (`_expense_settlement_mapping_key`), ou la dette
+// fournisseur pour un achat à crédit. Une dépense marquée équipement débite
+// plus tard le compte d'équipement : ce marquage se pose sur la fiche, pas ici.
+
+interface EntryCardProps {
+  termId: string;
+  paymentMethod: string;
+  amount: number | null;
+}
+
+function TermEntryRows({ termId, paymentMethod, amount }: EntryCardProps): JSX.Element {
+  const terms = useExpenseTerms();
+  const accountOf = useMoneyAccounts();
+  const term = terms.data?.find((t) => t.id === termId);
+  const settleKey = expenseSettlementKey(paymentMethod);
+  if (settleKey === null) {
+    return (
+      <p className="text-xs text-text-muted" data-testid="expense-entry-pending">
+        This payment method has no known account: the server decides where the money comes from.
+      </p>
+    );
+  }
+  if (term === undefined || amount === null || amount <= 0) {
+    return (
+      <p className="text-xs text-text-muted" data-testid="expense-entry-pending">
+        Enter an amount and an expense term to see the accounts it will touch.
+      </p>
+    );
+  }
+  const isCredit = paymentMethod === 'credit';
+  return (
+    <ConsequencePanel
+      testId="expense-entry"
+      rows={[
+        { role: 'Charged to', account: { code: term.account_code, name: term.account_name }, amount, direction: 'in' },
+        { role: isCredit ? 'Owed on' : 'Paid from', account: accountOf(settleKey), amount, direction: isCredit ? 'in' : 'out' },
+      ]}
+      footnote={isCredit
+        ? 'Posts on the last approval. The debt is paid later, from the cash or bank account chosen at payment.'
+        : 'Posts on the last approval: the money leaves this account then. Marking it paid later posts nothing more.'}
+    />
+  );
+}
+
+function AccountingEntryCard({ termId, paymentMethod, amount }: {
+  termId: string | undefined;
+  paymentMethod: string | undefined;
+  amount: number | null;
+}): JSX.Element {
+  return (
+    <Card variant="default" padding="md" className="space-y-3" data-testid="expense-entry-card">
+      <SectionLabel as="h2" size="sm" className="text-gold">
+        Journal entry on approval
+      </SectionLabel>
+      {termId === undefined || termId === '' || paymentMethod === undefined ? (
+        <p className="text-xs text-text-muted" data-testid="expense-entry-pending">
+          Enter an amount and an expense term to see the accounts it will touch.
+        </p>
+      ) : (
+        <TermEntryRows termId={termId} paymentMethod={paymentMethod} amount={amount} />
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Rail
 // ---------------------------------------------------------------------------
 
@@ -272,12 +348,18 @@ export interface ExpenseConsequenceRailProps {
   amount: string;
   /** Montant de TVA brut du champ, encore en chaîne. */
   vatAmount: string;
+  /** Terme de dépense choisi : il porte le compte de charge. */
+  termId?: string;
+  /** Moyen de règlement : il désigne le compte crédité. */
+  paymentMethod?: string;
 }
 
 export function ExpenseConsequenceRail({
   categoryId,
   amount,
   vatAmount,
+  termId,
+  paymentMethod,
 }: ExpenseConsequenceRailProps): JSX.Element {
   const parsedAmount = parseAmount(amount);
   const parsedVat = parseAmount(vatAmount);
@@ -285,6 +367,8 @@ export function ExpenseConsequenceRail({
   return (
     <aside className="space-y-6" aria-label="Consequence of this expense">
       <AmountBreakdownCard amount={parsedAmount} vat={parsedVat} />
+
+      <AccountingEntryCard termId={termId} paymentMethod={paymentMethod} amount={parsedAmount} />
 
       <ApprovalForecastCard categoryId={categoryId} amount={parsedAmount} />
 

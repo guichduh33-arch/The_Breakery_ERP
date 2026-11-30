@@ -42,6 +42,9 @@ vi.mock('@/features/cash-register/hooks/useGenerateZReportPdf.js', () => ({
   }),
 }));
 
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
+
 import ZReportsListPage from '../ZReportsListPage.js';
 
 function wrap(ui: ReactElement) {
@@ -106,6 +109,23 @@ describe('ZReportsListPage', () => {
     await waitFor(() => expect(screen.getByTestId('sign-z1')).toBeInTheDocument());
     expect(screen.getByTestId('void-z1')).toBeInTheDocument();
     expect(screen.getByTestId('view-pdf-z1')).toBeInTheDocument();
+  });
+
+  // Lot F1 (audit Finance) — l'en-tête « Declared » désignait l'attendu.
+  it('labels the system amount as Expected, next to the Counted amount', async () => {
+    render(wrap(<ZReportsListPage />));
+    await waitFor(() => expect(screen.getByTestId('view-pdf-z1')).toBeInTheDocument());
+    expect(screen.getByRole('columnheader', { name: 'Expected' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Counted' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Declared' })).not.toBeInTheDocument();
+  });
+
+  it('says so when the PDF cannot be generated', async () => {
+    mutateAsyncImpl = vi.fn().mockRejectedValue(new Error('storage unavailable'));
+    render(wrap(<ZReportsListPage />));
+    fireEvent.click(await screen.findByTestId('view-pdf-z1'));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Could not open the PDF: storage unavailable'));
+    expect(screen.getByTestId('view-pdf-z1')).not.toBeDisabled();
   });
 
   it('T2 the counters are the status filter — selecting one narrows the rows', async () => {

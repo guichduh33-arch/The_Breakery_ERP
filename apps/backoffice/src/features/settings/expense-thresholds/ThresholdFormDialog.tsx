@@ -12,12 +12,54 @@ import { useSetExpenseThreshold } from './hooks/useSetExpenseThreshold.js';
 import { useApproverRoles } from './hooks/useApproverRoles.js';
 import type { ApprovalStep, ExpenseThresholdRow } from './hooks/useExpenseThresholds.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { formatCurrency } from '@breakery/utils';
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: ExpenseThresholdRow | null;
   categories: { id: string; name: string }[];
+  /** Tranches déjà enregistrées, pour signaler un chevauchement avant d'enregistrer. */
+  existing?: readonly ExpenseThresholdRow[];
+}
+
+/**
+ * Lot F1 (audit Finance du 2026-11-30) — une tranche « min ≥ max » partait
+ * telle quelle au serveur, et un chevauchement avec une tranche de la même
+ * portée (même catégorie, ou règle générale) ne se découvrait qu'au refus de
+ * `set_expense_threshold_v3` (`threshold_overlap`, même test
+ * `min < amount_max AND max > amount_min`). La borne haute est EXCLUSIVE
+ * (libellé du champ) : [min, max). Les deux cas bloquent « Save ».
+ */
+export function thresholdRangeCheck(
+  min: number,
+  max: number,
+  categoryId: string | null,
+  selfId: string | null,
+  existing: readonly Pick<ExpenseThresholdRow, 'id' | 'category_id' | 'amount_min' | 'amount_max'>[],
+): { error: string | null; overlap: string | null } {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0) {
+    return { error: 'Amounts must be zero or more.', overlap: null };
+  }
+  if (max <= min) {
+    return { error: 'The maximum must be above the minimum.', overlap: null };
+  }
+  const clash = existing.find((t) => t.id !== selfId && t.category_id === categoryId
+    && min < t.amount_max && t.amount_min < max);
+  return {
+    error: null,
+    overlap: clash === undefined
+      ? null
+      : `This range overlaps the ${formatCurrency(clash.amount_min)} – ${formatCurrency(clash.amount_max)} bracket of the same rule. Brackets of one rule cannot overlap: change the amounts or edit that bracket.`,
+  };
+}
+
+/** Message lisible pour un refus de `set_expense_threshold_v3`. */
+export function thresholdSaveErrorMessage(message: string): string {
+  if (message.includes('threshold_overlap')) {
+    return 'Another bracket of the same rule already covers part of this range. Change the amounts or edit that bracket.';
+  }
+  return message;
 }
 
 // Audit expense-governance finding n°5 : la liste des rôles était en dur ET offrait
@@ -33,7 +75,7 @@ const LABEL_CLS = 'font-data font-semibold text-xs uppercase tracking-widest tex
 const INPUT_CLS  = `h-9 w-full rounded-md border border-border-strong bg-bg-input px-3 text-sm text-text-primary placeholder:text-text-muted ${FOCUS_RING}`;
 const SELECT_CLS = `h-9 w-full rounded-md border border-border-strong bg-bg-input px-3 text-sm text-text-primary ${FOCUS_RING}`;
 
-export function ThresholdFormDialog({ open, onOpenChange, initial, categories }: Props): JSX.Element {
+export function ThresholdFormDialog({ open, onOpenChange, initial, categories, existing = [] }: Props): JSX.Element {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [amountMin, setAmountMin]   = useState<number>(0);
   const [amountMax, setAmountMax]   = useState<number>(100000);
@@ -77,7 +119,10 @@ export function ThresholdFormDialog({ open, onOpenChange, initial, categories }:
       ),
     );
 
+  const range = thresholdRangeCheck(amountMin, amountMax, categoryId, initial?.id ?? null, existing);
+
   const submit = async (): Promise<void> => {
+    if (range.error !== null || range.overlap !== null) return;
     try {
       await setMut.mutateAsync({
         threshold_id: initial?.id ?? null,
@@ -143,6 +188,12 @@ export function ThresholdFormDialog({ open, onOpenChange, initial, categories }:
               />
             </div>
           </div>
+          {range.error !== null && (
+            <p role="alert" className="text-sm text-danger-as-text" data-testid="threshold-range-error">{range.error}</p>
+          )}
+          {range.error === null && range.overlap !== null && (
+            <p role="alert" className="text-sm text-danger-as-text" data-testid="threshold-range-overlap">{range.overlap}</p>
+          )}
 
           {/* Approval steps builder */}
           <div>
@@ -231,7 +282,7 @@ export function ThresholdFormDialog({ open, onOpenChange, initial, categories }:
 
           {setMut.error != null && (
             <p className="text-sm text-red" data-testid="threshold-form-error">
-              {(setMut.error).message}
+              {thresholdSaveErrorMessage((setMut.error).message)}
             </p>
           )}
         </div>
@@ -244,7 +295,7 @@ export function ThresholdFormDialog({ open, onOpenChange, initial, categories }:
             variant="ink"
             type="button"
             onClick={() => { void submit(); }}
-            disabled={setMut.isPending}
+            disabled={setMut.isPending || range.error !== null || range.overlap !== null}
             data-testid="threshold-form-submit"
           >
             {setMut.isPending ? 'Saving…' : 'Save'}
