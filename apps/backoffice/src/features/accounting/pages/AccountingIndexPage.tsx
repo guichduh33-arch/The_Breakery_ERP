@@ -1,167 +1,38 @@
 // apps/backoffice/src/features/accounting/pages/AccountingIndexPage.tsx
-// Session 26b / Wave 6 — Accounting cockpit hub : 4 tiles.
 //
-// Critique du 2026-08-26 — le module comptable « lit comme un produit plus
-// ancien ». Trois écarts, corrigés ici :
+// « Finance overview » — le hub du domaine Finance.
 //
-//  1. LE SOUS-TITRE était du français en italique (« Comptable cockpit »).
-//     L'interface parle anglais (CLAUDE.md), et l'italique n'est pas un des
-//     rôles typographiques déclarés par DESIGN.md — il n'existait nulle part
-//     ailleurs dans le back-office.
-//  2. LA CASSE. Les libellés étaient en Title Case là où la barre latérale
-//     écrit déjà « Chart of accounts », « Journal entries », « General ledger »,
-//     « Trial balance » (`layouts/nav.ts`) et où DESIGN.md § Boutons tranche :
-//     « casse de phrase — c'est ce que le back-office emploie ». Les quatre
-//     titres de page du module suivent, faute de quoi la tuile et l'écran
-//     qu'elle ouvre ne se nommeraient plus pareil.
-//  3. LES TUILES ÉTAIENT UN MENU. L'archétype Hub de DESIGN.md veut que chaque
-//     tuile porte sa VALEUR courante — c'est ce que fait déjà le hub Réglages.
-//     Ici chaque valeur sort d'un hook DÉJÀ écrit, et chacune est demandée avec
-//     la clé de requête que la page cible utilisera : le hub n'ajoute pas un
-//     aller-retour, il le déplace d'un cran en amont et le clic suivant lit le
-//     cache. La période par défaut du journal et de la balance est celle de
-//     leurs écrans respectifs (mois courant), pour cette raison exacte.
+// Lot F5 (audit Finance du 2026-11-30). Le hub était un menu de cinq tuiles,
+// dont deux sans valeur : aucune page ne répondait à « combien j'ai, combien
+// on me doit, combien je dois, combien je gagne, ce que je déclare ». Il
+// devient un tableau de bord rangé comme le menu à cinq colonnes (D1) :
+// Money, Results, Tax & closing, Ledger.
 //
-// La valeur vit dans un composant PAR tuile, et non dans un `summaryLineFor`
-// central comme aux Réglages : les hooks sont gatés par permission côté RLS, et
-// `visible` a déjà retiré les tuiles que le profil ne détient pas. Monter le
-// composant sous la tuile suffit donc à ne jamais émettre une requête que le
-// serveur refuserait — sans toucher à la signature des quatre hooks.
+// Trois règles tiennent la page :
+//   1. UNE TUILE = UNE PAGE, MÊME CHIFFRE. La valeur sort du hook de la page
+//      cible, avec les mêmes arguments (`FinanceOverviewValues.tsx`).
+//   2. LE LIEN PORTE LE CONTEXTE. Une tuile de période ouvre sa page sur le
+//      mois en cours (`?start=&end=`), une file de dépenses sur son statut
+//      (`?status=`). On retrouve en cliquant le chiffre qu'on vient de lire.
+//   3. UNE TUILE SANS DROIT DISPARAÎT, comme au menu : même règle
+//      (`financeAccess.ts`), et la valeur n'est montée que sous une tuile
+//      visible — aucune requête ne part vers une page refusée.
+//
+// Critique du 2026-08-26, toujours valable : interface en anglais, casse de
+// phrase (les libellés reprennent ceux du menu), anneau de focus sur chaque
+// tuile (WCAG 2.4.11).
 
 import type { JSX } from 'react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, ClipboardList, LineChart, Scale } from 'lucide-react';
-import { Skeleton } from '@breakery/ui';
-import { formatCurrency, formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { useAuthStore } from '@/stores/authStore.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { TOOLBAR_BTN_SECONDARY } from '@/components/toolbarButton.js';
-import { FINANCE_ACCESS, FINANCE_ROUTES, canAccess, type AccessRule } from '@/layouts/financeAccess.js';
-import { useChartOfAccounts } from '../hooks/useChartOfAccounts.js';
-import { useJournalEntries } from '../hooks/useJournalEntries.js';
-import { useTrialBalance } from '../hooks/useTrialBalance.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
+import { overviewPeriod } from '../utils/financeOverview.js';
+import { visibleSections } from '../components/financeOverviewTiles.js';
 const HistoricalImportPage = lazy(() => import('@/features/historical-import/HistoricalImportPage.js'));
-
-interface Tile {
-  to:          string;
-  label:       string;
-  description: string;
-  icon:        typeof BookOpen;
-  /**
-   * Lot F4-05 : la règle de la route (`financeAccess.ts`), pas une copie d'un
-   * seul de ses droits — la tuile de la balance testait `accounting.tb.read`
-   * alors que la page exige aussi `reports.statements.read`.
-   */
-  rule:        AccessRule;
-  /** Valeur courante de la tuile. Absente = la tuile n'en a pas de source. */
-  Value?:      () => JSX.Element;
-}
-
-// La période d'ouverture du hub est celle de `JournalEntriesPage` et de
-// `TrialBalancePage` — c'est ce qui fait que le clic suivant lit le cache au
-// lieu de repayer l'aller-retour. Elle était RECOPIÉE ici, et les copies
-// partageaient le même défaut : `toISOString()` rend de l'UTC, donc entre minuit
-// et 08 h WITA la borne haute était la veille et la borne basse pouvait tomber
-// au mois précédent. Un seul helper désormais (`@breakery/utils`), qui sort du
-// fuseau métier — les copies ne peuvent plus diverger.
-
-// Lot F8-01 (audit Finance 2026-11-30) : montants et compteurs passent par les
-// helpers communs de `@breakery/utils`, plus de formateur local.
-const num = (n: number): string => formatNumber(n);
-
-/** Coquille commune : squelette au chargement, tiret quand la donnée manque.
- *  Un hub ne rend jamais une erreur en pleine page — le lien reste cliquable et
- *  l'écran cible dira ce qui ne va pas. */
-function TileValue({
-  isLoading, text,
-}: { isLoading: boolean; text: string | null }): JSX.Element {
-  if (isLoading) return <Skeleton width="9rem" />;
-  return (
-    <p className="font-data text-sm tabular-nums text-text-primary">{text ?? '—'}</p>
-  );
-}
-
-function CoaValue(): JSX.Element {
-  const q = useChartOfAccounts();
-  const rows = q.data;
-  const text = rows === undefined
-    ? null
-    : `${num(rows.filter((a) => a.is_active).length)} active of ${num(rows.length)} ${rows.length === 1 ? 'account' : 'accounts'}`;
-  return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
-}
-
-function JournalValue(): JSX.Element {
-  const q = useJournalEntries({ startDate: monthStartIsoDate(), endDate: todayIsoDate() });
-  const first = q.data?.pages[0];
-  const latest = first?.rows[0];
-  // `total` n'est demandé que sur la première page — c'est le compte EXACT des
-  // écritures du mois, pas le nombre de lignes chargées.
-  const text = first === undefined
-    ? null
-    : first.total === 0 || latest === undefined
-      ? 'No entry this month'
-      : `${num(first.total ?? first.rows.length)} this month · last ${latest.entry_number}`;
-  return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
-}
-
-function TrialBalanceValue(): JSX.Element {
-  const q = useTrialBalance(monthStartIsoDate(), todayIsoDate());
-  const d = q.data;
-  const text = d === undefined
-    ? null
-    : d.balanced
-      ? `Balanced · ${num(d.lines.length)} ${d.lines.length === 1 ? 'account' : 'accounts'}`
-      : `Out of balance by ${formatCurrency(Math.abs(d.delta))}`;
-  return <TileValue isLoading={q.isLoading} text={q.isError ? null : text} />;
-}
-
-const TILES: Tile[] = [
-  {
-    to: FINANCE_ROUTES.bank,
-    label: 'Bank reconciliation',
-    description: 'Match bank statements to transactions and settle actual bank fees.',
-    icon: Scale,
-    rule: FINANCE_ACCESS.bank,
-  },
-  {
-    to: FINANCE_ROUTES.chartOfAccounts,
-    label: 'Chart of accounts',
-    description: 'Browse the full COA, toggle account active state.',
-    icon: BookOpen,
-    rule: FINANCE_ACCESS.chartOfAccounts,
-    Value: CoaValue,
-  },
-  {
-    to: FINANCE_ROUTES.journal,
-    label: 'Journal entries',
-    description: 'Browse every journal entry and post manual ones.',
-    icon: ClipboardList,
-    rule: FINANCE_ACCESS.journal,
-    Value: JournalValue,
-  },
-  {
-    // Pas de valeur : le grand livre se lit PAR COMPTE, et aucune requête
-    // existante n'en résume l'état sans qu'un compte soit choisi. Une valeur
-    // inventée ici (« N comptes mouvementés ») demanderait une RPC neuve — hors
-    // mandat. La tuile garde donc son blurb, ce qui est la forme honnête.
-    to: FINANCE_ROUTES.generalLedger,
-    label: 'General ledger',
-    description: 'Per-account drilldown with running balance.',
-    icon: LineChart,
-    rule: FINANCE_ACCESS.generalLedger,
-  },
-  {
-    to: FINANCE_ROUTES.trialBalance,
-    label: 'Trial balance',
-    description: 'All accounts with sum DR/CR + balanced check.',
-    icon: Scale,
-    rule: FINANCE_ACCESS.trialBalance,
-    Value: TrialBalanceValue,
-  },
-];
 
 export default function AccountingIndexPage(): JSX.Element {
   const [params] = useSearchParams();
@@ -169,7 +40,9 @@ export default function AccountingIndexPage(): JSX.Element {
   const canImport = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN'
     && s.hasPermission('accounting.je.create_manual'));
   const roleCode = useAuthStore((s) => s.user?.role_code);
-  const visible = TILES.filter((t) => canAccess(t.rule, hasPerm, roleCode));
+  // Lu une fois par montage : la période ne change pas sous les yeux.
+  const period = useMemo(() => overviewPeriod(), []);
+  const sections = visibleSections(period, hasPerm, roleCode);
 
   if (params.get('import') === 'historical') {
     return <Suspense fallback={<p role="status">Loading historical import…</p>}><HistoricalImportPage /></Suspense>;
@@ -182,44 +55,45 @@ export default function AccountingIndexPage(): JSX.Element {
 
       <PageHeader
         title="Finance overview"
-        subtitle="Chart of accounts, journal entries, general ledger and trial balance."
-        // Lot F8-05 : l'import historique est une action de BANDEAU — bouton
-        // secondaire du bandeau, et non un lien flottant sous le titre dont la
-        // bordure `border-subtle` ne tenait pas les 3:1 d'une limite de contrôle.
+        subtitle="What you have, what you are owed, what you owe, what you earn and what you declare."
+        // Lot F8-05 : l'import historique est une action de BANDEAU.
         actions={canImport
           ? <Link to="/backoffice/accounting?import=historical" className={TOOLBAR_BTN_SECONDARY}>Historical financial import</Link>
           : undefined}
       />
 
-      <div className="grid gap-3 sm:grid-cols-2" data-testid="accounting-index-tiles">
-        {visible.map((tile) => {
-          const Icon = tile.icon;
-          const Value = tile.Value;
-          return (
-            <Link
-              key={tile.to}
-              to={tile.to}
-              // `FOCUS_RING` : ces quatre tuiles sont les portes du module, et
-              // leur seul retour était le survol SOURIS — au clavier, on
-              // traversait le hub sans savoir où l'on était (WCAG 2.4.11).
-              className={`min-w-0 rounded-md border border-border-subtle bg-bg-elevated p-5 hover:border-border-strong transition-colors ${FOCUS_RING}`}
-              data-testid={`accounting-tile-${tile.rule.permissions[0] ?? "open"}`}
-            >
-              <div className="flex items-center gap-3">
-                <Icon className="h-5 w-5 text-text-secondary" aria-hidden />
-                <h2 className="text-lg font-medium tracking-tight text-text-primary">{tile.label}</h2>
-              </div>
-              {Value !== undefined
-                ? <div className="mt-2"><Value /></div>
-                : <p className="mt-2 text-sm text-text-secondary">{tile.description}</p>}
-            </Link>
-          );
-        })}
-      </div>
+      {sections.map((section) => (
+        <section key={section.id} aria-labelledby={`overview-${section.id}`} className="space-y-3" data-testid={`overview-section-${section.id}`}>
+          <h2 id={`overview-${section.id}`} className="font-data text-xs font-semibold uppercase tracking-widest text-text-secondary">
+            {section.title}
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {section.tiles.map((tile) => {
+              const Icon = tile.icon;
+              const Value = tile.Value;
+              return (
+                <Link
+                  key={tile.id}
+                  to={tile.to}
+                  className={`min-w-0 rounded-md border border-border-subtle bg-bg-elevated p-5 hover:border-border-strong transition-colors ${FOCUS_RING}`}
+                  data-testid={`overview-tile-${tile.id}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <Icon className="h-5 w-5 text-text-secondary" aria-hidden />
+                    <h3 className="text-lg font-medium tracking-tight text-text-primary">{tile.label}</h3>
+                  </div>
+                  <p className="mt-1 text-xs text-text-muted">{tile.caption}</p>
+                  <div className="mt-2"><Value period={period} /></div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ))}
 
-      {visible.length === 0 && (
+      {sections.length === 0 && (
         <p className="text-sm text-text-secondary">
-          You don&apos;t have permission to view any accounting cockpit area.
+          You don&apos;t have permission to view any finance area.
         </p>
       )}
     </div>
