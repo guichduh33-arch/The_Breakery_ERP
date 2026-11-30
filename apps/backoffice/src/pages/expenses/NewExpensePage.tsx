@@ -10,6 +10,7 @@ import { RestrictedState } from '@/components/RestrictedState.js';
 import { Button } from '@/components/BackofficeUi.js';
 import { clearExpenseDraftNavigation, readExpenseDraftSeed, type ExpenseDraftNavigationState } from '@/features/expenses/utils/expenseDraftNavigation.js';
 import type { ExpenseCreationSnapshot } from '@/lib/pendingFinancialAttemptSchema.js';
+import { offerReceiptHandoff } from '@/features/expenses/utils/receiptHandoff.js';
 
 // Lot F4-02 : fil dérivé du menu, « New » en feuille.
 function Breadcrumb(): JSX.Element {
@@ -37,6 +38,9 @@ function DraftPage({ticket}: {ticket: string | undefined}): JSX.Element {
   const recovery = useExpenseDraftCreation();
   const [error, setError] = useState<string | null>(null);
   const [formGeneration, setFormGeneration] = useState(0);
+  // Lot F7-03 : la facture se choisit ici, elle part après l'enregistrement.
+  const [receiptFile, setReceiptFile] = useState<File | undefined>(undefined);
+  const profileId = useAuthStore(s => s.user?.id);
   const [values, setValues] = useState<ExpenseFormValues>(() => {
     const base = emptyExpenseFormValues();
     const seed = readExpenseDraftSeed(ticket);
@@ -65,19 +69,23 @@ function DraftPage({ticket}: {ticket: string | undefined}): JSX.Element {
     const outcome = await recovery.save(payload);
     if (!outcome.current) return;
     if ('error' in outcome) setError(outcome.error instanceof Error ? outcome.error.message : 'The save is unconfirmed. Check it again.');
-    else if (outcome.result) void navigate('/backoffice/expenses/' + outcome.result);
+    else if (outcome.result) {
+      // La fiche reprend le fichier et l'envoie par son circuit idempotent.
+      if (receiptFile !== undefined) offerReceiptHandoff(outcome.result, receiptFile, profileId);
+      void navigate('/backoffice/expenses/' + outcome.result);
+    }
   }
   async function startNew(): Promise<void> {
     try {
       if (await recovery.startNew()) {
-        setValues(emptyExpenseFormValues()); setFormGeneration(n => n + 1); setError(null);
+        setValues(emptyExpenseFormValues()); setFormGeneration(n => n + 1); setError(null); setReceiptFile(undefined);
         void navigate('/backoffice/expenses/new', {state: null, replace: true});
       }
     } catch (e) { setError((e as Error).message); }
   }
   return <div className="space-y-6 max-w-6xl">
     <Breadcrumb />
-    <PageHeader title="New expense" subtitle="Save a draft before attaching its receipt or requesting approval." />
+    <PageHeader title="New expense" subtitle="Save a draft with its receipt, then request approval from the expense page." />
     {!canCreate ? <RestrictedState what="creating expenses" permission="expenses.create" /> : <>
       {(recovery.storageError ?? error) && <div role="alert" className="text-danger">{recovery.storageError ?? error}</div>}
       {recovery.pending ? <section className="space-y-3" aria-label="Pending expense save">
@@ -90,7 +98,8 @@ function DraftPage({ticket}: {ticket: string | undefined}): JSX.Element {
         <Button size="sm" disabled={recovery.busy || Boolean(recovery.storageError)} onClick={() => {void startNew();}}>Start another expense</Button>
       </section> : <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
         <ExpenseForm key={formGeneration} value={values} onChange={setValues} onSubmit={() => {void save();}}
-          onCancel={() => {void navigate('/backoffice/expenses');}} submitting={recovery.busy || Boolean(recovery.storageError)} submitLabel="Save as draft" />
+          onCancel={() => {void navigate('/backoffice/expenses');}} submitting={recovery.busy || Boolean(recovery.storageError)} submitLabel="Save as draft"
+          receipt={{file: receiptFile, onChange: setReceiptFile}} />
         <ExpenseConsequenceRail categoryId={values.category_id} amount={values.amount} vatAmount={values.vat_amount} termId={values.expense_term_id} paymentMethod={values.payment_method} />
       </div>}
     </>}

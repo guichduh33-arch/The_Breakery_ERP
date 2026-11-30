@@ -72,6 +72,20 @@ function signedVariance(value: number | null): string {
   return `${sign}${formatCurrency(value)}`;
 }
 
+/**
+ * Le service en une ligne : « 20 Oct 2026, 08:00 → 16:05 ». La fermeture ne
+ * répète pas le jour quand elle tombe le même jour métier.
+ */
+function shiftSpan(openedAt: string | null, closedAt: string | null): string {
+  if (openedAt === null) return '—';
+  const open = formatStamp(openedAt);
+  if (closedAt === null) return `${open} → open`;
+  const close = formatStamp(closedAt);
+  const [openDay] = open.split(', ');
+  const [closeDay, closeTime] = close.split(', ');
+  return openDay === closeDay && closeTime !== undefined ? `${open} → ${closeTime}` : `${open} → ${close}`;
+}
+
 type StatusFilter = ZReportStatus | 'all';
 
 /** Une valeur d'URL inconnue retombe sur « tous », jamais sur un état impossible. */
@@ -108,7 +122,11 @@ export default function ZReportsListPage(): JSX.Element {
   const { data, isLoading, error } = useZReports(dateFilters);
   const pdfMutation = useGenerateZReportPdf();
 
-  const allRows = useMemo(() => data ?? [], [data]);
+  const allRows = useMemo(() => data?.rows ?? [], [data]);
+  // Lot F7 : la lecture est plafonnée ; au-delà, on le dit au lieu de compter
+  // la tranche reçue comme le tout.
+  const existing = data?.total ?? allRows.length;
+  const truncated = existing > allRows.length;
   const rows = useMemo(
     () => (status === 'all' ? allRows : allRows.filter((r) => r.status === status)),
     [allRows, status],
@@ -161,6 +179,42 @@ export default function ZReportsListPage(): JSX.Element {
       id: 'generated_at',
       header: 'Generated',
       render: (r) => <span className="font-data text-xs tabular-nums">{formatDateTime(r.generated_at)}</span>,
+    },
+    {
+      // Lot F7-04 (audit Finance 2026-11-30) : chaque ligne se reconnaît sans
+      // ouvrir le PDF — quel service, quel caissier, quel poste.
+      id: 'shift',
+      header: 'Shift',
+      render: (r) => (
+        <span className="font-data text-xs tabular-nums text-text-secondary" data-testid={`zreport-shift-${r.id}`}>
+          {shiftSpan(r.shift_opened_at, r.shift_closed_at)}
+        </span>
+      ),
+    },
+    {
+      id: 'cashier',
+      header: 'Cashier',
+      render: (r) => (
+        <span className="text-xs text-text-primary" data-testid={`zreport-cashier-${r.id}`}>
+          {r.opened_by_name ?? '—'}
+          {r.closed_by_name !== null && r.closed_by_name !== r.opened_by_name && (
+            <span className="block text-text-muted">closed by {r.closed_by_name}</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: 'terminal',
+      header: 'Terminal',
+      render: (r) => (
+        <span
+          className="text-xs text-text-secondary"
+          data-testid={`zreport-terminal-${r.id}`}
+          {...(r.terminal_name === null ? { title: 'No terminal recorded, or not visible to your role.' } : {})}
+        >
+          {r.terminal_name ?? '—'}
+        </span>
+      ),
     },
     {
       // Lot F1 (audit Finance) : l'en-tête disait « Declared » sur la valeur
@@ -289,13 +343,20 @@ export default function ZReportsListPage(): JSX.Element {
         data-testid="zreports-counters"
       />
 
+      {truncated && (
+        <p role="status" className="rounded-sm border border-border-subtle bg-surface-4 px-3 py-2 text-xs text-text-secondary" data-testid="zreports-truncated">
+          Showing the {allRows.length.toLocaleString('id-ID')} most recent of {existing.toLocaleString('id-ID')} reports.
+          The counters cover these only. Narrow the period to see older reports.
+        </p>
+      )}
+
       {error !== null && error !== undefined ? (
         <p className="text-sm text-danger" role="alert">
           {error.message === '' ? 'Failed to load Z-reports.' : error.message}
         </p>
       ) : (
         <DataTable<ZReportListRow>
-          caption="Generation time, declared and counted cash, variance, status and signature per Z-report"
+          caption="Generation time, shift, cashier, terminal, expected and counted cash, variance, status and signature per Z-report"
           columns={columns}
           rows={rows}
           getRowKey={(r) => r.id}
@@ -310,8 +371,9 @@ export default function ZReportsListPage(): JSX.Element {
           data-testid="zreports-table"
           footer={
             <span className="font-data text-xs text-text-muted tabular-nums">
-              {rows.length} of {allRows.length}
+              {rows.length} of {existing}
               {status !== 'all' && ` · ${zReportStatusLabel(status)}`}
+              {truncated && ` · ${String(allRows.length)} loaded`}
             </span>
           }
         />

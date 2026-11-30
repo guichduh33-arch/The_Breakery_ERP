@@ -35,7 +35,7 @@ import {
   expensePaymentMethodLabel,
   type ExpensePaymentMethod,
 } from '@/features/accounting/utils/financeLabels.js';
-import { DataTable, TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
+import { Button, DataTable, TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
 import { formatCurrency, formatDate } from '@breakery/utils';
 import { ListCounterStrip, type ListCounter } from '@/components/ListCounterStrip.js';
 import { useAuthStore } from '@/stores/authStore.js';
@@ -45,11 +45,12 @@ import { ExpenseTermsTab } from '@/features/expenses/components/ExpenseTermsTab.
 import { ExpenseCategoriesTab } from '@/features/expenses/components/ExpenseCategoriesTab.js';
 import {
   useExpenseCategories,
-  useExpensesList,
   type ExpenseRow,
   type ExpensesListFilters,
   type ExpenseStatus,
 } from '@/features/expenses/hooks/useExpensesList.js';
+import { useExpensesWindow } from '@/features/expenses/hooks/useExpensesWindow.js';
+import { useExpenseCounters } from '@/features/expenses/hooks/useExpenseCounters.js';
 import {
   TOOLBAR_BTN_PRIMARY,
   TOOLBAR_BTN_SECONDARY,
@@ -63,27 +64,11 @@ import { useListParams } from '@/hooks/useListParams.js';
 
 type ExpenseFilterKey = ExpenseStatus | 'all';
 
-interface ExpenseBucket { count: number; amount: number }
-type ExpenseBuckets = Record<ExpenseFilterKey, ExpenseBucket>;
-
-function aggregate(rows: readonly ExpenseRow[]): ExpenseBuckets {
-  const acc: ExpenseBuckets = {
-    all:       { count: rows.length, amount: 0 },
-    draft:     { count: 0, amount: 0 },
-    submitted: { count: 0, amount: 0 },
-    approved:  { count: 0, amount: 0 },
-    rejected:  { count: 0, amount: 0 },
-    paid:      { count: 0, amount: 0 },
-  };
-  for (const r of rows) {
-    const amt = Number(r.amount ?? 0);
-    acc.all.amount += amt;
-    const bucket = acc[r.status as ExpenseFilterKey] as ExpenseBucket | undefined;
-    if (bucket === undefined) continue;
-    bucket.count  += 1;
-    bucket.amount += amt;
-  }
-  return acc;
+/** Infobulle d'un compteur : le montant quand il est totalisé, sinon pourquoi. */
+function counterTitle(count: number, amount: number | null): string {
+  return amount === null
+    ? `${String(count)} expense(s). Amount not totalled here: too many expenses match these filters.`
+    : `${formatCurrency(amount)} across ${String(count)} expense(s) matching the category / method / date / search filters.`;
 }
 
 // Les six entrées de la bande — mêmes valeurs de filtre que les pastilles
@@ -157,9 +142,8 @@ export default function ExpensesListPage(): JSX.Element {
   // Les filtres HORS statut : ce sur quoi les compteurs se calculent. Le statut
   // ne s'ajoute que pour la table — sans quoi chaque compteur ne compterait que
   // les lignes que son propre filtre a déjà retenues.
-  const counterFilters = useMemo<ExpensesListFilters>(
+  const counterFilters = useMemo<Omit<ExpensesListFilters, 'status'>>(
     () => ({
-      status: 'all',
       categoryId,
       paymentMethod,
       ...(dateFrom !== '' ? { dateFrom } : {}),
@@ -174,29 +158,38 @@ export default function ExpensesListPage(): JSX.Element {
     [counterFilters, status],
   );
 
-  const list    = useExpensesList(filters);
-  const allList = useExpensesList(counterFilters);
-  const cats    = useExpenseCategories(true);
+  // Lot F7-01/02 : la table est fenêtrée (50 par 50, pied « chargé / existant »)
+  // et rangée par urgence ; les compteurs sont comptés par le serveur.
+  const list      = useExpensesWindow(filters);
+  const countersQ = useExpenseCounters(counterFilters);
+  const cats      = useExpenseCategories(true);
 
-  const rows    = list.data ?? [];
-  const buckets = useMemo(() => aggregate(allList.data ?? []), [allList.data]);
-  const countersDown = allList.isError;
+  const rows = useMemo(() => {
+    // Une dépense soumise pendant la lecture peut glisser d'une tranche à
+    // l'autre : on ne rend jamais deux fois la même ligne.
+    const seen = new Set<string>();
+    return (list.data?.pages ?? []).flatMap((p) => p.rows).filter((r) => {
+      if (seen.has(r.id)) return false;
+      seen.add(r.id);
+      return true;
+    });
+  }, [list.data]);
+  const matching = list.data?.pages[0]?.total ?? 0;
+  const countersDown = countersQ.isError;
 
   const counters = useMemo<ListCounter[]>(() => EXPENSE_COUNTERS.map((c) => {
-    const bucket = buckets[c.value];
+    const bucket = countersQ.data?.[c.value];
     return {
       id:    c.value,
       label: c.label,
       // Un échec de chargement rend un tiret, jamais un zéro : « aucune dépense
       // en attente » et « je n'ai pas pu compter » ne se ressemblent pas.
-      value: countersDown ? '—' : bucket.count,
-      ...(c.tone !== undefined && bucket.count > 0 && !countersDown ? { tone: c.tone } : {}),
-      ...(countersDown ? {} : {
-        title: `${formatCurrency(bucket.amount)} across ${String(bucket.count)} expense(s). Counted over the 200 most recent expenses matching the category / method / date / search filters.`,
-      }),
+      value: countersDown || bucket === undefined ? '—' : bucket.count,
+      ...(c.tone !== undefined && bucket !== undefined && bucket.count > 0 && !countersDown ? { tone: c.tone } : {}),
+      ...(countersDown || bucket === undefined ? {} : { title: counterTitle(bucket.count, bucket.amount) }),
       onSelect: () => { patchParams({ status: c.value === 'all' ? null : c.value }); },
     };
-  }), [buckets, countersDown, patchParams]);
+  }), [countersQ.data, countersDown, patchParams]);
 
   const columns: readonly DataTableColumn<ExpenseRow>[] = useMemo(() => [
     {
@@ -395,18 +388,48 @@ export default function ExpensesListPage(): JSX.Element {
             />
           </div>
 
-          {list.error !== null && list.error !== undefined ? (
+          {/* Un échec de la fenêtre SUIVANTE garde les lignes déjà chargées :
+              le bandeau se pose au-dessus de la table, avec « Try again ». */}
+          {list.error !== null && list.data !== undefined && (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-danger bg-danger-soft p-3 text-sm text-danger" data-testid="expenses-next-error">
+              <span>Could not load more expenses: {list.error.message}</span>
+              <Button variant="secondary" size="sm" onClick={() => { void list.fetchNextPage(); }}>Try again</Button>
+            </div>
+          )}
+          {list.error !== null && list.data === undefined ? (
             <div role="alert" className="rounded-md border border-danger bg-danger-soft p-3 text-sm text-danger">
               Failed to load expenses: {list.error.message}
             </div>
           ) : (
             <DataTable
-              caption="Date, number, description, amount, payment method and status per expense"
+              caption={status === 'all'
+                ? 'Date, number, description, amount, payment method and status per expense — submitted first, then approved, then the rest by date'
+                : 'Date, number, description, amount, payment method and status per expense'}
               data-testid="expenses-table"
               columns={columns}
               rows={rows}
               getRowKey={(r) => r.id}
               isLoading={list.isLoading}
+              loadingRowCount={10}
+              footer={
+                <div className="flex items-center justify-between gap-4">
+                  <span className="font-data text-sm tabular-nums text-text-muted" data-testid="expenses-footer-count">
+                    {rows.length.toLocaleString('id-ID')} of {matching.toLocaleString('id-ID')} loaded
+                    {status === 'all' && matching > 0 && ' · to approve and to pay first'}
+                  </span>
+                  {list.hasNextPage && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => { void list.fetchNextPage(); }}
+                      disabled={list.isFetchingNextPage}
+                      data-testid="expenses-load-more"
+                    >
+                      {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
+                    </Button>
+                  )}
+                </div>
+              }
               emptyState={
                 <div className="px-6 py-12 text-center">
                   <Receipt className="mx-auto h-10 w-10 text-text-muted" aria-hidden />

@@ -14,6 +14,8 @@ import { useState } from 'react';
 import { Input, Select } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
 import { FormField } from '@/components/FormField.js';
+import { FOCUS_RING } from '@/components/focusRing.js';
+import { INVOICE_ACCEPT, validateInvoiceFile } from '@/lib/invoiceFiles.js';
 import { ExpenseTermPicker } from './ExpenseTermPicker.js';
 import { toLocalDateStr } from '@breakery/domain';
 import { EXPENSE_PAYMENT_METHOD_OPTIONS, type ExpensePaymentMethod } from '@/features/accounting/utils/financeLabels.js';
@@ -57,6 +59,15 @@ export interface ExpenseFormProps {
   onCancel?: () => void;
   submitting?: boolean;
   submitLabel?: string;
+  /**
+   * Lot F7-03 — justificatif choisi dès la création. Le fichier reste en
+   * mémoire : il part après l'enregistrement, par le circuit de la fiche.
+   * Absent : le formulaire renvoie vers la fiche, comme avant.
+   */
+  receipt?: {
+    file: File | undefined;
+    onChange: (file: File | undefined) => void;
+  };
 }
 
 // Ordre de focus au submit raté = ordre visuel du formulaire.
@@ -70,9 +81,24 @@ const FIELD_DOM_IDS: Partial<Record<keyof ExpenseFormValues, string>> = {
 const FIELD_ORDER = ['expense_term_id', 'expense_date', 'amount', 'vat_amount', 'remarks'] as const;
 
 export function ExpenseForm({
-  value, onChange, onSubmit, onCancel, submitting, submitLabel,
+  value, onChange, onSubmit, onCancel, submitting, submitLabel, receipt,
 }: ExpenseFormProps): JSX.Element {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+
+  function pickReceipt(selected: File | undefined): void {
+    if (receipt === undefined) return;
+    setReceiptError(null);
+    if (selected === undefined) { receipt.onChange(undefined); return; }
+    try {
+      // Même règle que la fiche : refusé ici, plutôt qu'après l'enregistrement.
+      validateInvoiceFile(selected);
+      receipt.onChange(selected);
+    } catch (e) {
+      receipt.onChange(undefined);
+      setReceiptError((e as Error).message);
+    }
+  }
 
   const errors: Partial<Record<keyof ExpenseFormValues, string>> = {};
   if (!value.expense_term_id || !value.category_id) errors.expense_term_id = 'Required';
@@ -190,7 +216,39 @@ export function ExpenseForm({
         <span className="font-data font-semibold block text-xs uppercase tracking-widest text-text-secondary">
           Receipt (optional)
         </span>
-        <p className="text-sm text-text-secondary">Save the draft first, then attach its receipt on the expense page.</p>
+        {receipt === undefined ? (
+          <p className="text-sm text-text-secondary">Save the draft first, then attach its receipt on the expense page.</p>
+        ) : (
+          <>
+            <input
+              type="file"
+              aria-label="Receipt file"
+              accept={INVOICE_ACCEPT}
+              disabled={submitting === true}
+              aria-invalid={receiptError !== null}
+              aria-describedby={receiptError !== null ? 'exp-receipt-error' : undefined}
+              className={'block w-full text-sm text-text-secondary ' + FOCUS_RING}
+              data-testid="expense-form-receipt"
+              onChange={(e) => {
+                const selected = e.target.files?.[0];
+                e.target.value = '';
+                pickReceipt(selected);
+              }}
+            />
+            {receipt.file !== undefined && (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-text-secondary" data-testid="expense-form-receipt-selected">
+                <span className="truncate" title={receipt.file.name}>{receipt.file.name}</span>
+                <Button type="button" variant="ghost" size="sm" disabled={submitting === true} onClick={() => { pickReceipt(undefined); }}>
+                  Remove
+                </Button>
+              </p>
+            )}
+            {receiptError !== null && (
+              <p role="alert" id="exp-receipt-error" className="text-sm text-danger">{receiptError}</p>
+            )}
+            <p className="text-sm text-text-secondary">JPEG or PDF, max 5 MB. It is attached right after the draft is saved.</p>
+          </>
+        )}
       </div>
 
       {/* `size="sm"` explicite : le défaut du primitif rend 56 px, et cette

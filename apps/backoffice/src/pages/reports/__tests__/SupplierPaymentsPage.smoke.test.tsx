@@ -82,6 +82,13 @@ vi.mock('@/lib/supabase.js', () => ({
   },
 }));
 
+// Le téléchargement est intercepté : on lit le CSV construit, sans DOM de fichier.
+const downloadCsv = vi.hoisted(() => vi.fn());
+vi.mock('@breakery/domain', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  downloadCsv,
+}));
+
 import SupplierPaymentsPage from '@/pages/reports/SupplierPaymentsPage.js';
 import { useAuthStore } from '@/stores/authStore.js';
 
@@ -183,8 +190,32 @@ describe('SupplierPaymentsPage smoke', () => {
     renderPage();
     await waitFor(() => { expect(screen.getByTestId('export-menu')).not.toBeDisabled(); });
     fireEvent.click(screen.getByTestId('export-menu'));
-    expect(screen.getByTestId('export-csv')).toBeInTheDocument();
+    expect(screen.getByTestId('export-csv')).toHaveTextContent('Open POs (CSV)');
     expect(screen.queryByTestId('export-pdf')).toBeNull();
+  });
+
+  it('exports every payment of the period in a second CSV (F7-05)', async () => {
+    downloadCsv.mockClear();
+    renderPage();
+    await waitFor(() => { expect(screen.getByTestId('export-menu')).not.toBeDisabled(); });
+    fireEvent.click(screen.getByTestId('export-menu'));
+    fireEvent.click(screen.getByTestId('export-csv-payments'));
+    expect(downloadCsv).toHaveBeenCalledTimes(1);
+    const [csv, filename] = downloadCsv.mock.calls[0] as [string, string];
+    expect(filename).toBe('supplier-payments-2027-01-01_2027-01-31');
+    expect(csv).toContain('Paid on');
+    expect(csv).toContain('2027-01-15');
+    expect(csv).toContain('2027-01-20');
+    expect(csv).toContain('transfer');
+  });
+
+  it('keeps the payments CSV when no PO is left open', async () => {
+    reportPayload = { ...REPORT_DATA, open_pos: [], summary: { ...REPORT_DATA.summary, open_po_count: 0 } };
+    renderPage();
+    await waitFor(() => { expect(screen.getByTestId('export-menu')).not.toBeDisabled(); });
+    fireEvent.click(screen.getByTestId('export-menu'));
+    expect(screen.queryByTestId('export-csv')).toBeNull();
+    expect(screen.getByTestId('export-csv-payments')).toBeInTheDocument();
   });
 
   it('renders the empty state when nothing is paid nor owed', async () => {
@@ -194,5 +225,23 @@ describe('SupplierPaymentsPage smoke', () => {
       await screen.findByText(/No supplier payment in this period and no received PO/i),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('open-pos-table')).toBeNull();
+    // Rien à exporter : le bouton reste là, désactivé — il ne disparaît pas.
+    expect(screen.getByTestId('export-menu')).toBeDisabled();
+  });
+
+  it('exports exact payment amounts, never rounded to 100', async () => {
+    downloadCsv.mockClear();
+    reportPayload = {
+      ...REPORT_DATA,
+      payments: [{ ...REPORT_DATA.payments[0], amount: 1_250_050 }],
+    };
+    renderPage();
+    await waitFor(() => { expect(screen.getByTestId('export-menu')).not.toBeDisabled(); });
+    fireEvent.click(screen.getByTestId('export-menu'));
+    fireEvent.click(screen.getByTestId('export-csv-payments'));
+    const [csv] = downloadCsv.mock.calls[0] as [string, string];
+    // Le séparateur de milliers suit la locale du CSV ; seul le chiffre compte.
+    expect(csv).toMatch(/1[.,\s]?250[.,\s]?050/);
+    expect(csv).not.toMatch(/1[.,\s]?250[.,\s]?100/);
   });
 });
