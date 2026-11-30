@@ -51,6 +51,7 @@ import {
   TOOLBAR_ICON,
 } from '@/components/toolbarButton.js';
 import { PageHeader } from '@/components/PageHeader.js';
+import { JournalEntryLink } from '@/features/accounting/components/JournalEntryLink.js';
 
 /** Le refus est un secondaire de bandeau teinté — même géométrie, encre rouge. */
 const BTN_DANGER = `${TOOLBAR_BTN} border border-red bg-bg-elevated text-red-as-text hover:bg-red-soft`;
@@ -293,9 +294,11 @@ export default function ExpenseDetailPage(): JSX.Element {
             </div>
             {(expense.je_id !== null && expense.je_id !== undefined) && (
               <div className="border-t border-border-subtle pt-3 text-xs text-text-muted space-y-1">
-                <div>JE: <span className="font-mono">{expense.je_id}</span></div>
+                {/* Lot F2 (audit Finance) — l'écriture s'affichait en UUID brut,
+                    sans lien. Elle se lit par son numéro et s'ouvre au journal. */}
+                <div>Journal entry: <JournalEntryLink entryId={expense.je_id} data-testid="expense-je-link" /></div>
                 {expense.payment_je_id !== null && expense.payment_je_id !== undefined && (
-                  <div>Payment JE: <span className="font-mono">{expense.payment_je_id}</span></div>
+                  <div>Payment entry: <JournalEntryLink entryId={expense.payment_je_id} data-testid="expense-payment-je-link" /></div>
                 )}
               </div>
             )}

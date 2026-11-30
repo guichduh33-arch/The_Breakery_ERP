@@ -13,6 +13,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Pb1ReportPage from '../Pb1ReportPage.js';
+import { useAuthStore } from '@/stores/authStore.js';
 
 vi.mock('@/features/reports/hooks/usePb1Report.js', () => ({
   usePb1Report: () => ({
@@ -21,7 +22,7 @@ vi.mock('@/features/reports/hooks/usePb1Report.js', () => ({
       taxable_base:  10_000_000,
       pb1_collected: 1_000_000,
       pb1_payable:   1_000_000,
-      by_day:        [],
+      by_day:        [{ day: '2026-05-03', taxable_base: 500_000, pb1_collected: 50_000 }],
       balance_account_code:  '2110',
       balance_at_period_end: 1_000_000,
       period:        { month: 5, year: 2026, start: '2026-05-01', end: '2026-05-31' },
@@ -45,7 +46,9 @@ Object.defineProperty(globalThis, 'ResizeObserver', {
   configurable: true, writable: true, value: StubResizeObserver,
 });
 
-function renderPage() {
+// Lot F2 : les liens vers le grand livre exigent `accounting.gl.read`.
+function renderPage(permissions: string[] = ['accounting.gl.read']) {
+  useAuthStore.setState({ permissions: permissions });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -66,5 +69,13 @@ describe('Pb1ReportPage drilldown', () => {
     expect(href).toContain('account_id=acc-2110');
     expect(href).toContain('start=2026-05-01');
     expect(href).toContain('end=2026-05-31');
+  });
+
+  // Lot F2 (audit Finance) — le PB1 d'un jour mène au grand livre 2110 de ce jour.
+  it('T2 a day amount links to the 2110 ledger of that day', () => {
+    renderPage();
+    const link = screen.getByRole('link', { name: /50\.000/ });
+    expect(link.getAttribute('href'))
+      .toBe('/backoffice/accounting/general-ledger?account_id=acc-2110&start=2026-05-03&end=2026-05-03');
   });
 });

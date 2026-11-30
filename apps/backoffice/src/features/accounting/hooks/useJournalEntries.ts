@@ -75,7 +75,8 @@ export interface JournalEntriesSlice {
 export const JOURNAL_ENTRIES_KEY = ['accounting', 'journal-entries'] as const;
 export const JOURNAL_ENTRIES_PAGE_SIZE = 100;
 
-const COLUMNS =
+/** Colonnes d'une écriture — partagées avec la lecture unitaire (`useJournalEntry`). */
+export const JOURNAL_ENTRY_COLUMNS =
   'id, entry_number, entry_date, description, reference_type, reference_id, status, total_debit, total_credit, created_at';
 
 // Le curseur part dans une expression `or=` de PostgREST, qui est du TEXTE :
@@ -124,8 +125,8 @@ export function useJournalEntries(filter: JournalEntriesFilter = {}) {
       // sans dupliquer la ligne mère, et le `count` de première page reste un
       // compte d'écritures. La colonne embarquée est jetée au mapping.
       const columns = filter.accountId
-        ? `${COLUMNS}, journal_entry_lines!inner(account_id)`
-        : COLUMNS;
+        ? `${JOURNAL_ENTRY_COLUMNS}, journal_entry_lines!inner(account_id)`
+        : JOURNAL_ENTRY_COLUMNS;
 
       let q = cursor === null
         ? supabase.from('journal_entries').select(columns, { count: 'exact' })

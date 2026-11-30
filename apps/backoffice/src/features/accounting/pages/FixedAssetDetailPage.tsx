@@ -18,6 +18,7 @@ import { TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.
 import { useAuthStore } from '@/stores/authStore.js';
 import { useFixedAsset } from '../hooks/useFixedAssets.js';
 import { DisposeFixedAssetDialog } from '../components/DisposeFixedAssetDialog.js';
+import { JournalEntryLink } from '../components/JournalEntryLink.js';
 import {
   FIXED_ASSET_DEPRECIATION_STATUS_LABEL,
   FIXED_ASSET_DISPOSAL_REASON_LABEL,
@@ -138,7 +139,7 @@ export default function FixedAssetDetailPage(): JSX.Element {
             <Row label="Reason">{a.disposal_reason !== null ? FIXED_ASSET_DISPOSAL_REASON_LABEL[a.disposal_reason] : '—'}</Row>
             {a.disposal_price !== null && <Row label="Sale price" mono>{fmt(a.disposal_price)}</Row>}
             {a.disposal_proceeds_account_code !== null && <Row label="Received in" mono>{a.disposal_proceeds_account_code}</Row>}
-            <Row label="Journal entry" mono>{a.disposal_entry_number ?? '—'}</Row>
+            <Row label="Journal entry" mono><JournalEntryLink entryNumber={a.disposal_entry_number} data-testid="fa-disposal-je-link" /></Row>
             {a.disposal_notes !== null && <Row label="Notes">{a.disposal_notes}</Row>}
           </dl>
         </Card>
@@ -178,7 +179,7 @@ export default function FixedAssetDetailPage(): JSX.Element {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs">{d.entry_number ?? '—'}</td>
+                    <td className="px-3 py-2"><JournalEntryLink entryNumber={d.entry_number} /></td>
                   </tr>
                 ))}
               </tbody>

@@ -130,4 +130,24 @@ describe('buildDrilldownUrl', () => {
       buildDrilldownUrl('purchase_items', '', { start: '2026-06-05', end: '2026-06-05' }),
     ).toBe('/backoffice/reports/purchase-items?start=2026-06-05&end=2026-06-05');
   });
+
+  // Lot F2 (audit Finance) — un montant mène à ses écritures.
+  it('T23 (F2) journal with period, account and source — the keys the journal reads', () => {
+    expect(
+      buildDrilldownUrl('journal', '', { start: '2026-11-01', end: '2026-11-30', account: 'a-1', source: 'expense' }),
+    ).toBe('/backoffice/accounting/journal-entries?start=2026-11-01&end=2026-11-30&account=a-1&source=expense');
+  });
+
+  it('T24 (F2) journal_entry opens one entry by its number', () => {
+    expect(buildDrilldownUrl('journal_entry', 'JE-20261130-0001'))
+      .toBe('/backoffice/accounting/journal-entries?entry=JE-20261130-0001');
+    expect(buildDrilldownUrl('journal_entry', '')).toBeNull();
+  });
+
+  it('T25 (F2) b2b_order, fixed_asset and profit_loss targets', () => {
+    expect(buildDrilldownUrl('b2b_order', 'o-1')).toBe('/backoffice/b2b/orders/o-1');
+    expect(buildDrilldownUrl('fixed_asset', 'fa-1')).toBe('/backoffice/accounting/fixed-assets/fa-1');
+    expect(buildDrilldownUrl('profit_loss', '', { start: '2026-11-01', end: '2026-11-30' }))
+      .toBe('/backoffice/reports/profit-loss?start=2026-11-01&end=2026-11-30');
+  });
 });

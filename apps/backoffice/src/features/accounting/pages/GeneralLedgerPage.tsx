@@ -16,6 +16,12 @@ import {
 } from '@/features/accounting/hooks/useGeneralLedger.js';
 import { resolveJeSourceEntity } from '@/features/accounting/utils/resolveJeSourceEntity.js';
 import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
+import { canOpenDrilldown } from '@/features/reports/utils/drilldownPermission.js';
+import { JournalEntryLink } from '@/features/accounting/components/JournalEntryLink.js';
+import { ResolvedDescription } from '@/features/accounting/components/ResolvedDescription.js';
+import { useEntityNames } from '@/features/accounting/hooks/useEntityNames.js';
+import { collectUuids } from '@/features/accounting/utils/journalDescription.js';
+import { journalSourceLabel } from '@/features/accounting/utils/journalSources.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { useAuthStore } from '@/stores/authStore.js';
@@ -47,6 +53,7 @@ export default function GeneralLedgerPage(): JSX.Element {
   const accounts = useChartOfAccounts();
   // ADR-039 : les comptes de stock (114x) suivent la permission de vue du stock.
   const owner = useAuthStore((state) => state.hasPermission('reports.inventory.read'));
+  const hasPermission = useAuthStore((state) => state.hasPermission);
   const [searchParams] = useSearchParams();
 
   // S32 — seed initial state from URL params (?account_id=&start=&end=).
@@ -81,6 +88,15 @@ export default function GeneralLedgerPage(): JSX.Element {
     () => (gl.data?.pages ?? []).flatMap((p) => p.lines),
     [gl.data],
   );
+
+  // Lot F2 (audit Finance) — les descriptions du grand livre gardaient leurs
+  // UUID (« session 4d11cb01-… ») là où le journal les humanise. Même
+  // résolution, un seul aller-retour pour toute la page.
+  const uuids = useMemo(
+    () => collectUuids(lines.flatMap((l) => [l.description, l.line_description ?? null])),
+    [lines],
+  );
+  const names = useEntityNames(uuids);
 
   const accumulated = useMemo<AccumulatedLine[]>(() => {
     if (!account) return [];
@@ -210,7 +226,8 @@ export default function GeneralLedgerPage(): JSX.Element {
                 <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(openingBalance)}</td>
               </tr>
               {accumulated.map((line, idx) => {
-                const source = resolveJeSourceEntity(line.reference_type, line.reference_id);
+                const target = resolveJeSourceEntity(line.reference_type, line.reference_id);
+                const source = target !== null && canOpenDrilldown(target.entity, hasPermission) ? target : null;
                 return (
                   <tr
                     key={`${line.je_id}-${idx}`}
@@ -218,11 +235,20 @@ export default function GeneralLedgerPage(): JSX.Element {
                     className="border-t border-border-subtle"
                   >
                     <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">{line.entry_date}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{line.entry_number}</td>
+                    {/* Lot F2 — le numéro ouvre l'écriture (et sa contrepartie)
+                        dans le journal : la chaîne Balance → Grand livre →
+                        Écriture cassait ici. */}
                     <td className="px-3 py-2">
-                      {line.description ?? '—'}
+                      <JournalEntryLink entryNumber={line.entry_number} entryId={line.je_id} data-testid={`gl-entry-${line.entry_number}`} />
+                    </td>
+                    <td className="px-3 py-2">
+                      {line.description === null || line.description === ''
+                        ? '—'
+                        : <ResolvedDescription text={line.description} names={names} />}
                       {line.line_description && (
-                        <span className="ml-2 text-xs text-text-secondary">{line.line_description}</span>
+                        <span className="ml-2 text-xs text-text-secondary">
+                          <ResolvedDescription text={line.line_description} names={names} />
+                        </span>
                       )}
                     </td>
                     <td className="px-3 py-2 text-xs">
@@ -230,11 +256,11 @@ export default function GeneralLedgerPage(): JSX.Element {
                         <DrilldownLink
                           entity={source.entity}
                           id={source.id}
-                          label={line.reference_type ?? '—'}
+                          label={line.reference_type === null ? '—' : journalSourceLabel(line.reference_type)}
                           icon={false}
                         />
                       ) : (
-                        <span className="text-text-secondary">{line.reference_type ?? '—'}</span>
+                        <span className="text-text-secondary">{line.reference_type === null ? '—' : journalSourceLabel(line.reference_type)}</span>
                       )}
                     </td>
                     {/* `whitespace-nowrap` : « Rp 4.850.000 » se coupait au

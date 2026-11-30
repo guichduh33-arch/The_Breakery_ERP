@@ -12,10 +12,11 @@ import {
   useJournalEntries,
   type JournalEntryRow,
 } from '@/features/accounting/hooks/useJournalEntries.js';
+import { isJournalEntryRef, useJournalEntry } from '@/features/accounting/hooks/useJournalEntry.js';
 import { useEntityNames } from '@/features/accounting/hooks/useEntityNames.js';
 import { usePostableAccounts } from '@/features/accounting/hooks/usePostableAccounts.js';
 import { collectUuids } from '@/features/accounting/utils/journalDescription.js';
-import { JOURNAL_SOURCE_OPTIONS } from '@/features/accounting/utils/journalSources.js';
+import { JOURNAL_SOURCE_OPTIONS, journalSourceLabel } from '@/features/accounting/utils/journalSources.js';
 import { ResolvedDescription } from '@/features/accounting/components/ResolvedDescription.js';
 import { JournalEntryDetailDrawer } from '@/features/accounting/components/JournalEntryDetailDrawer.js';
 import { CreateManualJEModal } from '@/features/accounting/components/CreateManualJEModal.js';
@@ -100,7 +101,10 @@ export default function JournalEntriesPage(): JSX.Element {
     && accounts.data !== undefined
     && !accounts.data.some((a) => a.id === accountFilter);
 
-  const [selected,  setSelected]  = useState<JournalEntryRow | null>(null);
+  // Lot F2 (audit Finance) — l'écriture ouverte vit dans l'URL (`?entry=`,
+  // son numéro ou son id) : un lien collé dans une conversation, ou posé par
+  // une fiche dépense, rouvre le tiroir. Elle vivait en `useState`.
+  const entryParam = params.get('entry') ?? '';
   const [showCreate, setShowCreate] = useState(false);
 
   // Le tiroir est un `Sheet` Radix monté hors `SheetTrigger` : à la fermeture,
@@ -111,8 +115,11 @@ export default function JournalEntriesPage(): JSX.Element {
   // `requestAnimationFrame` : le focus doit être posé APRÈS le démontage, sinon
   // Radix le reprend en partant.
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  function openEntry(row: JournalEntryRow): void {
+    patchParams({ entry: row.entry_number });
+  }
   function closeDrawer(): void {
-    setSelected(null);
+    patchParams({ entry: null });
     const el = triggerRef.current;
     triggerRef.current = null;
     if (el !== null) requestAnimationFrame(() => { el.focus(); });
@@ -131,6 +138,23 @@ export default function JournalEntriesPage(): JSX.Element {
     () => (entries.data?.pages ?? []).flatMap((p) => p.rows),
     [entries.data],
   );
+  // L'écriture demandée est d'abord cherchée dans la page chargée ; sinon elle
+  // est lue seule — elle peut sortir de la période ou des 100 premières
+  // lignes, et le tiroir ne doit pas en dépendre.
+  const listMatch = useMemo<JournalEntryRow | null>(
+    () => (entryParam === ''
+      ? null
+      : rows.find((r) => r.entry_number === entryParam || r.id === entryParam) ?? null),
+    [rows, entryParam],
+  );
+  // Toujours active (en cache) : si un refetch retire la ligne de la page
+  // chargée, le tiroir garde son écriture au lieu de clignoter.
+  const single = useJournalEntry(entryParam === '' ? null : entryParam);
+  const selected = entryParam === '' ? null : (listMatch ?? single.data ?? null);
+  const entryNotFound = entryParam !== '' && listMatch === null
+    && (!isJournalEntryRef(entryParam) || (single.isSuccess && single.data === null));
+  const entryError = entryParam !== '' && listMatch === null && single.isError ? single.error : null;
+
   // Le total vient de la PREMIÈRE page — la seule qui le demande au serveur.
   const total = entries.data?.pages[0]?.total ?? null;
 
@@ -293,6 +317,22 @@ export default function JournalEntriesPage(): JSX.Element {
         </QueryErrorBanner>
       )}
 
+      {entryNotFound && (
+        <p role="status" className="text-sm text-danger" data-testid="je-entry-not-found">
+          Journal entry <span className="font-mono">{entryParam}</span> was not found.
+          It does not exist, or you cannot read it.
+        </p>
+      )}
+      {entryError !== null && (
+        <QueryErrorBanner
+          detail={errorDetailText(entryError)}
+          onRetry={() => { void single.refetch(); }}
+          data-testid="je-entry-error"
+        >
+          Journal entry {entryParam} could not be loaded.
+        </QueryErrorBanner>
+      )}
+
       {entries.isLoading && <p className="text-sm text-text-secondary">Loading…</p>}
 
       {/* L'état vide n'est vrai que si le serveur a répondu. */}
@@ -328,7 +368,7 @@ export default function JournalEntriesPage(): JSX.Element {
                     key={row.id}
                     data-testid={`je-row-${row.entry_number}`}
                     className="border-t border-border-subtle cursor-pointer hover:bg-surface-4"
-                    onClick={() => { triggerRef.current = null; setSelected(row); }}
+                    onClick={() => { triggerRef.current = null; openEntry(row); }}
                   >
                     <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">{formatDateShortWita(row.entry_date)}</td>
                     <td className="px-3 py-2 font-mono text-xs">
@@ -349,7 +389,7 @@ export default function JournalEntriesPage(): JSX.Element {
                           dialogue que la commande annonce. */}
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); triggerRef.current = e.currentTarget; setSelected(row); }}
+                        onClick={(e) => { e.stopPropagation(); triggerRef.current = e.currentTarget; openEntry(row); }}
                         aria-haspopup="dialog"
                         aria-label={`Open detail for entry ${row.entry_number}`}
                         data-testid={`je-open-${row.entry_number}`}
@@ -374,7 +414,7 @@ export default function JournalEntriesPage(): JSX.Element {
                     <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(row.total_debit)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(row.total_credit)}</td>
                     <td className="px-3 py-2 text-xs text-text-secondary">
-                      {row.reference_type ?? '—'}
+                      {row.reference_type === null ? '—' : journalSourceLabel(row.reference_type)}
                     </td>
                   </tr>
                 ))}

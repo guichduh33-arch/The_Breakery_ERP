@@ -16,6 +16,11 @@
  * S3-22 — `sales_by_product` et `purchase_items` : liens d'un rapport vers un
  * autre, filter-only eux aussi. Le filtre porte les clés que la page CIBLE lit
  * (`start` / `end` de `useReportPeriod`, `category_id` / `supplier_id`).
+ *
+ * Lot F2 (audit Finance) — `journal` (filter-only : période, compte, source,
+ * avec les clés que le journal lit : `start` / `end` / `account` / `source`)
+ * et `journal_entry` (une écriture ouverte dans le journal par `?entry=`, son
+ * numéro ou son id). Un montant de rapport mène ainsi à ses écritures.
  */
 
 export type DrilldownEntity =
@@ -33,7 +38,12 @@ export type DrilldownEntity =
   | 'b2b_invoices'
   | 'cash_treasury'
   | 'sales_by_product'
-  | 'purchase_items';
+  | 'purchase_items'
+  | 'journal'
+  | 'journal_entry'
+  | 'b2b_order'
+  | 'fixed_asset'
+  | 'profit_loss';
 
 export interface DrilldownFilter {
   // S31 legacy filter keys
@@ -74,12 +84,17 @@ const DETAIL_ROUTES: Partial<Record<DrilldownEntity, string>> = {
   customer:       '/backoffice/customers/',
   order:          '/backoffice/orders/',
   recipe:         '/backoffice/inventory/recipes/',
+  // Lot F2 — pièces d'écriture : commande B2B (orders.id) et immobilisation.
+  b2b_order:      '/backoffice/b2b/orders/',
+  fixed_asset:    '/backoffice/accounting/fixed-assets/',
 };
 
 const LIST_FILTERED: Partial<Record<DrilldownEntity, (id: string) => string>> = {
   category: (id) => `/backoffice/products?category_id=${encodeURIComponent(id)}`,
   account: (id) =>
     `/backoffice/accounting/general-ledger?account_id=${encodeURIComponent(id)}`,
+  journal_entry: (id) =>
+    `/backoffice/accounting/journal-entries?entry=${encodeURIComponent(id)}`,
 };
 
 // S32 — filter-only entities: URL built from filter alone, id ignored.
@@ -92,6 +107,8 @@ const LIST_FILTER_ONLY: Partial<Record<DrilldownEntity, string>> = {
   cash_treasury: '/backoffice/accounting/cash',
   sales_by_product: '/backoffice/reports/sales-by-product',
   purchase_items:   '/backoffice/reports/purchase-items',
+  journal:          '/backoffice/accounting/journal-entries',
+  profit_loss:      '/backoffice/reports/profit-loss',
 };
 
 function appendFilter(base: string, filter?: DrilldownFilter): string {

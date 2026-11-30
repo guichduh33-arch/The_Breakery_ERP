@@ -24,6 +24,8 @@ import { BankBreadcrumb, BankStatus, BANK_LABEL } from './bankUi.js';
 import { selectionVerdict } from './groupSuggestions.js';
 import { useBankDetail } from './useBankQueries.js';
 import { bankMoney, decimalCents, decimalText } from './money.js';
+import { JournalEntryLink } from '../components/JournalEntryLink.js';
+import { useJournalEntryNumbers } from '../hooks/useJournalEntry.js';
 
 type Action = { operation: 'bank_manage'; payload: BankManageSnapshot } | { operation: 'bank_post'; payload: BankPostSnapshot } | { operation: 'bank_finalize'; payload: BankFinalizeSnapshot };
 export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconciliationId: string; catalog: BankCatalog; onBack?: () => void }) {
@@ -42,6 +44,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
   const [action,setAction] = useState<Action | null>(null);
   const pages = query.data?.pages ?? [];
   const data = pages.at(-1);
+  // Lot F2 — un lot pour toutes les écritures du relevé, pas une requête par ligne.
+  const entryNumbers = useJournalEntryNumbers((data?.entries ?? []).flatMap((e) => (e.journal_entry_id ? [e.journal_entry_id] : [])));
   const back = onBack && <button type="button" className={TOOLBAR_BTN_SECONDARY} onClick={onBack}><ArrowLeft className={TOOLBAR_ICON} aria-hidden />All statements</button>;
   if (!data) return <div className="space-y-5"><BankBreadcrumb current="Statement" /><PageHeader title="Bank statement" actions={back} />
     <p role={query.error ? 'alert' : 'status'} className="text-sm text-text-secondary">{query.error?.message ?? 'Loading reconciliation…'}</p>
@@ -113,7 +117,7 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
         </div>}
         <details className="rounded-md border border-border-subtle bg-bg-elevated px-4 py-3"><summary className={`cursor-pointer ${BANK_LABEL}`}>Sources, journal entries and match history</summary><div className="mt-3 space-y-3 text-sm">
           {data.imports.map((i) => <p className="break-all" key={i.id}>{i.file_name} · {i.sheet_name}<br /><span className="font-data text-xs text-text-muted">SHA-256 {i.source_sha256}</span></p>)}
-          {data.entries.map((entry) => <p key={entry.id}>{entry.kind} · fee <span className="font-data">{bankMoney(entry.fee_amount)}</span> · {canReadLedger && <Link className={`text-gold underline ${FOCUS_RING}`} to={`/backoffice/accounting/general-ledger?account_id=${rec.account_id}&start=${rec.period_start}&end=${rec.period_end}`}>View bank ledger</Link>} · <span className="font-data text-xs text-text-muted">{entry.journal_entry_id}</span></p>)}
+          {data.entries.map((entry) => <p key={entry.id}>{entry.kind} · fee <span className="font-data">{bankMoney(entry.fee_amount)}</span> · {canReadLedger && <Link className={`text-gold underline ${FOCUS_RING}`} to={`/backoffice/accounting/general-ledger?account_id=${rec.account_id}&start=${rec.period_start}&end=${rec.period_end}`}>View bank ledger</Link>} · <JournalEntryLink entryId={entry.journal_entry_id} entryNumber={entry.journal_entry_id ? entryNumbers.data?.get(entry.journal_entry_id) : undefined} resolveNumber={false} /></p>)}
           {data.matches.map((match) => <p key={match.id}><span className="font-data">{bankMoney(match.amount)}</span> · {match.bank_line_ids.length} bank / {match.gl_line_ids.length} ledger · {match.removed_at ? `Removed: ${match.removal_reason}` : 'Active'}</p>)}
           {data.match_history_truncated && <p>Only the 100 most recent associations are shown. Use the audit log for the full history; linked rows can still be unlinked from either panel.</p>}
           {rec.snapshot_sha256 && <p className="break-all font-data text-xs">Frozen snapshot SHA-256 {rec.snapshot_sha256}</p>}

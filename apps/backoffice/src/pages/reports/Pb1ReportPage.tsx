@@ -34,6 +34,8 @@ import { PairedBarsChart } from '@/features/reports/components/charts/PairedBars
 import { useReportPeriod, monthRange } from '@/features/reports/hooks/useReportPeriod.js';
 import { useAccountIdByCode } from '@/features/accounting/hooks/useAccountIdByCode.js';
 import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js';
+import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
+import { useAuthStore } from '@/stores/authStore.js';
 import { formatIdrCompact, formatIdrFull } from '@/features/reports/utils/chartColors.js';
 import { MONTH_NAMES, formatCount, shortDate } from '@/features/reports/utils/reportFigures.js';
 import {
@@ -88,6 +90,7 @@ export default function Pb1ReportPage(): JSX.Element {
 
   const { data, isLoading, error } = usePb1Report({ month, year });
   const { data: pb1PayableAccountId } = useAccountIdByCode('2110');
+  const canReadLedger = useAuthStore((s) => s.hasPermission('accounting.gl.read'));
 
   const titlePeriod = `${MONTH_NAMES[month - 1] ?? String(month)} ${year}`;
   const byDay       = data?.by_day ?? [];
@@ -231,7 +234,19 @@ export default function Pb1ReportPage(): JSX.Element {
                     {formatDateShortWita(String(d.day))}
                   </td>
                   <td className={NUM_CELL}>{formatIdrFull(d.taxable_base)}</td>
-                  <td className={NUM_CELL}>{formatIdrFull(d.pb1_collected)}</td>
+                  {/* Lot F2 (audit Finance) — le PB1 du jour mène au grand livre
+                      du compte 2110 (PB1 Payable) borné à ce jour : la preuve
+                      comptable du chiffre. Sans l'id du compte, le chiffre reste
+                      du texte. */}
+                  <td className={NUM_CELL}>
+                    <DrilldownLink
+                      entity="account"
+                      id={canReadLedger ? pb1PayableAccountId ?? '' : ''}
+                      filter={{ start: String(d.day).slice(0, 10), end: String(d.day).slice(0, 10) }}
+                      icon={false}
+                      label={formatIdrFull(d.pb1_collected)}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>

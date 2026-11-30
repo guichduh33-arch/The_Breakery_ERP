@@ -5,13 +5,15 @@
 // MANAGER+ can read. Audit log row written per change via the
 // `update_accounting_mapping` RPC family.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAuthStore } from '@/stores/authStore.js';
 import { useMappings, type MappingRow } from '@/features/accounting-mappings/hooks/useMappings.js';
 import { MappingEditDialog } from '@/features/accounting-mappings/components/MappingEditDialog.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { Button } from '@/components/BackofficeUi.js';
 import { ChevronRight } from 'lucide-react';
+import { useChartOfAccounts } from '@/features/accounting/hooks/useChartOfAccounts.js';
+import { AccountLedgerLink } from '@/features/accounting/components/AccountLedgerLink.js';
 
 export default function MappingsPage() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -19,6 +21,12 @@ export default function MappingsPage() {
   const canUpdate = hasPermission('accounting.mapping.update');
 
   const list = useMappings();
+  // Lot F2 — un mapping ne porte que le CODE ; le grand livre veut l'id.
+  const accounts = useChartOfAccounts();
+  const accountByCode = useMemo(
+    () => new Map((accounts.data ?? []).map((a) => [a.code, a])),
+    [accounts.data],
+  );
 
   const [editing, setEditing] = useState<MappingRow | undefined>(undefined);
 
@@ -71,7 +79,14 @@ export default function MappingsPage() {
               {list.data?.map((row) => (
                 <tr key={row.mapping_key} className="border-t border-border-subtle hover:bg-surface-4">
                   <td className="px-4 py-3 font-mono text-text-primary">{row.mapping_key}</td>
-                  <td className="px-4 py-3 font-mono">{row.account_code}</td>
+                  <td className="px-4 py-3">
+                    <AccountLedgerLink
+                      code={row.account_code}
+                      accountId={accountByCode.get(row.account_code)?.id}
+                      postable={accountByCode.get(row.account_code)?.is_postable ?? false}
+                      data-testid={`mapping-code-${row.mapping_key}`}
+                    />
+                  </td>
                   <td className="px-4 py-3">{row.account_name ?? '—'}</td>
                   <td className="px-4 py-3 text-text-secondary text-xs max-w-md">
                     {row.description ?? '—'}
