@@ -35,12 +35,14 @@ import { PeriodControl } from '@/features/reports/components/PeriodControl.js';
 import { ExportMenu } from '@/features/reports/components/ExportMenu.js';
 import { DeltaPct } from '@/features/reports/components/DeltaPct.js';
 import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
+import { useAuthStore } from '@/stores/authStore.js';
 import { PairedBarsChart } from '@/features/reports/components/charts/PairedBarsChart.js';
 import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
 import {
   useProfitLoss, type PnlLine, type ProfitLoss,
 } from '@/features/reports/hooks/useProfitLoss.js';
 import { formatIdrCompact, formatIdrFull } from '@/features/reports/utils/chartColors.js';
+import { pnlBucketLines, type PnlBucket } from '@/features/reports/utils/pnlBuckets.js';
 import { formatPct1, pctChange, periodLabel, sharePct } from '@/features/reports/utils/reportFigures.js';
 
 const pnlLineColumns: CsvColumn<PnlLine>[] = [
@@ -85,6 +87,9 @@ interface KpiDescriptor {
 export default function ProfitLossPage(): JSX.Element {
   const period = useReportPeriod();
   const { start, end, compareRange } = period;
+  // Lot F2 — le grand livre est gardé par `accounting.gl.read` ; sans ce droit,
+  // un code reste du texte plutôt qu'un lien qui rebondit.
+  const canReadLedger = useAuthStore((s) => s.hasPermission('accounting.gl.read'));
 
   // Deux appels : la fenêtre ET la précédente. Sans la seconde requête, la
   // promesse « chaque chiffre porte sa comparaison » serait décorative.
@@ -188,13 +193,32 @@ export default function ProfitLossPage(): JSX.Element {
 
   /** Ligne de poste — indentée, discrète, et sans delta : la comparaison vit
    *  au niveau des sous-totaux, seul palier où elle se lit. */
-  const item = (label: string, value: number): JSX.Element => (
-    <tr key={label}>
-      <td className="py-1 pl-6 text-xs text-text-secondary">{label}</td>
+  //
+  // Lot F2 (audit Finance) — chaque poste nomme les comptes qui le composent,
+  // et chaque code ouvre son grand livre sur la période : le chiffre mène à sa
+  // preuve. Les SOUS-TOTAUX (Revenue, COGS, Gross profit, Operating expenses,
+  // Net profit) n'ont pas de lien propre : ce sont des sommes des postes
+  // liés juste en dessous.
+  const item = (label: string, value: number, bucket: PnlBucket): JSX.Element => {
+    const accounts = pnlBucketLines(bucket, data?.lines ?? []);
+    return (
+    <tr key={label} data-testid={`pnl-item-${bucket}`}>
+      <td className="py-1 pl-6 text-xs text-text-secondary">
+        {label}
+        {accounts.length > 0 && (
+          <span className="ml-2 inline-flex flex-wrap gap-x-1.5 font-data">
+            {accounts.map((a) => (canReadLedger
+              ? <DrilldownLink key={a.account_id} entity="account" id={a.account_id} label={a.code} filter={{ start, end }} icon={false} />
+              : <span key={a.account_id}>{a.code}</span>
+            ))}
+          </span>
+        )}
+      </td>
       <td className="py-1 text-right font-data text-xs tabular-nums">{fmt(value)}</td>
       {showDelta && <td />}
     </tr>
-  );
+    );
+  };
 
   return (
     <ReportShell
@@ -270,7 +294,7 @@ export default function ProfitLossPage(): JSX.Element {
                   </td>
                 )}
               </tr>
-              {REVENUE_ITEMS.map((k) => item(capitalize(k), data?.revenue[k] ?? 0))}
+              {REVENUE_ITEMS.map((k) => item(capitalize(k), data?.revenue[k] ?? 0, `revenue.${k}`))}
 
               <tr className="border-b border-border-subtle">
                 <td className="py-2 font-medium">COGS</td>
@@ -281,7 +305,7 @@ export default function ProfitLossPage(): JSX.Element {
                   </td>
                 )}
               </tr>
-              {COGS_ITEMS.map((k) => item(capitalize(k), data?.cogs[k] ?? 0))}
+              {COGS_ITEMS.map((k) => item(capitalize(k), data?.cogs[k] ?? 0, `cogs.${k}`))}
 
               {/* Sous-total intermédiaire : teinte neutre. L'or ne descend pas
                   ici — il est réservé au total de l'état. */}
@@ -304,7 +328,7 @@ export default function ProfitLossPage(): JSX.Element {
                   </td>
                 )}
               </tr>
-              {OPEX_ITEMS.map((k) => item(OPEX_LABELS[k], data?.opex[k] ?? 0))}
+              {OPEX_ITEMS.map((k) => item(OPEX_LABELS[k], data?.opex[k] ?? 0, `opex.${k}`))}
 
               {/* Pied sur papier inerte (DESIGN.md § Tableaux) — le `border-t-2`
                   porte la séparation, l'or ne remplit rien. */}
@@ -344,13 +368,15 @@ export default function ProfitLossPage(): JSX.Element {
               {(data?.lines ?? []).map((l) => (
                 <tr key={l.code} className="border-b border-border-subtle">
                   <td className="py-2">
-                    <DrilldownLink
-                      entity="account"
-                      id={l.account_id}
-                      label={l.code}
-                      filter={{ start, end }}
-                      icon={false}
-                    />
+                    {canReadLedger ? (
+                      <DrilldownLink
+                        entity="account"
+                        id={l.account_id}
+                        label={l.code}
+                        filter={{ start, end }}
+                        icon={false}
+                      />
+                    ) : l.code}
                   </td>
                   <td className="py-2">{l.name}</td>
                   <td className={NUM_CELL}>{fmt(l.debit)}</td>

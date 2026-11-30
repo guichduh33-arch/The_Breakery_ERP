@@ -110,9 +110,13 @@ Perms seedées : `zreports.{read, sign, void}` — `void` réservée ADMIN/SUPER
 ### Drill-down navigation
 
 `buildDrilldownUrl(entity, id, filter?)` — le type `DrilldownEntity` de `buildDrilldownUrl.ts` fait foi pour la liste des entités. Trois familles de cibles :
-- **détail** (`product`, `user`, `supplier`, `expense`, `purchase_order`, `customer`, `order`, `recipe`) — id requis
-- **liste filtrée par id** (`category`, `account`)
-- **filter-only** (`order_list`, `b2b_invoices`, `cash_treasury`) — id ignoré, URL = route de base + params
+- **détail** (ex. `order`, `expense`, `purchase_order`, `b2b_order`, `fixed_asset`) — id requis
+- **liste filtrée par id** (`category`, `account`, `journal_entry` → journal avec `?entry=`)
+- **filter-only** (ex. `order_list`, `b2b_invoices`, `cash_treasury`, `journal`, `profit_loss`) — id ignoré, URL = route de base + params
+
+De l'écriture à sa pièce : `resolveJeSourceEntity` (règle par `reference_type`,
+refus motivé quand aucune page n'existe) et, dans le tiroir d'écriture,
+`useJeSourceTarget` pour les références intermédiaires (remboursement → commande).
 
 Retourne `null` si combo non viable → `DrilldownLink` affiche texte brut.
 

@@ -34,6 +34,7 @@ import { KpiBand } from '@/features/reports/components/KpiBand.js';
 import { PeriodControl } from '@/features/reports/components/PeriodControl.js';
 import { ExportMenu } from '@/features/reports/components/ExportMenu.js';
 import { DeltaPct } from '@/features/reports/components/DeltaPct.js';
+import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
 import { PairedBarsChart } from '@/features/reports/components/charts/PairedBarsChart.js';
 import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
 import { useCashFlow, type CashFlow } from '@/features/reports/hooks/useCashFlow.js';
@@ -277,7 +278,14 @@ export default function CashFlowPage(): JSX.Element {
               </tr>
               {OPERATING_ITEMS.map(([label, key]) => (
                 <tr key={key}>
-                  <td className="py-1 pl-6 text-xs text-text-secondary">{label}</td>
+                  <td className="py-1 pl-6 text-xs text-text-secondary">
+                    {/* Lot F2 — le bénéfice net se prouve dans le P&L de la même
+                        période. Les autres postes regroupent des familles de
+                        comptes que la RPC ne détaille pas : voir la note. */}
+                    {key === 'net_profit'
+                      ? <DrilldownLink entity="profit_loss" id="" filter={{ start, end }} icon={false} label={label} />
+                      : label}
+                  </td>
                   <td className="py-1 text-right font-data text-xs tabular-nums">
                     {fmt(data?.operating[key] ?? 0)}
                   </td>
@@ -348,6 +356,10 @@ export default function CashFlowPage(): JSX.Element {
             </tbody>
           </table>
         </div>
+        <p className="mt-2 text-xs text-text-muted" data-testid="cf-detail-note">
+          Net profit opens the Profit &amp; Loss for this period. The other lines group
+          account families; this report does not return their account detail yet.
+        </p>
       </PanelCard>
     </ReportShell>
   );

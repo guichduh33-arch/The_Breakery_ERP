@@ -121,7 +121,8 @@ function renderPage() {
 
 beforeEach(() => {
   // On seede la permission d'export : ce fichier teste le CÂBLAGE, pas le RBAC.
-  useAuthStore.setState({ permissions: ['reports.export'] });
+  // Lot F2 : le lien de facture vers la fiche B2B exige `b2b.read`.
+  useAuthStore.setState({ permissions: ['reports.export', 'b2b.read'] });
   mockRpc.mockReset();
   sessionStorage.clear();
   reportPayload = REPORT_DATA;
@@ -174,7 +175,7 @@ describe('ArAgingPage smoke', () => {
     expect(caveat).toHaveTextContent(/cached balance/i);
   });
 
-  it('lists open invoices with settled amounts and an order drill-down', async () => {
+  it('lists open invoices with settled amounts and a B2B order drill-down', async () => {
     renderPage();
     await screen.findAllByText('INV-0197');
     const panel = screen.getByTestId('ar-invoices-table');
@@ -183,7 +184,8 @@ describe('ArAgingPage smoke', () => {
     expect(panel).toHaveTextContent(/180\.000/);   // outstanding
     expect(panel).toHaveTextContent('70 d late');
     expect(within(panel).getByRole('link', { name: 'INV-0197' }))
-      .toHaveAttribute('href', expect.stringContaining('/backoffice/orders'));
+      // Lot F2 — la facture ouvre la fiche B2B, plus la fiche commande Sales.
+      .toHaveAttribute('href', expect.stringContaining('/backoffice/b2b/orders/'));
     // Sans invoice_number, l'order_number fait foi.
     expect(panel).toHaveTextContent('B2B-0214');
   });

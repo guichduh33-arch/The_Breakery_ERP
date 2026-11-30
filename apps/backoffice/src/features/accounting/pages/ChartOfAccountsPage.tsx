@@ -16,6 +16,7 @@ import {
 import { useUpdateAccountActive } from '@/features/accounting/hooks/useUpdateAccountActive.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { AccountLedgerLink } from '@/features/accounting/components/AccountLedgerLink.js';
 
 const CLASS_LABELS: Record<number, string> = {
   1: 'Asset',
@@ -179,7 +180,10 @@ export default function ChartOfAccountsPage(): JSX.Element {
                   data-testid={`coa-row-${row.code}`}
                   className="border-t border-border-subtle"
                 >
-                  <td className="px-3 py-2 font-mono text-xs">{row.code}</td>
+                  {/* Lot F2 — le code ouvre le grand livre du compte. */}
+                  <td className="px-3 py-2 text-xs">
+                    <AccountLedgerLink code={row.code} accountId={row.id} postable={row.is_postable} data-testid={`coa-code-${row.code}`} />
+                  </td>
                   <td className="px-3 py-2">{row.name}</td>
                   <td className="px-3 py-2 text-xs text-text-secondary">
                     {CLASS_LABELS[row.account_class] ?? row.account_class}

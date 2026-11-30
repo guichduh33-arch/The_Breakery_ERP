@@ -36,3 +36,12 @@ export const JOURNAL_SOURCE_OPTIONS: readonly JournalSourceOption[] = [
   { value: 'fixed_asset_depreciation', label: 'Depreciation' },
   { value: 'fixed_asset_disposal',     label: 'Asset disposal' },
 ];
+
+/**
+ * Libellé d'une famille d'émetteur. Une valeur hors liste (admise par la
+ * contrainte, pas encore relevée ici) s'affiche telle quelle : on ne la
+ * renomme pas au hasard.
+ */
+export function journalSourceLabel(referenceType: string): string {
+  return JOURNAL_SOURCE_OPTIONS.find((o) => o.value === referenceType)?.label ?? referenceType;
+}

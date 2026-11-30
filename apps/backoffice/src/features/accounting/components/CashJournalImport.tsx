@@ -4,6 +4,7 @@ import { Button, Card, Input } from '@breakery/ui';
 import type { Json } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase.js';
 import { useAuthStore } from '@/stores/authStore.js';
+import { JournalEntryLink } from './JournalEntryLink.js';
 import { parseCashImportFile, parseCashImportPreview, parseCashImportResult, type CashImportPreview } from './cashJournalImportContract.js';
 const money = (value: number) => new Intl.NumberFormat('id-ID').format(value);
 
@@ -87,7 +88,7 @@ export function CashJournalImport() {
           <div className="max-h-96 overflow-auto">
             {preview.rows.map((r) => <details key={r.source_key} className="border-b border-border-subtle py-2">
               <summary>{r.date} · {r.description} · {r.state}{r.total !== undefined ? ` · IDR ${money(r.total)}` : ''}</summary>
-              <p className="text-xs text-text-muted">Source: {r.source_key}{r.corrects_je_id ? ` · Corrects journal: ${r.corrects_je_id}` : ''}</p>
+              <p className="text-xs text-text-muted">Source: {r.source_key}{r.corrects_je_id ? <> · Corrects journal: <JournalEntryLink entryId={r.corrects_je_id} /></> : null}</p>
               {r.lines?.map((l, i) => <p key={i} className="text-sm tabular-nums">{l.account_code} — {l.account_name}: debit {money(l.debit)}, credit {money(l.credit)}</p>)}
             </details>)}
           </div>

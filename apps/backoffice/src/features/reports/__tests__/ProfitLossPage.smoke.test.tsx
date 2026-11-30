@@ -102,7 +102,8 @@ function boundsQueried(): { p_date_start: string; p_date_end: string }[] {
 }
 
 beforeEach(() => {
-  useAuthStore.setState({ permissions: ['reports.export'] });
+  // Lot F2 : le lien d'un code vers le grand livre exige `accounting.gl.read`.
+  useAuthStore.setState({ permissions: ['reports.export', 'accounting.gl.read'] });
   mockRpc.mockClear();
   sessionStorage.clear();
   payload = pnlPayload();

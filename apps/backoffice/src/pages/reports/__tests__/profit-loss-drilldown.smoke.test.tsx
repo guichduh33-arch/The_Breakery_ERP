@@ -15,6 +15,7 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProfitLossPage from '../ProfitLossPage.js';
+import { useAuthStore } from '@/stores/authStore.js';
 
 vi.mock('@/features/reports/hooks/useProfitLoss.js', () => ({
   PROFIT_LOSS_QK: ['reports', 'profit-loss'],
@@ -53,7 +54,9 @@ Object.defineProperty(globalThis, 'ResizeObserver', {
   configurable: true, writable: true, value: StubResizeObserver,
 });
 
-function renderPage() {
+// Lot F2 : les liens vers le grand livre exigent `accounting.gl.read`.
+function renderPage(permissions: string[] = ['accounting.gl.read']) {
+  useAuthStore.setState({ permissions: permissions });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -74,5 +77,21 @@ describe('ProfitLossPage drilldown', () => {
     expect(href).toContain('account_id=acc-xyz');
     expect(href).toMatch(/[?&]start=\d{4}-\d{2}-\d{2}/);
     expect(href).toMatch(/[?&]end=\d{4}-\d{2}-\d{2}/);
+  });
+
+  // Lot F2 (audit Finance) — le poste nomme ses comptes, chacun lié au grand livre.
+  it('T2 a statement item lists its accounts, each linked to the general ledger', () => {
+    renderPage();
+    const sales = screen.getByTestId('pnl-item-revenue.sales');
+    expect(within(sales).getByRole('link', { name: '4100' }).getAttribute('href'))
+      .toBe('/backoffice/accounting/general-ledger?account_id=acc-xyz&start=2026-05-01&end=2026-05-26');
+    // Un poste sans compte sur la période n'invente aucun lien.
+    expect(within(screen.getByTestId('pnl-item-opex.rent')).queryByRole('link')).toBeNull();
+  });
+
+  it('T3 without accounting.gl.read the codes stay text, never a link that bounces', () => {
+    renderPage([]);
+    expect(within(screen.getByTestId('pnl-item-revenue.sales')).getByText('4100').closest('a')).toBeNull();
+    expect(within(screen.getByTestId('pnl-account-detail')).queryByRole('link')).toBeNull();
   });
 });

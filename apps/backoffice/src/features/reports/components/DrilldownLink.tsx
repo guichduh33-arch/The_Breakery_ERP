@@ -7,6 +7,7 @@
 import type { JSX, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
+import { FOCUS_RING } from '@/components/focusRing.js';
 import {
   buildDrilldownUrl,
   type DrilldownEntity,
@@ -24,8 +25,9 @@ export interface DrilldownLinkProps {
 
 // `text-foreground` n'est pas une famille du preset : le lien héritait donc de
 // la couleur du texte courant. DESIGN.md § Colors donne l'or aux liens.
+// Lot F2 — l'anneau de focus manquait : ces liens se multiplient au clavier.
 const BASE_CLS =
-  'inline-flex items-center gap-1 text-gold underline-offset-2 hover:underline';
+  `inline-flex items-center gap-1 rounded-sm text-gold underline-offset-2 hover:underline ${FOCUS_RING}`;
 
 export function DrilldownLink({
   entity,

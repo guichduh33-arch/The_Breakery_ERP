@@ -8,6 +8,7 @@ import { useMemo, useState, type JSX } from 'react';
 import { Input, Select, Dialog, DialogDescription } from '@breakery/ui';
 import { Button, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/BackofficeUi.js';
 import { formatCurrency } from '@breakery/utils';
+import { JournalEntryLink } from './JournalEntryLink.js';
 import { useFiscalPeriods } from '../hooks/useFiscalPeriods.js';
 import {
   useCloseFiscalYear,
@@ -101,7 +102,7 @@ export function AnnualCloseModal({ onClose }: { onClose: () => void }): JSX.Elem
                   <span className="font-mono">{formatCurrency(Math.abs(result.net_result))}</span>
                 </div>
                 <div className="text-xs text-text-secondary">
-                  Journal entry <span className="font-mono">{result.entry_number}</span>
+                  Journal entry <JournalEntryLink entryNumber={result.entry_number} entryId={result.je_id} data-testid="ac-je-link" />
                   {' • '}{result.periods_seeded_next_year} periods of {result.fiscal_year + 1} seeded
                 </div>
               </div>

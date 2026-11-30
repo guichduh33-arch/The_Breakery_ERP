@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { CashJournalImport } from '../components/CashJournalImport.js';
 
 const state = vi.hoisted(() => ({ rpc: vi.fn(), allowed: true }));
@@ -17,7 +18,8 @@ const report = {
 };
 function mount() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <CashJournalImport />
+    {/* Lot F2 : l'écriture corrigée est un lien vers le journal. */}
+    <MemoryRouter><CashJournalImport /></MemoryRouter>
   </QueryClientProvider>);
 }
 async function upload(text = JSON.stringify(payload)) {
@@ -42,7 +44,11 @@ describe('cash journal import', () => {
     mount(); fireEvent.click(screen.getByRole('button', { name: 'Import reconciled cash journals' }));
     await upload();
     expect(screen.getByRole('table', { name: 'Import account impacts' })).toHaveTextContent('Petty Cash');
-    expect(screen.getByText(/Corrects journal: original-je/)).toBeInTheDocument();
+    // Lot F2 : l'écriture corrigée s'ouvre au journal, l'identifiant brut ne s'affiche plus.
+    expect(screen.getByText(/Corrects journal:/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open journal entry' }))
+      .toHaveAttribute('href', '/backoffice/accounting/journal-entries?entry=original-je');
+    expect(screen.queryByText(/original-je/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Post 1 journal entries' })).toBeDisabled();
     expect(state.rpc).toHaveBeenCalledWith('preview_cash_journal_import_v3', { p_payload: payload });
   });

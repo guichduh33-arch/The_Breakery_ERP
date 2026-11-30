@@ -5,14 +5,17 @@ import { useMemo, type JSX } from 'react';
 import { Sheet, SheetDescription } from '@breakery/ui';
 import { SheetContent, SheetHeader, SheetTitle } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { formatCurrency } from '@breakery/utils';
+import { formatCurrency, formatDate } from '@breakery/utils';
+import { journalSourceLabel } from '../utils/journalSources.js';
 import { useJournalEntryLines } from '../hooks/useJournalEntryLines.js';
 import type { JournalEntryRow } from '../hooks/useJournalEntries.js';
 import { useEntityNames } from '../hooks/useEntityNames.js';
-import { resolveJeSourceEntity } from '../utils/resolveJeSourceEntity.js';
+import { useJeSourceTarget } from '../hooks/useJeSourceTarget.js';
 import { collectUuids } from '../utils/journalDescription.js';
 import { ResolvedDescription } from './ResolvedDescription.js';
 import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
+import { canOpenDrilldown } from '@/features/reports/utils/drilldownPermission.js';
+import { useAuthStore } from '@/stores/authStore.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { errorDetailText } from '@/components/errorDetailText.js';
 
@@ -22,6 +25,15 @@ export interface JournalEntryDetailDrawerProps {
 }
 
 const fmt = formatCurrency;
+
+// Lot F2 (audit Finance) — le tiroir rendait le statut brut (« posted »).
+// Valeurs de la contrainte CHECK de `journal_entries.status`, relue le
+// 2026-11-30 : draft, posted, locked. Une valeur inconnue s'affiche telle quelle.
+const STATUS_LABEL: Readonly<Record<string, string>> = {
+  draft:  'Draft',
+  posted: 'Posted',
+  locked: 'Locked (period closed)',
+};
 
 const LINE_HEAD: readonly { label: string; right: boolean }[] = [
   { label: 'Account',     right: false },
@@ -47,10 +59,14 @@ export function JournalEntryDetailDrawer({
     [entry?.description, lines.data],
   );
   const names = useEntityNames(uuids);
+  // Lot F2 — la pièce se résout aussi à travers une ligne intermédiaire
+  // (remboursement → commande, réception → bon de commande).
+  const resolved = useJeSourceTarget(entry?.reference_type ?? null, entry?.reference_id ?? null).target;
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  // Un lien vers une page refusée est un piège : sans le droit, le libellé reste du texte.
+  const source = resolved !== null && canOpenDrilldown(resolved.entity, hasPermission) ? resolved : null;
 
   if (entry === null) return null;
-
-  const source = resolveJeSourceEntity(entry.reference_type, entry.reference_id);
 
   return (
     <Sheet open={true} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -58,7 +74,7 @@ export function JournalEntryDetailDrawer({
         <SheetHeader>
           <SheetTitle className="font-mono text-base">{entry.entry_number}</SheetTitle>
           <SheetDescription>
-            {entry.entry_date} —{' '}
+            <span className="font-data tabular-nums">{formatDate(entry.entry_date)}</span> —{' '}
             {entry.description === null || entry.description === ''
               ? '(no description)'
               : <ResolvedDescription text={entry.description} names={names} />}
@@ -71,13 +87,13 @@ export function JournalEntryDetailDrawer({
             <DrilldownLink
               entity={source.entity}
               id={source.id}
-              label={<span className="font-mono">{entry.reference_type}</span>}
+              label={entry.reference_type === null ? '—' : journalSourceLabel(entry.reference_type)}
               icon={false}
             />
           ) : (
-            <span className="font-mono">{entry.reference_type ?? '—'}</span>
+            <span>{entry.reference_type === null ? '—' : journalSourceLabel(entry.reference_type)}</span>
           )}
-          {' · '}Status: <span className="font-mono">{entry.status}</span>
+          {' · '}Status: <span data-testid="je-drawer-status">{STATUS_LABEL[entry.status] ?? entry.status}</span>
         </div>
 
         <div className="mt-6">
@@ -128,9 +144,19 @@ export function JournalEntryDetailDrawer({
                   {lines.data.map((line) => (
                     <tr key={line.id} className="border-t border-border-subtle">
                       <td className="px-2 py-2">
-                        <span className="font-mono text-xs text-text-secondary">{line.account_code}</span>
-                        {' '}
-                        <span>{line.account_name}</span>
+                        {/* Lot F2 — le compte ouvre son grand livre, borné au
+                            jour de l'écriture : on y voit la ligne et ses voisines. */}
+                        <DrilldownLink
+                          entity="account"
+                          id={line.account_id}
+                          filter={{ start: entry.entry_date, end: entry.entry_date }}
+                          icon={false}
+                          label={<>
+                            <span className="font-mono text-xs">{line.account_code}</span>
+                            {' '}
+                            <span>{line.account_name}</span>
+                          </>}
+                        />
                       </td>
                       {/* `whitespace-nowrap` : « Rp 4.850.000 » se coupait au
                           « Rp » dans un tiroir déjà étroit. */}

@@ -41,6 +41,8 @@ import {
   useArAging, type ArAgingInvoiceRow, type ArBucket,
 } from '@/features/reports/hooks/useArAging.js';
 import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js';
+import { canOpenDrilldown } from '@/features/reports/utils/drilldownPermission.js';
+import { useAuthStore } from '@/stores/authStore.js';
 import {
   CHART_1, CHART_2, CHART_3, CHART_4, TEXT_INERT,
   formatIdrCompact, formatIdrFull,
@@ -97,6 +99,7 @@ function LatePill({ daysLate }: { daysLate: number }): JSX.Element {
 }
 
 export default function ArAgingPage(): JSX.Element {
+  const hasPermission = useAuthStore((s) => s.hasPermission);
   const report = useArAging();
   const summary   = report.data?.summary;
   const invoices  = report.data?.invoices ?? [];
@@ -306,7 +309,9 @@ export default function ArAgingPage(): JSX.Element {
                 </thead>
                 <tbody>
                   {invoices.slice(0, INVOICES_SHOWN).map((inv) => {
-                    const url = buildDrilldownUrl('order', inv.invoice_id);
+                    // Lot F2 — la facture ouvre la fiche B2B (invoice_id = orders.id),
+                    // plus la fiche commande des ventes.
+                    const url = canOpenDrilldown('b2b_order', hasPermission) ? buildDrilldownUrl('b2b_order', inv.invoice_id) : null;
                     return (
                       <tr key={inv.invoice_id} className="border-b border-border-subtle">
                         <td className="py-2">{inv.customer_name}</td>
