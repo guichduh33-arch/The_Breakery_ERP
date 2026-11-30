@@ -13,6 +13,11 @@ import type { PermissionCode } from '@breakery/supabase';
 import DashboardPage from '@/pages/Dashboard.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import type { DashboardOverview } from '@/features/dashboard/hooks/useDashboardOverview.js';
+import { resetJournalMargin } from '@/features/dashboard/__tests__/journalMarginMock.js';
+
+// Lot F6-02 (D3) : marge du P&L remplacée par un état de test (aucun réseau).
+vi.mock('@/features/dashboard/hooks/useJournalGrossMargin.js', async () =>
+  (await import('@/features/dashboard/__tests__/journalMarginMock.js')).journalMarginModule());
 
 // Précharger les vrais graphes lazy avant les assertions : transformer recharts
 // à froid sous la charge de la suite dépassait le délai de findByText.
@@ -27,6 +32,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   cleanup();
+  resetJournalMargin();
   useAuthStore.setState({
     user: { id: 'u-1', full_name: 'Mamat', role_code: 'OWNER', employee_code: 'E1' },
     sessionToken: 'tok',
@@ -178,16 +184,19 @@ describe('DashboardPage — écran 1c', () => {
   });
 
   it('renders the gross margin in POINTS, never as a relative change', () => {
-    grant('reports.financial.read');
+    grant('reports.financial.read', 'reports.statements.read');
+    resetJournalMargin({ hasJournal: false }); // estimation : ses comparaisons
     renderWith(overviewFixture());
     // 1,4pt, pas 1,4% : comparer deux taux en relatif est le rapport faux type.
     expect(screen.getByTestId('kpi-gross-margin')).toHaveTextContent('1,4pt');
   });
 
   it('keeps the gross-margin figure without the explanatory paragraph', () => {
-    grant('reports.financial.read');
+    grant('reports.financial.read', 'reports.statements.read');
     renderWith(overviewFixture());
-    expect(screen.getByTestId('kpi-gross-margin')).toHaveTextContent('61,8%');
+    // Session clôturée : le P&L (57,0 % du mock) remplace l'estimation (61,8 %).
+    expect(screen.getByTestId('kpi-gross-margin')).toHaveTextContent('57,0%');
+    expect(screen.getByTestId('kpi-gross-margin')).not.toHaveTextContent('61,8');
     expect(screen.queryByText(/Gross margin uses the current cost price/i)).not.toBeInTheDocument();
   });
 
@@ -373,10 +382,9 @@ describe('DashboardPage — un chiffre remonte à son origine', () => {
     expect(href('kpi-cash-on-hand')).toBe('/backoffice/accounting/cash');
   });
 
-  // Les deux tuiles sans cible FIDÈLE restent muettes. « Customers » compte les
-  // acheteurs distincts d'une journée, qu'aucun écran ne liste ; « Gross margin »
-  // est calculée au coût courant quand le rapport l'est au COGS/WAC — cliquer
-  // 61,8 % pour atterrir sur un autre nombre serait pire que ne rien offrir.
+  // La tuile sans cible FIDÈLE reste muette. « Customers » compte les
+  // acheteurs distincts d'une journée, qu'aucun écran ne liste. « Gross margin »
+  // sans accès au P&L reste muette aussi (lien D3 : dashboardKpiStrip.test).
   it('leaves a tile inert rather than pointing it at a different number', () => {
     grant('reports.sales.read', 'orders.read', 'accounting.cash.read');
     renderWith(overviewFixture());

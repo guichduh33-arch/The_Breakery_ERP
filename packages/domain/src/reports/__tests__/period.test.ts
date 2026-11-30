@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { previousPeriod, formatDelta } from '../period.js';
+import { previousPeriod, formatDelta, samePeriodLastYear } from '../period.js';
 
 describe('previousPeriod', () => {
   it('shifts a calendar month back', () => {
@@ -60,5 +60,25 @@ describe('formatDelta', () => {
   it('keeps abs and sign meaningful on a negative base', () => {
     expect(formatDelta(-50, -100).abs).toBe(50);
     expect(formatDelta(-50, -100).sign).toBe(1);
+  });
+});
+
+// Lot F6-08 (audit Finance 2026-11-30) — comparaison « même période N-1 ».
+describe('samePeriodLastYear', () => {
+  it('shifts a window back one year, day for day', () => {
+    expect(samePeriodLastYear('2026-11-03', '2026-11-30'))
+      .toEqual({ start: '2025-11-03', end: '2025-11-30' });
+  });
+
+  it('keeps a full month a full month, February included', () => {
+    expect(samePeriodLastYear('2025-02-01', '2025-02-28'))
+      .toEqual({ start: '2024-02-01', end: '2024-02-29' });
+    expect(samePeriodLastYear('2024-02-01', '2024-02-29'))
+      .toEqual({ start: '2023-02-01', end: '2023-02-28' });
+  });
+
+  it('lands a 29 February on the 28th', () => {
+    expect(samePeriodLastYear('2024-02-29', '2024-02-29'))
+      .toEqual({ start: '2023-02-28', end: '2023-02-28' });
   });
 });

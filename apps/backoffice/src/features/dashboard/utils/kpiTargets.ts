@@ -7,8 +7,8 @@
 // Ce module donne à chaque tuile la page qui PORTE sa mesure, avec la MÊME
 // fenêtre temporelle — une tuile du jour ouvre le jour, pas les 30 derniers.
 //
-// Trois règles gouvernent la table ci-dessous, et la troisième explique les
-// deux `null` :
+// Trois règles gouvernent la table ci-dessous, et la troisième explique le
+// `null` restant :
 //
 //  1. La cible porte la même fenêtre que la tuile. Les pages de rapport lisent
 //     `start`/`end` en URL-state (`useUrlState`, convention S57), la liste des
@@ -24,14 +24,16 @@
 //         anonymes exclus ». Aucun écran ne liste les acheteurs d'une journée :
 //         la fiche clients n'a aucun filtre de date (elle n'appelle même pas
 //         `useSearchParams`). Rien à ouvrir sans mentir.
-//       · `gross_margin` — la tuile est calculée au COÛT COURANT (réserve
-//         gravée dans la migration 20260806000001, rappelée sous la bande) ;
-//         le rapport « Gross Margin » calcule au COGS/WAC. Deux méthodes, deux
-//         nombres. Cliquer sur 61,8 % pour atterrir sur 58,2 % est exactement
-//         le lien qui ment.
+//
+// Lot F6-02 (décision D3 de Mamat, 2026-11-30) — `gross_margin` n'est plus
+// une exception : la tuile était calculée au COÛT COURANT et aucun écran ne
+// portait ce nombre. Elle affiche désormais la marge brute du P&L (journal) et
+// mène au P&L du même jour, qui montre exactement ce taux (gross profit ÷
+// revenue). La page « Gross margin », elle, reste au coût courant et le dit.
 
 import type { PermissionCode } from '@breakery/supabase';
 import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js';
+import { FINANCE_ROUTES } from '@/layouts/financeAccess.js';
 
 export interface KpiTarget {
   /** Destination, fenêtre temporelle de la tuile comprise. */
@@ -112,8 +114,14 @@ export function buildKpiTargets(today: string): KpiTargets {
       hint: 'Open Daily Sales for today',
     },
 
-    // Voir règle 3 en tête de fichier.
-    gross_margin: null,
+    // Même nombre que la tuile : le P&L du jour (D3). La route exige aussi
+    // `reports.financial.read` ; la tuile n'est active qu'avec l'accès complet
+    // au P&L (`canAccess(FINANCE_ACCESS.profitLoss)` dans la bande).
+    gross_margin: {
+      href: withWindow(FINANCE_ROUTES.profitLoss, today, today),
+      permission: 'reports.statements.read',
+      hint: 'Open the profit & loss for today',
+    },
 
     // Solde, pas un flux : aucune fenêtre à transmettre. Entité `cash_treasury`
     // du helper de drill-down.

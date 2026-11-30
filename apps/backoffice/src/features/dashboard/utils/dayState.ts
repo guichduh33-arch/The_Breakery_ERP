@@ -19,6 +19,7 @@
 //    petit matin.
 
 import type { DashboardKpis } from '../hooks/useDashboardOverview.js';
+import type { MarginTile } from './marginTile.js';
 
 /**
  * Mention posée sous la bande à la place des sept comparaisons. Une phrase, une
@@ -48,11 +49,24 @@ export function hasNoSalesYetToday(kpis: DashboardKpis | null): boolean {
  * est négatif) reste un tiret dans sa tuile : c'est un fait sur cette mesure-là,
  * pas sur la période.
  */
+//
+// Lot F6-02 (D3 révisée) — la marge entre dans ce test par la source que la
+// tuile AFFICHE (`margin`, voir `marginTile.ts`) : estimation au coût courant
+// avec ses comparaisons, ou P&L partiel sans comparaison. Sans `margin`, on
+// retombe sur les comparaisons de l'estimation servie par la RPC.
 export function hasNoComparisonBase(
   kpis: DashboardKpis | null,
   slot: 'yesterday' | 'd7',
+  margin?: MarginTile | null,
 ): boolean {
   if (kpis === null) return false;
+  const marginDelta = (fromRpc: number | null): number | null => {
+    if (margin === undefined || margin === null) {
+      return kpis.gross_margin.restricted === true ? null : fromRpc;
+    }
+    if (!margin.showDeltas) return null;
+    return slot === 'yesterday' ? margin.vsYesterdayPt : margin.vsD7Pt;
+  };
   const deltas =
     slot === 'yesterday'
       ? [
@@ -61,7 +75,7 @@ export function hasNoComparisonBase(
           kpis.customers.vs_yesterday,
           kpis.items_sold.vs_yesterday,
           kpis.avg_basket.vs_yesterday,
-          kpis.gross_margin.restricted === true ? null : kpis.gross_margin.vs_yesterday_pt,
+          marginDelta(kpis.gross_margin.vs_yesterday_pt),
         ]
       : [
           kpis.net_revenue.vs_d7,
@@ -69,7 +83,7 @@ export function hasNoComparisonBase(
           kpis.customers.vs_d7,
           kpis.items_sold.vs_d7,
           kpis.avg_basket.vs_d7,
-          kpis.gross_margin.restricted === true ? null : kpis.gross_margin.vs_d7_pt,
+          marginDelta(kpis.gross_margin.vs_d7_pt),
         ];
   return deltas.every((d) => d === null);
 }

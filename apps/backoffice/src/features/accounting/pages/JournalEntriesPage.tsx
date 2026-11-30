@@ -5,9 +5,8 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Input, Select, useDebouncedValue } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
-import { SectionLabel } from '@/components/SectionLabel.js';
-import { formatCurrency, formatDateMediumWita, formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
-import { Plus } from 'lucide-react';
+import { formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
+import { Download, Plus } from 'lucide-react';
 import {
   useJournalEntries,
   type JournalEntryRow,
@@ -18,31 +17,21 @@ import { usePostableAccounts } from '@/features/accounting/hooks/usePostableAcco
 import { collectUuids } from '@/features/accounting/utils/journalDescription.js';
 import { JOURNAL_SOURCE_OPTIONS } from '@/features/accounting/utils/journalSources.js';
 import { formatAccountLabel, journalSourceLabel } from '@/features/accounting/utils/financeLabels.js';
-import type { GlossaryKey } from '@/features/accounting/utils/glossary.js';
-import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
-import { ResolvedDescription } from '@/features/accounting/components/ResolvedDescription.js';
 import { JournalEntryDetailDrawer } from '@/features/accounting/components/JournalEntryDetailDrawer.js';
 import { CreateManualJEModal } from '@/features/accounting/components/CreateManualJEModal.js';
+import { JournalEntriesTable } from '@/features/accounting/components/JournalEntriesTable.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { useListParams } from '@/hooks/useListParams.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { errorDetailText } from '@/components/errorDetailText.js';
-import { FOCUS_RING } from '@/components/focusRing.js';
-import { TOOLBAR_BTN_PRIMARY } from '@/components/toolbarButton.js';
+import { TOOLBAR_BTN_PRIMARY, TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
+import { downloadJournalCsv } from '@/features/accounting/components/exportLedgerCsv.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 
-const fmt = formatCurrency;
 const num = (n: number): string => formatNumber(n);
 
-const JE_HEAD: readonly { label: string; right: boolean; glossary?: GlossaryKey }[] = [
-  { label: 'Date',        right: false },
-  { label: 'Entry #',     right: false },
-  { label: 'Description', right: false },
-  { label: 'Debit',       right: true, glossary: 'debit' },
-  { label: 'Credit',      right: true, glossary: 'credit' },
-  { label: 'Source',      right: false },
-];
+// Lot F6-05 : en-têtes et lignes du tableau vivent dans `JournalEntriesTable`.
 
 const CREATE_JE_REASON =
   'You need the accounting.je.create_manual permission to post a manual journal entry.';
@@ -207,6 +196,19 @@ export default function JournalEntriesPage(): JSX.Element {
         // texte `sr-only` référencé par `aria-describedby`.
         actions={
           <>
+            {/* Lot F6-06 — export CSV de ce que la liste a chargé ; le nom du
+                fichier le dit quand « Load more » a encore des pages. */}
+            {rows.length > 0 && (
+              <button
+                type="button"
+                className={TOOLBAR_BTN_SECONDARY}
+                onClick={() => downloadJournalCsv(rows, startDate, endDate, entries.hasNextPage)}
+                data-testid="je-csv-export"
+              >
+                <Download className={TOOLBAR_ICON} aria-hidden />
+                Export CSV
+              </button>
+            )}
             {/* Bandeau de page = `TOOLBAR_BTN_*` (32 px), pas le primitif partagé
                 (56 px) : c'est le contrat du bandeau (DESIGN.md § Components).
                 L'aplat encre est l'UNIQUE de ce bandeau — c'est l'action qui crée.
@@ -342,91 +344,13 @@ export default function JournalEntriesPage(): JSX.Element {
           {rows.length === 0 && (
             <p className="px-3 py-6 text-center text-sm text-text-secondary" data-testid="je-empty">{emptyLabel}</p>
           )}
-          {rows.length > 0 && <div className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="je-table">
-              <caption className="sr-only">Date, entry number, description, debit, credit and source per journal entry</caption>
-              {/* Canon des tableaux (DESIGN.md § Tableaux, patron
-                  `WalletLedgerTable`) : en-tête sur papier inerte, libellés en
-                  label mono capitales via `SectionLabel`. L'en-tête rendait en
-                  Instrument Sans sur fond blanc — indiscernable du corps. */}
-              <thead>
-                <tr className="border-b border-border-subtle bg-surface-inert text-left">
-                  {JE_HEAD.map((h) => (
-                    <th
-                      key={h.label}
-                      scope="col"
-                      className={`px-3 py-2.5 font-data ${h.right ? 'text-right' : ''}`}
-                    >
-                      {h.glossary === undefined
-                        ? <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
-                        : (
-                          <GlossaryTerm term={h.glossary}>
-                            <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
-                          </GlossaryTerm>
-                        )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    data-testid={`je-row-${row.entry_number}`}
-                    className="border-t border-border-subtle cursor-pointer hover:bg-surface-4"
-                    onClick={() => { triggerRef.current = null; openEntry(row); }}
-                  >
-                    <td className="whitespace-nowrap px-3 py-2 font-data tabular-nums">{formatDateMediumWita(row.entry_date)}</td>
-                    <td className="px-3 py-2 font-mono text-xs">
-                      {/* Le tiroir de détail ne s'ouvrait QUE par le `onClick` du
-                          `<tr>` : les cellules étaient du texte pur et rien
-                          d'autre sur la page n'ouvrait ce tiroir. Un comptable au
-                          clavier ou au lecteur d'écran ne pouvait donc PAS
-                          consulter le détail d'une écriture — WCAG 2.1.1, niveau
-                          A. Le numéro d'écriture devient le vrai déclencheur
-                          focalisable (patron StockLedgerTable / AuditPage) ; le
-                          `onClick` de ligne reste une commodité souris, et
-                          `stopPropagation` évite la double ouverture.
-
-                          `aria-haspopup="dialog"` plutôt qu'`aria-expanded` : le
-                          panneau n'est pas un dépliant en ligne mais un `Sheet`
-                          Radix, donc un `role="dialog" aria-modal` avec piège de
-                          focus et sortie par Échap. C'est bien un popup de type
-                          dialogue que la commande annonce. */}
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); triggerRef.current = e.currentTarget; openEntry(row); }}
-                        aria-haspopup="dialog"
-                        aria-label={`Open detail for entry ${row.entry_number}`}
-                        data-testid={`je-open-${row.entry_number}`}
-                        // `text-gold` : sans couleur, le déclencheur héritait de
-                        // la cellule et ne se distinguait d'un texte statique
-                        // qu'au survol SOURIS — invisible au clavier, invisible au
-                        // repos. DESIGN.md § Colors donne l'or aux liens, et
-                        // `DrilldownLink` porte exactement ce motif depuis la même
-                        // branche : 6,222:1 sur la feuille blanche.
-                        className={`rounded-sm text-gold underline-offset-2 hover:underline ${FOCUS_RING}`}
-                      >
-                        {row.entry_number}
-                      </button>
-                    </td>
-                    <td className="px-3 py-2" data-testid={`je-desc-${row.entry_number}`}>
-                      {row.description === null || row.description === ''
-                        ? '—'
-                        : <ResolvedDescription text={row.description} names={names} />}
-                    </td>
-                    {/* `whitespace-nowrap` : sans lui, « Rp 4.850.000 » se coupe
-                        au « Rp » dès que la colonne se resserre. */}
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(row.total_debit)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(row.total_credit)}</td>
-                    <td className="px-3 py-2 text-xs text-text-secondary">
-                      {row.reference_type === null ? '—' : journalSourceLabel(row.reference_type)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>}
+          {rows.length > 0 && (
+            <JournalEntriesTable
+              rows={rows}
+              names={names}
+              onOpen={(row, trigger) => { triggerRef.current = trigger; openEntry(row); }}
+            />
+          )}
 
           {/* Le décompte quitte le bandeau de titre pour le pied de table : il
               y annonçait « 200 entries », soit le plafond de la requête pris

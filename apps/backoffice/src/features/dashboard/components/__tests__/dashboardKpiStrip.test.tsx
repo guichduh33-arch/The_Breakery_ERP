@@ -10,12 +10,28 @@
 // Le test porte sur ce que le lecteur VOIT : la présence ou l'absence des
 // libellés de période (« yest », « D-7 »), sans paragraphe explicatif ajouté.
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { toLocalDateStr } from '@breakery/domain';
 
 import { DashboardKpiStrip } from '../DashboardKpiStrip.js';
 import type { DashboardKpis } from '../../hooks/useDashboardOverview.js';
+import { useAuthStore } from '@/stores/authStore.js';
+import { resetJournalMargin } from '../../__tests__/journalMarginMock.js';
+
+// Lot F6-02 (D3 révisée) : la tuile « Gross margin » montre l'estimation au
+// coût courant tant qu'aucune session n'est clôturée, puis la marge du P&L lue
+// par `useJournalGrossMargin` — remplacé ici par un état choisi par le test.
+vi.mock('@/features/dashboard/hooks/useJournalGrossMargin.js', async () =>
+  (await import('../../__tests__/journalMarginMock.js')).journalMarginModule());
+
+beforeEach(() => {
+  useAuthStore.setState({
+    user: { id: 'u-1', full_name: 'Reader', role_code: 'MANAGER', employee_code: 'E1' },
+    permissions: ['reports.financial.read', 'reports.statements.read'],
+  });
+});
 
 function wrap(ui: React.ReactNode) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -28,6 +44,8 @@ function kpisWith(
   vsYesterday: number | null,
   vsD7: number | null,
 ): DashboardKpis {
+  // Par défaut : aucune session clôturée → l'estimation et ses comparaisons.
+  resetJournalMargin({ hasJournal: false });
   const d = (value: number) => ({ value, vs_yesterday: vsYesterday, vs_d7: vsD7 });
   return {
     net_revenue: d(8_420_000),
@@ -116,4 +134,55 @@ it('hides restricted margin values and comparisons even when residual numbers ex
   expect(margin).not.toHaveTextContent('61,4');
   expect(margin).not.toHaveTextContent('yest');
   expect(margin).not.toHaveTextContent('D-7');
+});
+
+// Lot F6-02 — décision de Mamat du 2026-11-30 (D3 révisée), deux modes.
+describe('gross margin tile — estimate until a shift is closed, then the P&L', () => {
+  it('shows the live estimate (current cost) with its own comparisons before any closed shift', () => {
+    const kpis = kpisWith(4.2, -1.8);
+    resetJournalMargin({ hasJournal: false, value: null });
+    wrap(<DashboardKpiStrip kpis={kpis} isLoading={false} />);
+    const margin = screen.getByTestId('kpi-gross-margin');
+    expect(margin).toHaveTextContent('61,4%');
+    expect(margin).toHaveTextContent('4,2pt');
+    expect(screen.getByTestId('kpi-gross-margin-basis')).toHaveTextContent('Live estimate (current cost)');
+    // L'estimation n'est pas le chiffre du P&L : pas de lien vers lui.
+    expect(margin.tagName).not.toBe('A');
+  });
+
+  it('switches to the P&L figure once a shift is closed, without a partial-vs-full comparison', () => {
+    const kpis = kpisWith(4.2, -1.8);
+    resetJournalMargin({ hasJournal: true, value: 57, vs_yesterday_pt: 1, vs_d7_pt: -2 });
+    wrap(<DashboardKpiStrip kpis={kpis} isLoading={false} />);
+    const margin = screen.getByTestId('kpi-gross-margin');
+    expect(margin).toHaveTextContent('57,0%');
+    expect(margin).not.toHaveTextContent('61,4');
+    expect(margin).not.toHaveTextContent('yest');
+    expect(margin).not.toHaveTextContent('1,0pt');
+    expect(screen.getByTestId('kpi-gross-margin-basis')).toHaveTextContent(/closed shifts so far · no comparison/);
+    // Les cinq autres tuiles gardent leur colonne « yest ».
+    expect(screen.getAllByText('yest')).toHaveLength(5);
+    const today = toLocalDateStr(new Date());
+    expect(margin.getAttribute('href')).toBe(`/backoffice/finance/profit-loss?start=${today}&end=${today}`);
+  });
+
+  it('shows a neutral dash while the P&L is loading, not « no closed shift »', () => {
+    const kpis = kpisWith(4.2, -1.8);
+    resetJournalMargin({ isLoading: true, hasJournal: false, value: null });
+    wrap(<DashboardKpiStrip kpis={kpis} isLoading={false} />);
+    const margin = screen.getByTestId('kpi-gross-margin');
+    expect(margin).toHaveTextContent('—');
+    expect(margin).not.toHaveTextContent('61,4');
+    expect(margin).not.toHaveTextContent(/closed shift/i);
+    expect(screen.queryByTestId('kpi-gross-margin-basis')).toBeNull();
+  });
+
+  it('keeps the live estimate without access to the P&L', () => {
+    useAuthStore.setState({ permissions: ['reports.financial.read'] });
+    const kpis = kpisWith(4.2, -1.8);
+    resetJournalMargin({ hasJournal: true, value: 57 });
+    wrap(<DashboardKpiStrip kpis={kpis} isLoading={false} />);
+    expect(screen.getByTestId('kpi-gross-margin')).toHaveTextContent('61,4%');
+    expect(screen.getByTestId('kpi-gross-margin-basis')).toHaveTextContent('Live estimate (current cost)');
+  });
 });

@@ -18,6 +18,12 @@ const ACCOUNTS = [
     account_class: 1, account_type: 'asset', balance_type: 'debit',
     is_postable: true, is_system: true, is_active: true, cash_flow_section: 'operating',
   },
+  // Lot F6-06 : un compte INACTIF, ouvert depuis l'URL.
+  {
+    id: 'a-old', code: '1112', name: 'Old Float',
+    account_class: 1, account_type: 'asset', balance_type: 'debit',
+    is_postable: true, is_system: false, is_active: false, cash_flow_section: 'operating',
+  },
 ];
 
 const PAGE_1 = {
@@ -186,5 +192,19 @@ describe('GeneralLedgerPage (S26b Wave 3)', () => {
           p_date_end:   '2026-05-26',
         }));
     });
+  });
+
+  // Lot F6-06 — solde de clôture (période entière, pas la page chargée), note
+  // de signe, export CSV, et compte inactif accepté depuis l'URL.
+  it('T5 — closing balance, sign note, CSV and an inactive account from the URL', async () => {
+    mockRpc.mockReturnValue({ data: PAGE_1, error: null });
+    renderPage('/accounting/general-ledger?account=a-old&start=2026-05-01&end=2026-05-31');
+    // 1.000.000 + 500.000 − 200.000, alors que la page n'a chargé qu'une ligne.
+    expect(await screen.findByTestId('gl-closing')).toHaveTextContent('1.300.000');
+    expect(screen.getByTestId('gl-sign-note')).toHaveTextContent(/debit side/);
+    expect(screen.getByTestId('gl-csv-export')).toBeInTheDocument();
+    const inactive = screen.getByTestId('gl-account-inactive');
+    expect(inactive).toHaveTextContent(/1112.*\(inactive\)/);
+    expect(screen.getByTestId<HTMLSelectElement>('gl-account-select').value).toBe('a-old');
   });
 });

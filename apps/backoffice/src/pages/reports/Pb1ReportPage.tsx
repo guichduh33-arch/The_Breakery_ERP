@@ -26,6 +26,7 @@ import type { CsvColumn } from '@breakery/domain';
 import { formatDateShortWita, formatPercent } from '@breakery/utils';
 import { PanelCard } from '@/components/PanelCard.js';
 import { KpiTile, KPI_NOTE, KPI_NOTE_HERO } from '@/components/kpi/KpiTile.js';
+import { Delta } from '@/components/kpi/Delta.js';
 import { ReportShell } from '@/features/reports/components/ReportShell.js';
 import { KpiBand } from '@/features/reports/components/KpiBand.js';
 import { PeriodControl } from '@/features/reports/components/PeriodControl.js';
@@ -37,7 +38,7 @@ import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js
 import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { formatIdrCompact, formatIdrFull } from '@/features/reports/utils/chartColors.js';
-import { MONTH_NAMES, formatCount, shortDate } from '@/features/reports/utils/reportFigures.js';
+import { MONTH_NAMES, formatCount, pctChange, shortDate } from '@/features/reports/utils/reportFigures.js';
 import {
   usePb1Report, type Pb1ByDay, type Pb1ReportData,
 } from '@/features/reports/hooks/usePb1Report.js';
@@ -82,13 +83,21 @@ function partsOf(iso: string): { year: number; month: number } {
 interface KpiDescriptor {
   key: string; label: string; value: string; title?: string; note?: string;
   to?: string; srHint?: string;
+  /** Lot F6-08 — variation contre le mois de comparaison. */
+  delta?: number | null;
 }
 
 export default function Pb1ReportPage(): JSX.Element {
-  const period = useReportPeriod({ snapTo: 'month', legacyResolve: pb1LegacyBounds });
+  const period = useReportPeriod({ snapTo: 'month', legacyResolve: pb1LegacyBounds, yearOverYear: true });
   const { year, month } = partsOf(period.start);
 
   const { data, isLoading, error } = usePb1Report({ month, year });
+  // Lot F6-08 (audit Finance 2026-11-30) — PB1 se compare au MOIS précédent
+  // (`previousPeriod` d'un mois plein rend le mois civil d'avant), ou au même
+  // mois N-1. Même RPC, autre mois ; mois 0 = requête désactivée par le hook.
+  const cmp = partsOf(period.compareRange.start);
+  const compare = usePb1Report({ month: period.compare ? cmp.month : 0, year: cmp.year });
+  const prev = period.compare ? compare.data : undefined;
   const { data: pb1PayableAccountId } = useAccountIdByCode('2110');
   const canReadLedger = useAuthStore((s) => s.hasPermission('accounting.gl.read'));
 
@@ -109,15 +118,18 @@ export default function Pb1ReportPage(): JSX.Element {
       value: formatIdrCompact(data?.pb1_payable ?? 0), title: formatIdrFull(data?.pb1_payable ?? 0),
       note:  'due to the Bapenda for the month',
       ...(glUrl !== null ? { to: glUrl, srHint: 'Opens the general ledger for account 2110' } : {}),
+      ...(prev !== undefined ? { delta: pctChange(data?.pb1_payable ?? 0, prev.pb1_payable) } : {}),
     },
     {
       key: 'taxable-base', label: 'Taxable base',
       value: formatIdrCompact(data?.taxable_base ?? 0), title: formatIdrFull(data?.taxable_base ?? 0),
+      ...(prev !== undefined ? { delta: pctChange(data?.taxable_base ?? 0, prev.taxable_base) } : {}),
     },
     {
       key: 'pb1-collected', label: 'PB1 collected',
       value: formatIdrCompact(data?.pb1_collected ?? 0), title: formatIdrFull(data?.pb1_collected ?? 0),
       note:  'included in the ticket price',
+      ...(prev !== undefined ? { delta: pctChange(data?.pb1_collected ?? 0, prev.pb1_collected) } : {}),
     },
     {
       key: 'pb1-rate', label: 'PB1 rate',
@@ -141,7 +153,7 @@ export default function Pb1ReportPage(): JSX.Element {
 
   const toolbar = (
     <>
-      <PeriodControl period={period} variant="month" />
+      <PeriodControl period={period} variant="month" showCompare />
       <ExportMenu
         csv={{
           rows: byDay, columns: csvColumns,
@@ -186,6 +198,9 @@ export default function Pb1ReportPage(): JSX.Element {
               hero={i === 0}
               testId={t.key === 'pb1-payable' ? 'pb1-payable-card' : `kpi-${t.key}`}
             >
+              {t.delta !== undefined && (
+                <Delta value={t.delta} period={period.compareBasis === 'yoy' ? 'N-1' : 'prev month'} onInk={i === 0} />
+              )}
               {t.note !== undefined && (
                 <span className={i === 0 ? KPI_NOTE_HERO : KPI_NOTE}>{t.note}</span>
               )}

@@ -36,6 +36,7 @@ import { ExportMenu } from '@/features/reports/components/ExportMenu.js';
 import {
   BreakdownCard, type BreakdownRow, type ShareSegment,
 } from '@/features/reports/components/BreakdownCard.js';
+import { PnlDifferenceNote } from '@/features/reports/components/PnlDifferenceNote.js';
 import { PairedBarsChart } from '@/features/reports/components/charts/PairedBarsChart.js';
 import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
 import { alignExpenseDays } from '@/features/reports/utils/alignExpenseDays.js';
@@ -127,7 +128,9 @@ export default function OperatingExpensesPage(): JSX.Element {
 
   const tiles: KpiDescriptor[] = [
     {
-      key: 'total', label: 'Total OpEx',
+      // Lot F6-02 (D3) : la tuile NOMME sa base — des notes de dépense
+      // engagées, pas les charges du journal que montre le P&L.
+      key: 'total', label: 'Committed expenses',
       value: formatIdrCompact(data?.summary.total ?? 0), title: formatIdrFull(data?.summary.total ?? 0),
       delta: pctChange(data?.summary.total ?? 0, prevData?.summary.total), invert: true,
     },
@@ -231,6 +234,21 @@ export default function OperatingExpensesPage(): JSX.Element {
         </KpiBand>
       }
     >
+      {/* Lot F6-02 (D3) — l'écart ne se chiffre que sans filtre : le P&L ne
+          connaît ni catégorie de dépense ni statut de note. */}
+      {categoryId === '' && status === '' && (
+        <PnlDifferenceNote
+          testId="opex-pnl-difference"
+          className="mb-3"
+          thisLabel="Committed expenses"
+          thisValue={data?.summary.total}
+          pnlLabel="P&L operating expenses"
+          pick={(p) => p.opex.total}
+          start={start}
+          end={end}
+          reason="This page adds up expense claims by their expense date once submitted, approved or paid. The P&L reads the journal: expenses once posted, plus every other operating cost booked to an expense account (depreciation, payroll, manual entries)."
+        />
+      )}
       <div className="grid gap-3 xl:grid-cols-[1.7fr_1fr]">
         <PanelCard
           title="Daily operating expense"

@@ -26,4 +26,25 @@ describe('DeltaPct', () => {
     render(<DeltaPct current={50} previous={0} />);
     expect(screen.getByTestId('delta-pct')).toHaveTextContent('—');
   });
+  // Lot F6-04 — une hausse de COÛT est défavorable : même signe, encre rouge.
+  it('renders a COGS increase in red when inverted', () => {
+    render(<DeltaPct current={112} previous={100} invert />);
+    const el = screen.getByTestId('delta-pct');
+    expect(el).toHaveTextContent('+12,0%');
+    expect(el.className).toContain('text-danger');
+    expect(el).toHaveAttribute('data-favourable', 'false');
+  });
+
+  it('renders a cost decrease in green when inverted', () => {
+    render(<DeltaPct current={80} previous={100} invert />);
+    const el = screen.getByTestId('delta-pct');
+    expect(el).toHaveTextContent('-20,0%');
+    expect(el.className).toContain('text-success');
+  });
+
+  it('hides a zero delta', () => {
+    const { container } = render(<DeltaPct current={100} previous={100} />);
+    expect(screen.queryByTestId('delta-pct')).toBeNull();
+    expect(container).toBeEmptyDOMElement();
+  });
 });

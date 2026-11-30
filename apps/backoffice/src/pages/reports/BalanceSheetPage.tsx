@@ -227,11 +227,12 @@ export default function BalanceSheetPage(): JSX.Element {
 
   /** Ligne « vs 1 month earlier » — le libellé nomme la base de comparaison,
    *  qui n'est PAS la période précédente symétrique du socle. */
-  const vsPrev = (currentValue: number, previousValue: number): JSX.Element => (
+  // Lot F6-04 : un passif qui monte est défavorable — `invert` retourne la couleur.
+  const vsPrev = (currentValue: number, previousValue: number, invert = false): JSX.Element => (
     <tr>
       <td className="py-1 text-xs text-text-secondary">vs 1 month earlier</td>
       <td className="py-1 text-right">
-        <DeltaPct current={currentValue} previous={previousValue} />
+        <DeltaPct current={currentValue} previous={previousValue} invert={invert} />
       </td>
     </tr>
   );
@@ -335,7 +336,7 @@ export default function BalanceSheetPage(): JSX.Element {
                 <td className={`${NUM_CELL} py-3 font-semibold`}>{fmt(data?.liabilities.total ?? 0)}</td>
               </tr>
               {showDelta && prevData !== undefined
-                && vsPrev(data?.liabilities.total ?? 0, prevData.liabilities.total)}
+                && vsPrev(data?.liabilities.total ?? 0, prevData.liabilities.total, true)}
             </tbody>
           </table>
         </PanelCard>

@@ -111,10 +111,13 @@ export default function SupplierPaymentsPage(): JSX.Element {
       note:  `${formatCount(summary?.payments_count ?? 0)} payments`,
     },
     {
-      key: 'outstanding', label: 'Outstanding to suppliers',
+      // Lot F6-02 (D3) : la tuile NOMME sa base — des bons de commande reçus
+      // et non soldés, pas le solde du compte Accounts payable que le bilan lit au journal
+      // (imports historiques exclus ici, arbitrage du 2026-08-17).
+      key: 'outstanding', label: 'Outstanding on received POs',
       value: formatIdrCompact(summary?.outstanding_total ?? 0),
       title: formatIdrFull(summary?.outstanding_total ?? 0),
-      note:  `snapshot as of ${asOf !== undefined && asOf !== '' ? shortDate(asOf) : '—'}`,
+      note:  `snapshot as of ${asOf !== undefined && asOf !== '' ? shortDate(asOf) : '—'} · not the balance-sheet payable`,
     },
     {
       key: 'open-pos', label: 'Unsettled POs',

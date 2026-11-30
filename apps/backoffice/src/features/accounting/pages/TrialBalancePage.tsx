@@ -1,7 +1,14 @@
 // apps/backoffice/src/features/accounting/pages/TrialBalancePage.tsx
 // Session 26b / Wave 4 — Trial Balance page.
+//
+// Lot F6-01 (audit Finance 2026-11-30) — la RPC livrait déjà le solde
+// d'ouverture de chaque compte ; la page ne l'affichait pas, et la colonne
+// « Balance » mêlait cumul (bilan) et net de période (résultat) sans le dire.
+// La balance se lit désormais Opening · Debit · Credit · Closing, regroupée par
+// classe avec un sous-total, et l'assertion « Balanced » est en clair dans
+// l'en-tête. Calcul et convention de signe : `utils/trialBalanceRows.ts`.
 
-import type { JSX } from 'react';
+import { Fragment, type JSX } from 'react';
 import { Link } from 'react-router-dom';
 import { Input } from '@breakery/ui';
 import { SectionLabel } from '@/components/SectionLabel.js';
@@ -10,8 +17,9 @@ import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { formatCurrency, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { Download } from 'lucide-react';
 import {
-  useTrialBalance,
+  useTrialBalance, type TrialBalancePayload,
 } from '@/features/accounting/hooks/useTrialBalance.js';
+import { groupTrialBalance, type TrialBalanceRow } from '@/features/accounting/utils/trialBalanceRows.js';
 import { downloadTrialBalanceCsv } from '@/features/accounting/components/exportTrialBalanceCsv.js';
 import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js';
 import { PageHeader } from '@/components/PageHeader.js';
@@ -22,20 +30,40 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { useListParams } from '@/hooks/useListParams.js';
 
-const CLASS_LABELS: Record<number, string> = {
-  1: 'Asset', 2: 'Liability', 3: 'Equity', 4: 'Revenue', 5: 'COGS', 6: 'Expense',
-};
-
 const fmt = formatCurrency;
+const NUM = 'whitespace-nowrap px-3 py-2 text-right font-data tabular-nums';
 
 const TB_HEAD: readonly { label: string; right: boolean; glossary?: GlossaryKey }[] = [
   { label: 'Code',    right: false },
   { label: 'Name',    right: false },
-  { label: 'Class',   right: false },
+  { label: 'Opening', right: true, glossary: 'opening_balance' },
   { label: 'Debit',   right: true, glossary: 'debit' },
   { label: 'Credit',  right: true, glossary: 'credit' },
-  { label: 'Balance', right: true  },
+  { label: 'Closing', right: true, glossary: 'closing_balance' },
 ];
+
+/** Assertion d'équilibre, en clair, pour l'en-tête de page. */
+function BalancedAssertion({ data }: { data: TrialBalancePayload }): JSX.Element {
+  return (
+    <p className="mt-1 text-sm" data-testid="tb-balanced-badge">
+      {data.balanced ? (
+        // Le GLYPHE est du bruit au lecteur d'écran : le MOT porte le fait.
+        <span className="font-semibold text-success"><span aria-hidden>✓ </span>Balanced</span>
+      ) : (
+        <span className="font-semibold text-red">
+          <span aria-hidden>✗ </span>Unbalanced — off by{' '}
+          <span className="font-data tabular-nums">{fmt(Math.abs(data.delta))}</span>
+        </span>
+      )}
+      <span className="text-text-secondary">
+        {' — '}debits of the period{' '}
+        <span className="font-data tabular-nums">{fmt(data.total_debit)}</span>
+        {data.balanced ? ' equal ' : ' differ from '}credits{' '}
+        <span className="font-data tabular-nums">{fmt(data.total_credit)}</span>.
+      </span>
+    </p>
+  );
+}
 
 export default function TrialBalancePage(): JSX.Element {
   // Défaut MUTUALISÉ (`@breakery/utils`) : le calcul local passait par
@@ -43,10 +71,8 @@ export default function TrialBalancePage(): JSX.Element {
   // WITA. Le hub comptable précharge la balance avec ces mêmes helpers pour que
   // les deux clés de requête coïncident.
   //
-  // Lot F4-03 (audit Finance 2026-11-30) — la période vivait en mémoire : un
-  // clic vers le grand livre d'un compte puis Retour rouvrait le mois courant.
-  // Elle vit dans l'URL (`?start=&end=`, mêmes clés que le journal et le grand
-  // livre), et le lien de la balance d'une période se partage.
+  // Lot F4-03 — la période vit dans l'URL (`?start=&end=`, mêmes clés que le
+  // journal et le grand livre) : Retour depuis un grand livre la conserve.
   const [params, patchParams] = useListParams();
   const startDate = params.get('start') ?? monthStartIsoDate();
   const endDate   = params.get('end') ?? todayIsoDate();
@@ -54,11 +80,48 @@ export default function TrialBalancePage(): JSX.Element {
   const setEndDate   = (v: string) => { patchParams({ start: startDate, end: v }); };
   const tb = useTrialBalance(startDate, endDate);
 
-  // La page n'avait AUCUNE branche d'échec : requête refusée, elle rendait son
-  // titre, ses deux champs de date, et plus rien — un écran qui se lit
-  // « la période est vide » alors que le serveur n'a pas répondu. Patron du
-  // journal (QueryErrorBanner + état vide qui se tait sous l'erreur).
+  // Branche d'échec explicite : sans elle, un refus se lisait « période vide ».
   const tbError = tb.isError ? tb.error : null;
+  const groups = tb.data ? groupTrialBalance(tb.data.lines) : [];
+
+  const renderRow = (r: TrialBalanceRow): JSX.Element => {
+    const { line } = r;
+    // Le lien est porté par le CODE (l'identifiant) ; la période voyage avec.
+    // `href` null (account_id vide) → code en clair plutôt qu'un lien mort.
+    const href = buildDrilldownUrl('account', line.account_id, { start: startDate, end: endDate });
+    return (
+      <tr key={line.account_id} data-testid={`tb-row-${line.code}`} className="border-t border-border-subtle">
+        <td className="px-3 py-2 font-mono text-xs">
+          {href === null ? line.code : (
+            <Link
+              to={href}
+              className={`text-gold hover:underline ${FOCUS_RING}`}
+              aria-label={`Open the general ledger for ${line.code} ${line.name}`}
+              data-testid={`tb-drilldown-${line.code}`}
+            >
+              {line.code}
+            </Link>
+          )}
+        </td>
+        <td className="px-3 py-2">
+          {line.name}
+          {r.includesYearClose && (
+            <span className="block text-xs text-text-secondary" data-testid={`tb-year-close-${line.code}`}>
+              {line.account_class <= 3
+                ? 'Closing includes the year-end closing entry, which the debit and credit columns leave out.'
+                : 'This period spans a year-end close: the closing would mix two fiscal years. View each year separately.'}
+            </span>
+          )}
+        </td>
+        <td className={NUM} data-testid={`tb-opening-${line.code}`}>{fmt(r.opening)}</td>
+        <td className={NUM} data-testid={`tb-debit-${line.code}`}>{fmt(r.debit)}</td>
+        <td className={NUM} data-testid={`tb-credit-${line.code}`}>{fmt(r.credit)}</td>
+        <td className={`${NUM} ${r.closing !== null && r.closing < 0 ? 'text-red' : ''}`} data-testid={`tb-closing-${line.code}`}>
+          {r.closing === null ? '—' : fmt(r.closing)}
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -67,10 +130,23 @@ export default function TrialBalancePage(): JSX.Element {
 
       <PageHeader
         title="Trial balance"
-        subtitle="Checks that the debits and the credits of the period add up to the same total, across active accounts"
-        // Bandeau de page = `TOOLBAR_BTN_*` (32 px), pas le primitif partagé
-        // (56 px) — DESIGN.md § Components. Un export n'est pas une création :
-        // il reste secondaire, la page ne porte donc aucun aplat encre.
+        subtitle={tb.data ? (
+          <>
+            <p>
+              Each account from what it held at the start of the period to what it holds at the
+              end. Balances read on the account&rsquo;s normal side; a negative balance means the
+              account has crossed to the other side.
+            </p>
+            {/* Revue F6 (M1) — la règle de lecture, en clair. */}
+            <p className="mt-1" data-testid="tb-closing-rule">
+              Closing = Opening + Debit − Credit for debit-normal accounts, and Opening + Credit − Debit
+              for credit-normal ones.
+            </p>
+            <BalancedAssertion data={tb.data} />
+          </>
+        ) : 'Checks that the debits and the credits of the period add up to the same total, across active accounts'}
+        // Bandeau de page = `TOOLBAR_BTN_*` (32 px) — DESIGN.md § Components.
+        // Un export n'est pas une création : il reste secondaire.
         actions={tb.data ? (
           <button
             type="button"
@@ -118,112 +194,65 @@ export default function TrialBalancePage(): JSX.Element {
 
       {tb.isLoading && <p className="text-sm text-text-secondary">Loading…</p>}
 
-      {tb.data && (
-        <>
-          <div data-testid="tb-balanced-badge">
-            {tb.data.balanced ? (
-              // Le GLYPHE est du bruit au lecteur d'écran — « check mark
-              // Balanced » — là où le MOT porte déjà tout le fait. Il reste à
-              // l'œil, `aria-hidden`, comme un simple renfort visuel.
-              <span className="inline-flex items-center gap-2 rounded-sm bg-success-soft px-3 py-1 text-xs font-semibold text-success">
-                <span aria-hidden>✓</span> Balanced
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-2 rounded-sm bg-red-soft px-3 py-1 text-xs font-semibold text-red">
-                <span aria-hidden>✗</span> Unbalanced — Δ{' '}
-                <span className="font-data tabular-nums">{fmt(Math.abs(tb.data.delta))}</span>
-              </span>
-            )}
-          </div>
-
-          <div className="rounded-lg border border-border-subtle bg-bg-elevated overflow-x-auto">
-            <table className="w-full text-sm" data-testid="tb-table">
-              <caption className="sr-only">Code, name, class, debit, credit and balance per account</caption>
-              {/* Canon des tableaux (patron `WalletLedgerTable`) : papier
-                  inerte et libellés en label mono capitales. */}
-              <thead>
-                <tr className="border-b border-border-subtle bg-surface-inert text-left">
-                  {TB_HEAD.map((h) => (
-                    <th
-                      key={h.label}
-                      scope="col"
-                      className={`px-3 py-2.5 font-data ${h.right ? 'text-right' : ''}`}
-                    >
-                      {h.glossary === undefined
-                        ? <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
-                        : (
-                          <GlossaryTerm term={h.glossary}>
-                            <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
-                          </GlossaryTerm>
-                        )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tb.data.lines.map((line) => (
-                  <tr
-                    key={line.account_id}
-                    data-testid={`tb-row-${line.code}`}
-                    className="border-t border-border-subtle"
-                  >
-                    {/* Critique 2026-08-31 — la balance rendait des `<tr>` nus :
-                        aucun lien, aucun handler. On ne pouvait pas aller de
-                        « 1141 Inventory · Rp 18.813.000 » aux écritures qui le
-                        composent, sur l'écran comptable phare d'un produit dont
-                        trois principes sur cinq portent sur la traçabilité.
-                        Le lien est porté par le CODE (l'identifiant), comme le
-                        numéro de bon l'est dans la liste des achats — une ligne
-                        entière cliquable n'est ni focalisable ni annonçable.
-                        `buildDrilldownUrl('account', …)` existait déjà et visait
-                        exactement cette route ; il n'avait simplement aucun
-                        appelant ici. La période affichée voyage avec le lien. */}
-                    <td className="px-3 py-2 font-mono text-xs">
-                      {(() => {
-                        const href = buildDrilldownUrl(
-                          'account', line.account_id, { start: startDate, end: endDate },
-                        );
-                        // `href` ne peut être null que sur un `account_id` vide.
-                        // On rend alors le code EN CLAIR : un lien mort (`#`)
-                        // ment davantage qu'un texte qui n'en est pas un.
-                        return href === null ? line.code : (
-                          <Link
-                            to={href}
-                            className={`text-gold hover:underline ${FOCUS_RING}`}
-                            aria-label={`Open the general ledger for ${line.code} ${line.name}`}
-                            data-testid={`tb-drilldown-${line.code}`}
-                          >
-                            {line.code}
-                          </Link>
-                        );
-                      })()}
-                    </td>
-                    <td className="px-3 py-2">{line.name}</td>
-                    <td className="px-3 py-2 text-xs text-text-secondary">
-                      {CLASS_LABELS[line.account_class] ?? line.account_class}
-                    </td>
-                    {/* `whitespace-nowrap` : « Rp 4.850.000 » se coupait au
-                        « Rp » quand la colonne se resserre. */}
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(line.total_debit)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(line.total_credit)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(line.balance)}</td>
-                  </tr>
+      {tb.data && tb.data.lines.length > 0 && (
+        <div className="rounded-lg border border-border-subtle bg-bg-elevated overflow-x-auto">
+          <table className="w-full text-sm" data-testid="tb-table">
+            <caption className="sr-only">
+              Opening balance, period debit, period credit and closing balance per account, grouped by account class
+            </caption>
+            {/* Canon des tableaux (patron `WalletLedgerTable`) : papier inerte
+                et libellés en label mono capitales. */}
+            <thead>
+              <tr className="border-b border-border-subtle bg-surface-inert text-left">
+                {TB_HEAD.map((h) => (
+                  <th key={h.label} scope="col" className={`px-3 py-2.5 font-data ${h.right ? 'text-right' : ''}`}>
+                    {h.glossary === undefined
+                      ? <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                      : (
+                        <GlossaryTerm term={h.glossary}>
+                          <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                        </GlossaryTerm>
+                      )}
+                  </th>
                 ))}
-              </tbody>
-              {/* Le total est un PIED de tableau, pas une ligne de compte :
-                  `<tfoot>` + `<th scope="row">` (patron `DailySalesPage`). En
-                  `tbody`, il se lisait comme un compte de plus. */}
-              <tfoot>
-                <tr className="border-t-2 border-border-strong font-semibold">
-                  <th scope="row" colSpan={3} className="px-3 py-2 text-right font-semibold">Total</th>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(tb.data.total_debit)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(tb.data.total_credit)}</td>
-                  <td className="px-3 py-2"></td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </>
+              </tr>
+            </thead>
+            {/* Un `<tbody>` par classe : la classe titre le groupe, son
+                sous-total le ferme. Le sous-total est exprimé dans le sens
+                normal de la classe (un compte « contre » s'y soustrait). */}
+            {groups.map((g) => (
+              <Fragment key={g.accountClass}>
+                <tbody data-testid={`tb-class-${g.accountClass}`}>
+                  <tr className="border-t border-border-subtle bg-surface-4">
+                    <th scope="rowgroup" colSpan={6} className="px-3 py-2 text-left">
+                      <SectionLabel as="span" size="xs">{g.label}</SectionLabel>
+                    </th>
+                  </tr>
+                  {g.rows.map(renderRow)}
+                  <tr className="border-t border-border-subtle font-semibold" data-testid={`tb-subtotal-${g.accountClass}`}>
+                    <th scope="row" colSpan={2} className="px-3 py-2 text-right font-semibold">
+                      Total {g.label.toLowerCase()}
+                    </th>
+                    <td className={NUM}>{fmt(g.opening)}</td>
+                    <td className={NUM}>{fmt(g.debit)}</td>
+                    <td className={NUM}>{fmt(g.credit)}</td>
+                    <td className={NUM}>{g.closing === null ? '—' : fmt(g.closing)}</td>
+                  </tr>
+                </tbody>
+              </Fragment>
+            ))}
+            {/* Le total est un PIED de tableau : seules les colonnes de période
+                s'additionnent toutes classes confondues (soldes de sens opposés). */}
+            <tfoot>
+              <tr className="border-t-2 border-border-strong font-semibold">
+                <th scope="row" colSpan={3} className="px-3 py-2 text-right font-semibold">Total</th>
+                <td className={NUM}>{fmt(tb.data.total_debit)}</td>
+                <td className={NUM}>{fmt(tb.data.total_credit)}</td>
+                <td className="px-3 py-2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       )}
 
       {/* L'état vide n'est vrai que si le serveur a répondu. */}

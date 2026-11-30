@@ -26,6 +26,7 @@ import { useMemo, type JSX } from 'react';
 import type { CsvColumn } from '@breakery/domain';
 import { PanelCard } from '@/components/PanelCard.js';
 import { KpiTile, KPI_NOTE, KPI_NOTE_HERO } from '@/components/kpi/KpiTile.js';
+import { Delta } from '@/components/kpi/Delta.js';
 import { ReportShell } from '@/features/reports/components/ReportShell.js';
 import { KpiBand } from '@/features/reports/components/KpiBand.js';
 import { PeriodControl } from '@/features/reports/components/PeriodControl.js';
@@ -43,7 +44,7 @@ import {
   categoricalColor, formatIdrCompact, formatIdrFull,
 } from '@/features/reports/utils/chartColors.js';
 import { formatNumber } from '@breakery/utils';
-import { formatCount, formatPct1, periodLabel } from '@/features/reports/utils/reportFigures.js';
+import { formatCount, formatPct1, pctChange, periodLabel } from '@/features/reports/utils/reportFigures.js';
 // Le libellé d'une méthode est écrit à UN endroit (`features/orders/statusMeta`),
 // jamais recalculé. Cette page portait un troisième `methodLabel` local qui
 // capitalisait le jeton d'enum : il rendait « Qris » et « Edc » là où le reste du
@@ -73,13 +74,21 @@ const NUM_CELL = 'py-2 text-right font-data tabular-nums';
 
 interface KpiDescriptor {
   key: string; label: string; value: string; title?: string; note?: string | undefined;
+  /** Lot F6-08 — variation contre la fenêtre de comparaison choisie. */
+  delta?: number | null;
 }
 
 export default function PaymentByMethodPage(): JSX.Element {
-  const period = useReportPeriod();
-  const { start, end } = period;
+  // Lot F6-08 : la même commande de comparaison que le P&L — période
+  // précédente ou même période N-1, lue par la même RPC sur l'autre fenêtre.
+  const period = useReportPeriod({ yearOverYear: true });
+  const { start, end, compareRange } = period;
 
   const { data, isLoading, error } = usePaymentsByMethod({ start, end });
+  const compare = usePaymentsByMethod({
+    start: compareRange.start, end: compareRange.end, enabled: period.compare,
+  });
+  const prev = period.compare ? compare.data : undefined;
 
   const lines = useMemo(() => data?.lines ?? [], [data]);
   const byDay = useMemo(() => data?.byDay ?? [], [data]);
@@ -119,9 +128,16 @@ export default function PaymentByMethodPage(): JSX.Element {
       key: 'collected', label: 'Total collected',
       value: formatIdrCompact(data?.total ?? 0), title: formatIdrFull(data?.total ?? 0),
       note:  leader !== null ? `${paymentMethodLabel(leader.method)} leads` : undefined,
+      ...(prev !== undefined ? { delta: pctChange(data?.total ?? 0, prev.total) } : {}),
     },
-    { key: 'payments', label: 'Payments', value: formatCount(totalCount) },
-    { key: 'orders',   label: 'Orders',   value: formatCount(totalOrders) },
+    {
+      key: 'payments', label: 'Payments', value: formatCount(totalCount),
+      ...(prev !== undefined ? { delta: pctChange(totalCount, prev.totalCount) } : {}),
+    },
+    {
+      key: 'orders', label: 'Orders', value: formatCount(totalOrders),
+      ...(prev !== undefined ? { delta: pctChange(totalOrders, prev.totalOrders) } : {}),
+    },
     {
       // Au-dessus de 1,00, une commande porte plusieurs règlements : c'est le
       // split-tender, et il explique pourquoi paiements ≠ commandes.
@@ -151,7 +167,7 @@ export default function PaymentByMethodPage(): JSX.Element {
 
   const toolbar = (
     <>
-      <PeriodControl period={period} />
+      <PeriodControl period={period} showCompare />
       <ExportMenu
         csv={{ rows: lines, columns: csvColumns, filename: `payment-by-method-${start}_${end}` }}
         {...(data !== undefined
@@ -201,6 +217,9 @@ export default function PaymentByMethodPage(): JSX.Element {
               hero={i === 0}
               testId={`kpi-${t.key}`}
             >
+              {t.delta !== undefined && (
+                <Delta value={t.delta} period={period.compareBasis === 'yoy' ? 'N-1' : 'prev'} onInk={i === 0} />
+              )}
               {t.note !== undefined && (
                 <span className={i === 0 ? KPI_NOTE_HERO : KPI_NOTE}>{t.note}</span>
               )}
