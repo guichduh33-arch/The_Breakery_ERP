@@ -8,6 +8,7 @@ import { ReceiptUploader } from '../components/ReceiptUploader.js';
 import { ExpenseReceiptPanel } from '../components/ExpenseReceiptPanel.js';
 import type { ExpenseRow } from '../hooks/useExpensesList.js';
 import { receiptFileDigest } from '../utils/expenseReceiptFiles.js';
+import { offerReceiptHandoff, takeReceiptHandoff } from '../utils/receiptHandoff.js';
 import { deferred, financialTestAuth, installFinancialBrowser, resetFinancialSession } from '@/lib/__tests__/financialAttemptTestUtils.js';
 import { readFinancialSlot, runFinancialAttempt } from '@/lib/pendingFinancialAttempts.js';
 
@@ -188,5 +189,30 @@ describe('expense receipt durable recovery',()=>{
   await act(async()=>{await view.result.current.submit(input);});
   expect(readFinancialSlot(scope)).toEqual(saved);expect(readFinancialSlot(scope)?.status).toBe('pending');
   expect(upload).not.toHaveBeenCalled();
+ });
+});
+
+describe('receipt chosen on the new-expense form (F7-03)',()=>{
+ beforeEach(()=>{vi.restoreAllMocks();installFinancialBrowser();resetFinancialSession();rpc.mockReset();upload.mockReset();download.mockReset();
+  vi.stubGlobal('crypto',webcrypto);rpc.mockImplementation((_name: string,args: Record<string,unknown>)=>Promise.resolve(response(args)));upload.mockResolvedValue({data:{},error:null});});
+ it('attaches the handed-off file through the same idempotent path, once',async()=>{
+  rpc.mockResolvedValueOnce(noObject);offerReceiptHandoff(expenseId,file(),'profile-a');
+  mountUploader();
+  expect(await screen.findByText('Receipt change confirmed.')).toBeInTheDocument();
+  expect(upload).toHaveBeenCalledOnce();expect(upload.mock.calls[0]![2]).toEqual({upsert:false,contentType:'application/pdf'});
+  expect(takeReceiptHandoff(expenseId,'profile-a')).toBeUndefined();
+ });
+ it('ignores a file handed off by another profile',async()=>{
+  offerReceiptHandoff(expenseId,file(),'profile-b');
+  mountUploader();
+  await act(async()=>{await Promise.resolve();});
+  expect(rpc).not.toHaveBeenCalled();expect(upload).not.toHaveBeenCalled();
+ });
+ it('never replaces an existing receipt with a handed-off file',async()=>{
+  offerReceiptHandoff(expenseId,file(),'profile-a');
+  mountUploader(true,'expenses/x/receipt.pdf');
+  await act(async()=>{await Promise.resolve();});
+  expect(rpc).not.toHaveBeenCalled();
+  expect(takeReceiptHandoff(expenseId,'profile-a')).toBeDefined();
  });
 });

@@ -150,3 +150,47 @@ vi.mock('@/features/expenses/hooks/useExpenseTerms.js', () => ({
   useExpenseTerms: () => ({data: [{id: 'term-1',code: 'ELECTRICITY',name: 'Electricity bill',expense_term_id: 'term-1', remarks: '',
       category_id: 'cat-1',category_name: 'Utilities',account_code: '6113',account_name: 'Utilities',is_active: true,is_available: true,is_used: false,aliases: ['PLN','Listrik']}],isLoading: false,isError: false,error: null}),
 }));
+
+describe('ExpenseForm — receipt chosen at creation (F7-03)', () => {
+  function renderWithReceipt(file?: File) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onReceipt = vi.fn();
+    render(
+      <QueryClientProvider client={qc}>
+        <ExpenseForm value={emptyExpenseFormValues()} onChange={vi.fn()} onSubmit={vi.fn()}
+          receipt={{ file, onChange: onReceipt }} />
+      </QueryClientProvider>,
+    );
+    return onReceipt;
+  }
+
+  it('keeps a valid JPEG or PDF until the draft is saved', () => {
+    const onReceipt = renderWithReceipt();
+    const pdf = new File(['%PDF'], 'invoice.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByTestId('expense-form-receipt'), { target: { files: [pdf] } });
+    expect(onReceipt).toHaveBeenCalledWith(pdf);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(/attached right after the draft is saved/)).toBeInTheDocument();
+  });
+
+  it('refuses another file type before anything is saved', () => {
+    const onReceipt = renderWithReceipt();
+    const png = new File(['x'], 'photo.png', { type: 'image/png' });
+    fireEvent.change(screen.getByTestId('expense-form-receipt'), { target: { files: [png] } });
+    expect(onReceipt).toHaveBeenCalledWith(undefined);
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a JPEG or PDF invoice.');
+  });
+
+  it('names the chosen file and lets it be removed', () => {
+    const onReceipt = renderWithReceipt(new File(['%PDF'], 'invoice.pdf', { type: 'application/pdf' }));
+    expect(screen.getByTestId('expense-form-receipt-selected')).toHaveTextContent('invoice.pdf');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onReceipt).toHaveBeenCalledWith(undefined);
+  });
+
+  it('still points to the expense page when no receipt slot is given', () => {
+    renderForm();
+    expect(screen.getByText(/Save the draft first, then attach its receipt/)).toBeInTheDocument();
+    expect(screen.queryByTestId('expense-form-receipt')).not.toBeInTheDocument();
+  });
+});

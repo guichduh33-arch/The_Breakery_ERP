@@ -6,6 +6,7 @@ import { Button } from '@/components/BackofficeUi.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { useExpenseReceipt } from '../hooks/useExpenseReceipt.js';
 import { receiptFileDigest } from '../utils/expenseReceiptFiles.js';
+import { takeReceiptHandoff } from '../utils/receiptHandoff.js';
 import { INVOICE_ACCEPT, validateInvoiceFile } from '@/lib/invoiceFiles.js';
 
 export interface ReceiptUploaderProps {
@@ -66,6 +67,20 @@ export function ReceiptUploader({expenseId, value, editable, removable = editabl
     } catch (e) {if (current(session)) setError((e as Error).message);}
     finally {if (current(session)) setHashing(false);}
   }
+  // Lot F7-03 : une facture choisie dans le formulaire de création arrive ici
+  // par le relais en mémoire, et part par le MÊME circuit qu'un choix manuel.
+  // Seulement sur un brouillon sans facture et sans tentative en suspens : le
+  // relais ne remplace jamais un justificatif ni ne double un envoi en cours.
+  // Le relais est à usage unique : un double montage (StrictMode) ne le
+  // consomme qu'une fois.
+  useEffect(() => {
+    if (!editable || value || attempt.pending || attempt.storageError) return;
+    const handed = takeReceiptHandoff(expenseId, profile);
+    if (handed !== undefined) void attach(handed);
+  // Une seule tentative à l'ouverture de la fiche, pour cette dépense.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expenseId]);
+
   const pending = attempt.pending?.payload;
   return <div className="space-y-2">
     {pending && <p role="status" className="text-sm text-text-secondary">The receipt change is unconfirmed. Check it before submitting or selecting another receipt.</p>}
