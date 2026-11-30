@@ -17,18 +17,26 @@
 // brouillon est enregistré, la fiche dit « No receipt attached » et propose
 // d'en choisir un.
 
-interface Handoff { file: File; profile: string | undefined }
+interface Handoff { file: File; profile: string | undefined; at: number }
 
 const handoffs = new Map<string, Handoff>();
 
+/**
+ * Le relais est déposé juste avant d'ouvrir la fiche, qui le reprend aussitôt.
+ * Passé ce délai, il est jeté : une visite tardive de la même dépense ne doit
+ * jamais envoyer en silence un fichier choisi bien plus tôt.
+ */
+export const RECEIPT_HANDOFF_TTL_MS = 60_000;
+
 export function offerReceiptHandoff(expenseId: string, file: File, profile: string | undefined): void {
-  handoffs.set(expenseId, { file, profile });
+  handoffs.set(expenseId, { file, profile, at: Date.now() });
 }
 
-/** Rend le fichier une seule fois, et seulement au profil qui l'a déposé. */
+/** Rend le fichier une seule fois, au profil qui l'a déposé, avant expiration. */
 export function takeReceiptHandoff(expenseId: string, profile: string | undefined): File | undefined {
   const entry = handoffs.get(expenseId);
   if (entry === undefined) return undefined;
   handoffs.delete(expenseId);
+  if (Date.now() - entry.at > RECEIPT_HANDOFF_TTL_MS) return undefined;
   return entry.profile === profile ? entry.file : undefined;
 }

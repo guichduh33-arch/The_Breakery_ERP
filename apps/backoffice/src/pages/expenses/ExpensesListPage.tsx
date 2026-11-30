@@ -388,7 +388,15 @@ export default function ExpensesListPage(): JSX.Element {
             />
           </div>
 
-          {list.error !== null && list.error !== undefined ? (
+          {/* Un échec de la fenêtre SUIVANTE garde les lignes déjà chargées :
+              le bandeau se pose au-dessus de la table, avec « Try again ». */}
+          {list.error !== null && list.data !== undefined && (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-danger bg-danger-soft p-3 text-sm text-danger" data-testid="expenses-next-error">
+              <span>Could not load more expenses: {list.error.message}</span>
+              <Button variant="secondary" size="sm" onClick={() => { void list.fetchNextPage(); }}>Try again</Button>
+            </div>
+          )}
+          {list.error !== null && list.data === undefined ? (
             <div role="alert" className="rounded-md border border-danger bg-danger-soft p-3 text-sm text-danger">
               Failed to load expenses: {list.error.message}
             </div>

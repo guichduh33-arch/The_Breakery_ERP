@@ -24,6 +24,11 @@
 // HEAD, aucune ligne transportée), et voyagent dans le curseur. Le planificateur
 // `planExpenseWindow` est pur : il dit quelles tranches lire pour remplir une
 // fenêtre, et s'il en reste après. Un statut filtré ne garde qu'une tranche.
+//
+// Limite assumée, commune à toute pagination par décalage : une dépense qui
+// change de statut entre deux fenêtres peut apparaître deux fois (la page
+// dédoublonne) ou être sautée jusqu'au prochain rechargement (15 s de
+// fraîcheur). Les comptes figés dans le curseur ne la rattrapent pas.
 
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';

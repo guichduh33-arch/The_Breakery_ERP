@@ -61,7 +61,8 @@ const paymentCsvColumns: CsvColumn<SupplierPaymentRow>[] = [
   { header: 'PO',        accessor: (r) => r.po_number,       format: 'text' },
   { header: 'Method',    accessor: (r) => r.method,          format: 'text' },
   { header: 'Reference', accessor: (r) => r.reference ?? '', format: 'text' },
-  { header: 'Amount',    accessor: (r) => r.amount,          format: 'idr-round100' },
+  // Montant EXACT : une ligne de décaissement se rapproche à la roupie près.
+  { header: 'Amount',    accessor: (r) => r.amount,          format: 'idr' },
 ];
 
 const NUM_CELL = 'py-2 text-right font-data tabular-nums';
@@ -161,7 +162,9 @@ export default function SupplierPaymentsPage(): JSX.Element {
     <>
       <PeriodControl period={period} />
       <ExportMenu
-        {...(openPos.length > 0 ? {
+        // Le CSV des PO reste présent quand rien n'est exportable : le bouton
+        // se désactive au lieu de disparaître.
+        {...(openPos.length > 0 || payments.length === 0 ? {
           csv: {
             rows: openPos, columns: csvColumns, label: 'Open POs (CSV)',
             filename: `supplier-outstanding-${asOf ?? 'snapshot'}`,

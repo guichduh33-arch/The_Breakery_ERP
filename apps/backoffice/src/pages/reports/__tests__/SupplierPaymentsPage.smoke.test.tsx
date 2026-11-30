@@ -225,5 +225,23 @@ describe('SupplierPaymentsPage smoke', () => {
       await screen.findByText(/No supplier payment in this period and no received PO/i),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('open-pos-table')).toBeNull();
+    // Rien à exporter : le bouton reste là, désactivé — il ne disparaît pas.
+    expect(screen.getByTestId('export-menu')).toBeDisabled();
+  });
+
+  it('exports exact payment amounts, never rounded to 100', async () => {
+    downloadCsv.mockClear();
+    reportPayload = {
+      ...REPORT_DATA,
+      payments: [{ ...REPORT_DATA.payments[0], amount: 1_250_050 }],
+    };
+    renderPage();
+    await waitFor(() => { expect(screen.getByTestId('export-menu')).not.toBeDisabled(); });
+    fireEvent.click(screen.getByTestId('export-menu'));
+    fireEvent.click(screen.getByTestId('export-csv-payments'));
+    const [csv] = downloadCsv.mock.calls[0] as [string, string];
+    // Le séparateur de milliers suit la locale du CSV ; seul le chiffre compte.
+    expect(csv).toMatch(/1[.,\s]?250[.,\s]?050/);
+    expect(csv).not.toMatch(/1[.,\s]?250[.,\s]?100/);
   });
 });

@@ -103,12 +103,13 @@ vi.mock('@/features/expenses/hooks/useExpensesList.js', async (importOriginal) =
 // Lot F7-01 : la table est fenêtrée et les compteurs sont comptés serveur. Le
 // total « existant » (84) dépasse les deux lignes chargées : le pied doit le dire.
 let hasMore = false;
+let nextError: Error | null = null;
 const fetchNextPage = vi.fn();
 vi.mock('@/features/expenses/hooks/useExpensesWindow.js', () => ({
   useExpensesWindow: () => ({
     data: { pages: [{ rows: ROWS, total: hasMore ? 84 : 2, next: null }] },
     isLoading: false,
-    error: null,
+    error: nextError,
     hasNextPage: hasMore,
     isFetchingNextPage: false,
     fetchNextPage,
@@ -171,6 +172,18 @@ describe('ExpensesListPage', () => {
       expect(fetchNextPage).toHaveBeenCalledTimes(1);
     } finally {
       hasMore = false;
+    }
+  });
+
+  it('keeps the loaded rows when the next window fails', () => {
+    currentPerms = new Set(['expenses.read', 'expenses.create']);
+    nextError = new Error('network down');
+    try {
+      renderPage();
+      expect(screen.getByTestId('expenses-next-error')).toHaveTextContent('Could not load more expenses: network down');
+      expect(screen.getByRole('link', { name: /EXP-202604-0001/i })).toBeInTheDocument();
+    } finally {
+      nextError = null;
     }
   });
 
