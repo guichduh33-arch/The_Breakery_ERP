@@ -96,10 +96,37 @@ vi.mock('@/features/expenses/hooks/useExpensesList.js', async (importOriginal) =
   const actual = await importOriginal<typeof UseExpensesListModule>();
   return {
     ...actual,
-    useExpensesList:    () => ({ data: ROWS, isLoading: false, error: null }),
     useExpenseCategories: () => ({ data: CATS, isLoading: false, error: null }),
   };
 });
+
+// Lot F7-01 : la table est fenêtrée et les compteurs sont comptés serveur. Le
+// total « existant » (84) dépasse les deux lignes chargées : le pied doit le dire.
+let hasMore = false;
+const fetchNextPage = vi.fn();
+vi.mock('@/features/expenses/hooks/useExpensesWindow.js', () => ({
+  useExpensesWindow: () => ({
+    data: { pages: [{ rows: ROWS, total: hasMore ? 84 : 2, next: null }] },
+    isLoading: false,
+    error: null,
+    hasNextPage: hasMore,
+    isFetchingNextPage: false,
+    fetchNextPage,
+  }),
+}));
+vi.mock('@/features/expenses/hooks/useExpenseCounters.js', () => ({
+  useExpenseCounters: () => ({
+    isError: false,
+    data: {
+      all:       { count: hasMore ? 84 : 2, amount: hasMore ? null : 1750000 },
+      draft:     { count: 0, amount: 0 },
+      submitted: { count: 1, amount: 250000 },
+      approved:  { count: 1, amount: 1500000 },
+      rejected:  { count: 0, amount: 0 },
+      paid:      { count: 0, amount: 0 },
+    },
+  }),
+}));
 
 let currentPerms = new Set<string>(['expenses.read', 'expenses.create']);
 vi.mock('@/stores/authStore.js', () => ({
@@ -130,6 +157,29 @@ describe('ExpensesListPage', () => {
     expect(within(screen.getByTestId('counter-approved')).getByText('1')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /EXP-202604-0001/i })).toBeInTheDocument();
     expect(screen.getAllByText(/Office supplies/i).length).toBeGreaterThan(0);
+  });
+
+  it('declares loaded against existing, and loads the next window on demand (F7-01)', () => {
+    currentPerms = new Set(['expenses.read', 'expenses.create']);
+    hasMore = true;
+    try {
+      renderPage();
+      expect(screen.getByTestId('expenses-footer-count')).toHaveTextContent('2 of 84 loaded');
+      expect(screen.getByTestId('expenses-footer-count')).toHaveTextContent('to approve and to pay first');
+      expect(screen.getByTestId('counter-all')).toHaveAttribute('title', expect.stringMatching(/Amount not totalled/));
+      fireEvent.click(screen.getByTestId('expenses-load-more'));
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    } finally {
+      hasMore = false;
+    }
+  });
+
+  it('hides Load more once everything is loaded, and totals the amount', () => {
+    currentPerms = new Set(['expenses.read', 'expenses.create']);
+    renderPage();
+    expect(screen.getByTestId('expenses-footer-count')).toHaveTextContent('2 of 2 loaded');
+    expect(screen.queryByTestId('expenses-load-more')).not.toBeInTheDocument();
+    expect(screen.getByTestId('counter-all')).toHaveAttribute('title', expect.stringMatching(/across 2 expense/));
   });
 
   it('names the page before offering its sub-views', () => {
