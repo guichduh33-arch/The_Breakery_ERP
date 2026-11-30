@@ -20,7 +20,7 @@ import { useMemo, type JSX } from 'react';
 import { PO_DATE_LABELS, formatPoDay } from '@/features/purchasing/poVocabulary.js';
 import { Link } from 'react-router-dom';
 import { cn } from '@breakery/ui';
-import type { CsvColumn } from '@breakery/domain';
+import { buildCsv, type CsvColumn } from '@breakery/domain';
 import { PanelCard } from '@/components/PanelCard.js';
 import { KpiTile, KPI_NOTE, KPI_NOTE_HERO } from '@/components/kpi/KpiTile.js';
 import { Delta } from '@/components/kpi/Delta.js';
@@ -34,7 +34,7 @@ import { ParetoChart } from '@/features/reports/components/charts/ParetoChart.js
 import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
 import { useListParams } from '@/hooks/useListParams.js';
 import {
-  useSupplierPayments, type OpenPoRow,
+  useSupplierPayments, type OpenPoRow, type SupplierPaymentRow,
 } from '@/features/reports/hooks/useSupplierPayments.js';
 import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js';
 import { formatIdrCompact, formatIdrFull } from '@/features/reports/utils/chartColors.js';
@@ -50,6 +50,18 @@ const csvColumns: CsvColumn<OpenPoRow>[] = [
   { header: 'Total',       accessor: (r) => r.total,              format: 'idr-round100' },
   { header: 'Settled',     accessor: (r) => r.settled,            format: 'idr-round100' },
   { header: 'Outstanding', accessor: (r) => r.outstanding,        format: 'idr-round100' },
+];
+
+// Lot F7-05 (audit Finance 2026-11-30) : le CSV ne portait que les PO ouverts.
+// La table des paiements n'en montre que huit ; les autres n'avaient aucune
+// sortie. Ils partent dans un second CSV, sous le filtre fournisseur affiché.
+const paymentCsvColumns: CsvColumn<SupplierPaymentRow>[] = [
+  { header: 'Paid on',   accessor: (r) => r.paid_on,         format: 'text' },
+  { header: 'Supplier',  accessor: (r) => r.supplier_name,   format: 'text' },
+  { header: 'PO',        accessor: (r) => r.po_number,       format: 'text' },
+  { header: 'Method',    accessor: (r) => r.method,          format: 'text' },
+  { header: 'Reference', accessor: (r) => r.reference ?? '', format: 'text' },
+  { header: 'Amount',    accessor: (r) => r.amount,          format: 'idr-round100' },
 ];
 
 const NUM_CELL = 'py-2 text-right font-data tabular-nums';
@@ -149,8 +161,19 @@ export default function SupplierPaymentsPage(): JSX.Element {
     <>
       <PeriodControl period={period} />
       <ExportMenu
-        csv={{ rows: openPos, columns: csvColumns, filename: `supplier-outstanding-${asOf ?? 'snapshot'}` }}
-        disabled={openPos.length === 0}
+        {...(openPos.length > 0 ? {
+          csv: {
+            rows: openPos, columns: csvColumns, label: 'Open POs (CSV)',
+            filename: `supplier-outstanding-${asOf ?? 'snapshot'}`,
+          },
+        } : {})}
+        extraCsv={payments.length > 0 ? [{
+          id: 'payments',
+          label: 'Payments (CSV)',
+          filename: `supplier-payments-${start}_${end}`,
+          build: () => buildCsv(payments, paymentCsvColumns),
+        }] : []}
+        disabled={openPos.length === 0 && payments.length === 0}
       />
     </>
   );
@@ -385,7 +408,8 @@ export default function SupplierPaymentsPage(): JSX.Element {
             </div>
             {payments.length > PAYMENTS_SHOWN && (
               <p className="pt-2 text-xs text-text-muted">
-                {PAYMENTS_SHOWN} of {formatCount(payments.length)} shown, latest first.
+                {PAYMENTS_SHOWN} of {formatCount(payments.length)} shown, latest first — the
+                Payments CSV export carries them all.
               </p>
             )}
           </>

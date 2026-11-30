@@ -35,11 +35,25 @@ import { useGeneratePdf, type GeneratePdfArgs, type PdfTemplate } from '../hooks
 import { exportErrorDetail } from './ExportButtons.js';
 import { useDismissablePanel } from './useDismissablePanel.js';
 
+/**
+ * Un CSV de plus, quand une page porte deux tables (lot F7-05 : Payables
+ * exporte les PO ouverts ET les paiements de la période). Le contenu est
+ * construit par la page (`buildCsv`) : le menu ne connaît pas son type de ligne.
+ */
+export interface ExtraCsvExport {
+  id:       string;
+  label:    string;
+  filename: string;
+  build:    () => string;
+}
+
 export interface ExportMenuProps<T> {
   csv?: {
     rows:     T[];
     columns:  CsvColumn<T>[];
     filename: string;
+    /** Nom de l'entrée quand le menu en porte plusieurs. Défaut : « CSV ». */
+    label?:   string;
     /**
      * Charge le jeu COMPLET au moment du clic, quand l'écran n'en montre qu'une
      * partie (journal paginé). Absent : l'export prend `rows` tel quel.
@@ -53,6 +67,7 @@ export interface ExportMenuProps<T> {
     filename:         string;
     comparePrevious?: { data: object };
   };
+  extraCsv?: readonly ExtraCsvExport[];
   /** Rien à exporter (période vide) — bouton visible mais désactivé. */
   disabled?: boolean;
 }
@@ -80,14 +95,24 @@ const ITEM_CLS = cn(
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
 );
 
-export function ExportMenu<T>({ csv, pdf, disabled = false }: ExportMenuProps<T>): JSX.Element | null {
+export function ExportMenu<T>({ csv, pdf, extraCsv = [], disabled = false }: ExportMenuProps<T>): JSX.Element | null {
   const generatePdf = useGeneratePdf();
   const canExport = useAuthStore((s) => s.hasPermission('reports.export'));
   const { open, setOpen, rootRef, triggerRef } = useDismissablePanel<HTMLDivElement>();
   const panelId = useId();
   const [csvLoading, setCsvLoading] = useState(false);
 
-  if (csv === undefined && pdf === undefined) return null;
+  if (csv === undefined && pdf === undefined && extraCsv.length === 0) return null;
+
+  const handleExtra = (extra: ExtraCsvExport): void => {
+    try {
+      downloadCsv(extra.build(), extra.filename);
+    } catch (e) {
+      toastExportError('CSV', e);
+      return;
+    }
+    setOpen(false);
+  };
 
   const blocked = !canExport || disabled;
 
@@ -176,9 +201,21 @@ export function ExportMenu<T>({ csv, pdf, disabled = false }: ExportMenuProps<T>
               {csvLoading
                 ? <Loader2 className="h-3.5 w-3.5 animate-spin text-text-muted motion-reduce:animate-none" aria-hidden />
                 : <Download className="h-3.5 w-3.5 text-text-muted" aria-hidden />}
-              CSV
+              {csv.label ?? 'CSV'}
             </button>
           )}
+          {extraCsv.map((extra) => (
+            <button
+              key={extra.id}
+              type="button"
+              className={ITEM_CLS}
+              data-testid={`export-csv-${extra.id}`}
+              onClick={() => { handleExtra(extra); }}
+            >
+              <Download className="h-3.5 w-3.5 text-text-muted" aria-hidden />
+              {extra.label}
+            </button>
+          ))}
           {pdf !== undefined && (
             <button
               type="button"
