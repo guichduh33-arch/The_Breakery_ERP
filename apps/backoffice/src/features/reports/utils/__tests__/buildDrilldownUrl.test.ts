@@ -42,9 +42,9 @@ describe('buildDrilldownUrl', () => {
     );
   });
 
-  it('T10 account → /backoffice/accounting/general-ledger?account_id=:id', () => {
+  it('T10 account → /backoffice/accounting/general-ledger?account=:id', () => {
     expect(buildDrilldownUrl('account', 'acc-1')).toBe(
-      '/backoffice/accounting/general-ledger?account_id=acc-1',
+      '/backoffice/accounting/general-ledger?account=acc-1',
     );
   });
 
@@ -55,7 +55,7 @@ describe('buildDrilldownUrl', () => {
         date_to: '2026-01-31',
       }),
     ).toBe(
-      '/backoffice/accounting/general-ledger?account_id=acc-1&date_from=2026-01-01&date_to=2026-01-31',
+      '/backoffice/accounting/general-ledger?account=acc-1&date_from=2026-01-01&date_to=2026-01-31',
     );
   });
 
@@ -148,6 +148,6 @@ describe('buildDrilldownUrl', () => {
     expect(buildDrilldownUrl('b2b_order', 'o-1')).toBe('/backoffice/b2b/orders/o-1');
     expect(buildDrilldownUrl('fixed_asset', 'fa-1')).toBe('/backoffice/accounting/fixed-assets/fa-1');
     expect(buildDrilldownUrl('profit_loss', '', { start: '2026-11-01', end: '2026-11-30' }))
-      .toBe('/backoffice/reports/profit-loss?start=2026-11-01&end=2026-11-30');
+      .toBe('/backoffice/finance/profit-loss?start=2026-11-01&end=2026-11-30');
   });
 });

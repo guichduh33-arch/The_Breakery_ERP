@@ -6,7 +6,8 @@
 
 import { useState, type JSX, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronRight, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { formatCurrency, formatDateMediumWita } from '@breakery/utils';
 import { Card } from '@/components/BackofficeUi.js';
 import { PageHeader } from '@/components/PageHeader.js';
@@ -30,16 +31,9 @@ import {
 
 const month = (iso: string | null): string => (iso === null ? '—' : iso.slice(0, 7));
 
+// Lot F4-02 : fil dérivé du menu, la fiche en feuille.
 function Breadcrumb({ leaf }: { leaf: string }): JSX.Element {
-  return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-      <span>Finance</span>
-      <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-      <Link to="/backoffice/accounting/fixed-assets" className="hover:text-text-primary">Fixed assets</Link>
-      <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-      <span className="font-mono text-text-secondary">{leaf}</span>
-    </nav>
-  );
+  return <NavBreadcrumb leaf={leaf} leafMono />;
 }
 
 function Row({ label, children, mono = false }: { label: string; children: ReactNode; mono?: boolean }): JSX.Element {

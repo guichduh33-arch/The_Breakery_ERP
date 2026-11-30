@@ -201,7 +201,6 @@ export default function CashFlowPage(): JSX.Element {
     <ReportShell
       title="Cash flow"
       subtitle={meta}
-      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}
       error={current.error}
       isEmpty={!current.isLoading && data !== undefined && isBlankCashFlow(data)}

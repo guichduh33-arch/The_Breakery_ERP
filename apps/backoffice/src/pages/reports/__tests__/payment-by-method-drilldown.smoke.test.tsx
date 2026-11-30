@@ -60,7 +60,7 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/backoffice/reports/payment-by-method?start=2026-05-01&end=2026-05-26']}>
+      <MemoryRouter initialEntries={['/backoffice/finance/payment-by-method?start=2026-05-01&end=2026-05-26']}>
         <PaymentByMethodPage />
       </MemoryRouter>
     </QueryClientProvider>,

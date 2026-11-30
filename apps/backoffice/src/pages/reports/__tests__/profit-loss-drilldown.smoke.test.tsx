@@ -60,7 +60,7 @@ function renderPage(permissions: string[] = ['accounting.gl.read']) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/backoffice/reports/profit-loss?start=2026-05-01&end=2026-05-26']}>
+      <MemoryRouter initialEntries={['/backoffice/finance/profit-loss?start=2026-05-01&end=2026-05-26']}>
         <ProfitLossPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -68,13 +68,13 @@ function renderPage(permissions: string[] = ['accounting.gl.read']) {
 }
 
 describe('ProfitLossPage drilldown', () => {
-  it('T1 wraps account code cell with DrilldownLink to /accounting/general-ledger?account_id=', () => {
+  it('T1 wraps account code cell with DrilldownLink to /accounting/general-ledger?account=', () => {
     renderPage();
     const detail = screen.getByTestId('pnl-account-detail');
     const link = within(detail).getByRole('link', { name: /4100/ });
     const href = link.getAttribute('href') ?? '';
     expect(href).toContain('/accounting/general-ledger');
-    expect(href).toContain('account_id=acc-xyz');
+    expect(href).toContain('account=acc-xyz');
     expect(href).toMatch(/[?&]start=\d{4}-\d{2}-\d{2}/);
     expect(href).toMatch(/[?&]end=\d{4}-\d{2}-\d{2}/);
   });
@@ -84,7 +84,7 @@ describe('ProfitLossPage drilldown', () => {
     renderPage();
     const sales = screen.getByTestId('pnl-item-revenue.sales');
     expect(within(sales).getByRole('link', { name: '4100' }).getAttribute('href'))
-      .toBe('/backoffice/accounting/general-ledger?account_id=acc-xyz&start=2026-05-01&end=2026-05-26');
+      .toBe('/backoffice/accounting/general-ledger?account=acc-xyz&start=2026-05-01&end=2026-05-26');
     // Un poste sans compte sur la période n'invente aucun lien.
     expect(within(screen.getByTestId('pnl-item-opex.rent')).queryByRole('link')).toBeNull();
   });

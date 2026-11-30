@@ -23,6 +23,8 @@
  * numéro ou son id). Un montant de rapport mène ainsi à ses écritures.
  */
 
+import { FINANCE_ROUTES } from '@/layouts/financeAccess.js';
+
 export type DrilldownEntity =
   | 'product'
   | 'category'
@@ -86,15 +88,17 @@ const DETAIL_ROUTES: Partial<Record<DrilldownEntity, string>> = {
   recipe:         '/backoffice/inventory/recipes/',
   // Lot F2 — pièces d'écriture : commande B2B (orders.id) et immobilisation.
   b2b_order:      '/backoffice/b2b/orders/',
-  fixed_asset:    '/backoffice/accounting/fixed-assets/',
+  fixed_asset:    `${FINANCE_ROUTES.fixedAssets}/`,
 };
 
 const LIST_FILTERED: Partial<Record<DrilldownEntity, (id: string) => string>> = {
   category: (id) => `/backoffice/products?category_id=${encodeURIComponent(id)}`,
+  // Lot F4-03 : un seul nom de paramètre de compte, `account`, dans le grand
+  // livre comme dans le journal (l'ancien `account_id` reste lu par le grand livre).
   account: (id) =>
-    `/backoffice/accounting/general-ledger?account_id=${encodeURIComponent(id)}`,
+    `${FINANCE_ROUTES.generalLedger}?account=${encodeURIComponent(id)}`,
   journal_entry: (id) =>
-    `/backoffice/accounting/journal-entries?entry=${encodeURIComponent(id)}`,
+    `${FINANCE_ROUTES.journal}?entry=${encodeURIComponent(id)}`,
 };
 
 // S32 — filter-only entities: URL built from filter alone, id ignored.
@@ -104,11 +108,12 @@ const LIST_FILTERED: Partial<Record<DrilldownEntity, (id: string) => string>> = 
 const LIST_FILTER_ONLY: Partial<Record<DrilldownEntity, string>> = {
   order_list:    '/backoffice/orders',
   b2b_invoices:  '/backoffice/b2b/payments?tab=invoices',
-  cash_treasury: '/backoffice/accounting/cash',
+  cash_treasury: FINANCE_ROUTES.cash,
   sales_by_product: '/backoffice/reports/sales-by-product',
   purchase_items:   '/backoffice/reports/purchase-items',
-  journal:          '/backoffice/accounting/journal-entries',
-  profit_loss:      '/backoffice/reports/profit-loss',
+  journal:          FINANCE_ROUTES.journal,
+  // Lot F4-01 : le compte de résultat a déménagé dans le domaine Finance.
+  profit_loss:      FINANCE_ROUTES.profitLoss,
 };
 
 function appendFilter(base: string, filter?: DrilldownFilter): string {

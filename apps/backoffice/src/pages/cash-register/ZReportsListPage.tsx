@@ -33,6 +33,8 @@ import { SignZReportModal } from '../../features/cash-register/components/SignZR
 import { VoidZReportModal } from '../../features/cash-register/components/VoidZReportModal.js';
 import { DateRangePicker } from '../../features/reports/components/DateRangePicker.js';
 import { useAuthStore } from '@/stores/authStore.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
+import { useListParams } from '@/hooks/useListParams.js';
 import { zReportStatusLabel } from '@/features/accounting/utils/financeLabels.js';
 
 // Lot F8-02 (audit Finance 2026-11-30) : l'horodatage passe par le format de
@@ -72,14 +74,25 @@ function signedVariance(value: number | null): string {
 
 type StatusFilter = ZReportStatus | 'all';
 
+/** Une valeur d'URL inconnue retombe sur « tous », jamais sur un état impossible. */
+function parseStatus(v: string | null): StatusFilter {
+  return v === 'draft' || v === 'signed' || v === 'voided' ? v : 'all';
+}
+
 export default function ZReportsListPage(): JSX.Element {
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canSign = hasPermission('zreports.sign');
   const canVoid = hasPermission('zreports.void');
 
-  const [status, setStatus] = useState<StatusFilter>('all');
-  const [startDate, setStart] = useState<string>('');
-  const [endDate, setEnd] = useState<string>('');
+  // Lot F4-03 (audit Finance 2026-11-30) — statut et période vivent dans
+  // l'URL : revenir d'un PDF ou d'une autre page retrouve la même vue, et le
+  // lien se partage. `useListParams` écrit en `replace`, sans empiler l'historique.
+  const [params, patchParams] = useListParams();
+  const status    = parseStatus(params.get('status'));
+  const startDate = params.get('start') ?? '';
+  const endDate   = params.get('end') ?? '';
+  const setStart = (v: string) => { patchParams({ start: v }); };
+  const setEnd   = (v: string) => { patchParams({ end: v }); };
   const [signOpen, setSignOpen] = useState<string | null>(null);
   const [voidOpen, setVoidOpen] = useState<string | null>(null);
   const [pendingPdfId, setPendingPdfId] = useState<string | null>(null);
@@ -111,10 +124,10 @@ export default function ZReportsListPage(): JSX.Element {
     ).length;
 
     return [
-      { id: 'all', label: 'All reports', value: allRows.length, onSelect: () => { setStatus('all'); } },
-      { id: 'draft', label: 'Draft', value: by('draft'), tone: by('draft') > 0 ? 'warning' : 'neutral', onSelect: () => { setStatus('draft'); } },
-      { id: 'signed', label: 'Signed', value: by('signed'), tone: 'success', onSelect: () => { setStatus('signed'); } },
-      { id: 'voided', label: 'Voided', value: by('voided'), onSelect: () => { setStatus('voided'); } },
+      { id: 'all', label: 'All reports', value: allRows.length, onSelect: () => { patchParams({ status: null }); } },
+      { id: 'draft', label: 'Draft', value: by('draft'), tone: by('draft') > 0 ? 'warning' : 'neutral', onSelect: () => { patchParams({ status: 'draft' }); } },
+      { id: 'signed', label: 'Signed', value: by('signed'), tone: 'success', onSelect: () => { patchParams({ status: 'signed' }); } },
+      { id: 'voided', label: 'Voided', value: by('voided'), onSelect: () => { patchParams({ status: 'voided' }); } },
       {
         id: 'unresolved',
         label: 'Unsigned w/ variance',
@@ -123,7 +136,7 @@ export default function ZReportsListPage(): JSX.Element {
         title: 'Drafts whose cash count does not match the expected amount. Signing is irreversible — resolve these first.',
       },
     ];
-  }, [allRows]);
+  }, [allRows, patchParams]);
 
   const handleViewPdf = async (row: ZReportListRow): Promise<void> => {
     setPendingPdfId(row.id);
@@ -249,6 +262,8 @@ export default function ZReportsListPage(): JSX.Element {
 
   return (
     <div className="flex flex-col gap-[13px]">
+      {/* Lot F4-02 : fil dérivé du menu (« Finance › Tax & closing › Z-reports »). */}
+      <NavBreadcrumb />
       <PageHeader
         title="Z-reports"
         subtitle="End-of-shift archives. Signing is irreversible — check the variance first. Retention: 7 years (Indonesia compliance)."

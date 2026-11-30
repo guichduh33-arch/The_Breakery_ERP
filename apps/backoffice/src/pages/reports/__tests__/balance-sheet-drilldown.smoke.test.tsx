@@ -2,7 +2,7 @@
 // Session 32 / Wave 3.E — BalanceSheetPage per-account drill-down smoke test.
 //
 // T1 : the per-account detail table renders <DrilldownLink> entries whose href
-//      points to /accounting/general-ledger?account_id=<uuid>&start&end.
+//      points to /accounting/general-ledger?account=<uuid>&start&end.
 //
 // Lot E (campagne Reports 2026-08-15) — le drill-down survit à la migration sur
 // le socle Report shell v2, et il ouvre TOUJOURS l'exercice en cours jusqu'à la
@@ -60,7 +60,7 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/backoffice/reports/balance-sheet?start=2026-05-26&end=2026-05-26']}>
+      <MemoryRouter initialEntries={['/backoffice/finance/balance-sheet?start=2026-05-26&end=2026-05-26']}>
         <BalanceSheetPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -74,7 +74,7 @@ describe('BalanceSheetPage drilldown', () => {
     const link = within(detail).getByRole('link', { name: /1110/ });
     const href = link.getAttribute('href') ?? '';
     expect(href).toContain('/accounting/general-ledger');
-    expect(href).toContain('account_id=acc-1110');
+    expect(href).toContain('account=acc-1110');
     // L'exercice en cours jusqu'a la date du bilan, et non la seule journee.
     expect(href).toContain('start=2026-01-01');
     expect(href).toContain('end=2026-05-26');

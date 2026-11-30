@@ -16,6 +16,7 @@ import { ChevronRight } from 'lucide-react';
 import { Card, EmptyState } from '@/components/BackofficeUi.js';
 import type { EmptyStateProps } from '@breakery/ui';
 import { PageHeader } from '@/components/PageHeader.js';
+import { useNavBreadcrumbTrail } from '@/components/NavBreadcrumb.js';
 
 export interface ReportBreadcrumbItem {
   label: string;
@@ -82,7 +83,12 @@ export function ReportShell({
   emptyState,
   children,
 }: ReportShellProps) {
+  // Lot F4-02 : un rapport rangé dans le domaine Finance prend le fil dérivé
+  // du menu (« Finance › Statements › Profit & loss »). Les autres rapports
+  // gardent leur défaut tant que leur domaine n'a pas fait le même chemin.
+  const navTrail = useNavBreadcrumbTrail();
   const crumbs: ReportBreadcrumbItem[] = breadcrumb
+    ?? (navTrail !== null && navTrail.domainId === 'finance' ? navTrail.items : null)
     ?? [{ label: 'Reports', to: '/backoffice/reports' }, { label: title }];
   const showEmpty = isEmpty === true && emptyState !== undefined;
 

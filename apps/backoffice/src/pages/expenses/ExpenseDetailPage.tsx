@@ -9,12 +9,12 @@
 // sont les dialogues existants qui pilotent chaque transition.
 
 import { useState, type JSX, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import {
   Building2,
   Calendar,
   CheckCircle2,
-  ChevronRight,
   Copy,
   FileText,
   CreditCard,
@@ -83,13 +83,8 @@ function stamp(v: string | null | undefined): string {
  * `leaf` remplace le numéro de dépense quand on ne l'a pas (ou plus).
  */
 function ExpenseBreadcrumb({ leaf }: { leaf: string }): JSX.Element {
-  return (
-    <nav className="flex items-center gap-1 text-xs text-text-muted" aria-label="Breadcrumb">
-      <Link to="/backoffice/expenses" className="hover:text-text-primary">Expenses</Link>
-      <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-      <span className="font-mono text-text-secondary">{leaf}</span>
-    </nav>
-  );
+  // Lot F4-02 : « Finance › Money › Expenses › EXP-… », dérivé du menu.
+  return <NavBreadcrumb leaf={leaf} leafMono />;
 }
 
 export default function ExpenseDetailPage(): JSX.Element {

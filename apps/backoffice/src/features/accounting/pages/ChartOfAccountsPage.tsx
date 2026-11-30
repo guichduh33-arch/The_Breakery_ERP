@@ -7,7 +7,7 @@ import { Dialog, DialogDescription, Input } from '@breakery/ui';
 import { Button, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState } from '@/components/BackofficeUi.js';
 import { useMappings } from '@/features/accounting-mappings/hooks/useMappings.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { FileText, ChevronRight } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader.js';
 import {
   useChartOfAccounts,
@@ -22,6 +22,8 @@ import { StatusChip } from '@/components/StatusChip.js';
 import { AccountLedgerLink } from '@/features/accounting/components/AccountLedgerLink.js';
 import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { ACCOUNT_TOGGLE_ERRORS, rpcErrorCopy } from '@/features/accounting/utils/rpcErrorCopy.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
+import { useListParams } from '@/hooks/useListParams.js';
 
 const CLASS_LABELS: Record<number, string> = {
   1: 'Asset',
@@ -46,8 +48,15 @@ export default function ChartOfAccountsPage(): JSX.Element {
   const toggle = useUpdateAccountActive();
   const canWrite = useAuthStore((s) => s.hasPermission('accounting.coa.write'));
 
-  const [classFilter, setClassFilter] = useState<number | 'all'>('all');
-  const [search, setSearch] = useState('');
+  // Lot F4-03 (audit Finance 2026-11-30) — classe et recherche vivent dans
+  // l'URL (`?class=&q=`) : revenir du grand livre d'un compte retrouve la même
+  // sélection. Une classe hors 1-6 retombe sur « toutes ».
+  const [params, patchParams] = useListParams();
+  const classParam = Number(params.get('class'));
+  const classFilter: number | 'all' = Number.isInteger(classParam) && classParam >= 1 && classParam <= 6 ? classParam : 'all';
+  const search = params.get('q') ?? '';
+  const setClassFilter = (v: number | 'all') => { patchParams({ class: v === 'all' ? null : String(v) }); };
+  const setSearch = (v: string) => { patchParams({ q: v }); };
   const [toggleError, setToggleError] = useState<string | null>(null);
 
   const filtered = useMemo<AccountRow[]>(() => {
@@ -85,14 +94,8 @@ export default function ChartOfAccountsPage(): JSX.Element {
 
   return (
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Chart of accounts</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         // Casse de phrase — DESIGN.md § Boutons (« c'est ce que le back-office

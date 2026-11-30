@@ -31,17 +31,18 @@
 import type { JSX } from 'react';
 import { lazy, Suspense } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, ClipboardList, LineChart, Scale, ChevronRight } from 'lucide-react';
+import { BookOpen, ClipboardList, LineChart, Scale } from 'lucide-react';
 import { Skeleton } from '@breakery/ui';
 import { formatCurrency, formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { useAuthStore } from '@/stores/authStore.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { TOOLBAR_BTN_SECONDARY } from '@/components/toolbarButton.js';
-import type { PermissionCode } from '@breakery/supabase';
+import { FINANCE_ACCESS, FINANCE_ROUTES, canAccess, type AccessRule } from '@/layouts/financeAccess.js';
 import { useChartOfAccounts } from '../hooks/useChartOfAccounts.js';
 import { useJournalEntries } from '../hooks/useJournalEntries.js';
 import { useTrialBalance } from '../hooks/useTrialBalance.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 const HistoricalImportPage = lazy(() => import('@/features/historical-import/HistoricalImportPage.js'));
 
 interface Tile {
@@ -49,7 +50,12 @@ interface Tile {
   label:       string;
   description: string;
   icon:        typeof BookOpen;
-  permission:  PermissionCode;
+  /**
+   * Lot F4-05 : la règle de la route (`financeAccess.ts`), pas une copie d'un
+   * seul de ses droits — la tuile de la balance testait `accounting.tb.read`
+   * alors que la page exige aussi `reports.statements.read`.
+   */
+  rule:        AccessRule;
   /** Valeur courante de la tuile. Absente = la tuile n'en a pas de source. */
   Value?:      () => JSX.Element;
 }
@@ -114,26 +120,26 @@ function TrialBalanceValue(): JSX.Element {
 
 const TILES: Tile[] = [
   {
-    to: '/backoffice/accounting/bank-reconciliation',
+    to: FINANCE_ROUTES.bank,
     label: 'Bank reconciliation',
     description: 'Match bank statements to transactions and settle actual bank fees.',
     icon: Scale,
-    permission: 'accounting.bank.read',
+    rule: FINANCE_ACCESS.bank,
   },
   {
-    to: '/backoffice/accounting/chart-of-accounts',
+    to: FINANCE_ROUTES.chartOfAccounts,
     label: 'Chart of accounts',
     description: 'Browse the full COA, toggle account active state.',
     icon: BookOpen,
-    permission: 'accounting.coa.read',
+    rule: FINANCE_ACCESS.chartOfAccounts,
     Value: CoaValue,
   },
   {
-    to: '/backoffice/accounting/journal-entries',
+    to: FINANCE_ROUTES.journal,
     label: 'Journal entries',
     description: 'Browse every journal entry and post manual ones.',
     icon: ClipboardList,
-    permission: 'accounting.gl.read',
+    rule: FINANCE_ACCESS.journal,
     Value: JournalValue,
   },
   {
@@ -141,18 +147,18 @@ const TILES: Tile[] = [
     // existante n'en résume l'état sans qu'un compte soit choisi. Une valeur
     // inventée ici (« N comptes mouvementés ») demanderait une RPC neuve — hors
     // mandat. La tuile garde donc son blurb, ce qui est la forme honnête.
-    to: '/backoffice/accounting/general-ledger',
+    to: FINANCE_ROUTES.generalLedger,
     label: 'General ledger',
     description: 'Per-account drilldown with running balance.',
     icon: LineChart,
-    permission: 'accounting.gl.read',
+    rule: FINANCE_ACCESS.generalLedger,
   },
   {
-    to: '/backoffice/accounting/trial-balance',
+    to: FINANCE_ROUTES.trialBalance,
     label: 'Trial balance',
     description: 'All accounts with sum DR/CR + balanced check.',
     icon: Scale,
-    permission: 'accounting.tb.read',
+    rule: FINANCE_ACCESS.trialBalance,
     Value: TrialBalanceValue,
   },
 ];
@@ -162,7 +168,8 @@ export default function AccountingIndexPage(): JSX.Element {
   const hasPerm = useAuthStore((s) => s.hasPermission);
   const canImport = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN'
     && s.hasPermission('accounting.je.create_manual'));
-  const visible = TILES.filter((t) => hasPerm(t.permission));
+  const roleCode = useAuthStore((s) => s.user?.role_code);
+  const visible = TILES.filter((t) => canAccess(t.rule, hasPerm, roleCode));
 
   if (params.get('import') === 'historical') {
     return <Suspense fallback={<p role="status">Loading historical import…</p>}><HistoricalImportPage /></Suspense>;
@@ -170,17 +177,11 @@ export default function AccountingIndexPage(): JSX.Element {
 
   return (
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Accounting hub</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
-        title="Accounting"
+        title="Finance overview"
         subtitle="Chart of accounts, journal entries, general ledger and trial balance."
         // Lot F8-05 : l'import historique est une action de BANDEAU — bouton
         // secondaire du bandeau, et non un lien flottant sous le titre dont la
@@ -202,7 +203,7 @@ export default function AccountingIndexPage(): JSX.Element {
               // leur seul retour était le survol SOURIS — au clavier, on
               // traversait le hub sans savoir où l'on était (WCAG 2.4.11).
               className={`min-w-0 rounded-md border border-border-subtle bg-bg-elevated p-5 hover:border-border-strong transition-colors ${FOCUS_RING}`}
-              data-testid={`accounting-tile-${tile.permission}`}
+              data-testid={`accounting-tile-${tile.rule.permissions[0] ?? "open"}`}
             >
               <div className="flex items-center gap-3">
                 <Icon className="h-5 w-5 text-text-secondary" aria-hidden />

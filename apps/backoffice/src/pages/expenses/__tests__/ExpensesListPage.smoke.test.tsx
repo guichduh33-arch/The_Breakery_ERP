@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import ExpensesListPage from '@/pages/expenses/ExpensesListPage.js';
 import type { ExpenseRow, ExpenseCategoryRow } from '@/features/expenses/hooks/useExpensesList.js';
 import type * as UseExpensesListModule from '@/features/expenses/hooks/useExpensesList.js';
@@ -187,10 +187,80 @@ describe('ExpensesListPage', () => {
   });
 
   it('opens the personal expense view without general read permission', () => {
-    currentPerms = new Set();
+    // D5 (Mamat, 2026-11-30) : la vue personnelle est celle de qui peut
+    // SAISIR ses dépenses — `expenses.create` sans `expenses.read`.
+    currentPerms = new Set(['expenses.create']);
     renderPage();
     expect(screen.queryByRole('heading', { name: /^Expenses$/i })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'My expenses' })).toBeInTheDocument();
     currentPerms = new Set(['expenses.read', 'expenses.create']);
+  });
+
+  it('shows an explicit restricted state to a role that can do nothing here (D5)', () => {
+    currentPerms = new Set();
+    renderPage();
+    expect(screen.getByTestId('expenses-restricted')).toHaveTextContent('Access to expenses is restricted');
+    expect(screen.getByTestId('expenses-restricted')).toHaveTextContent('expenses.create');
+    expect(screen.queryByRole('heading', { name: 'My expenses' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('expenses-table')).not.toBeInTheDocument();
+    currentPerms = new Set(['expenses.read', 'expenses.create']);
+  });
+
+  it.each(['expenses.approve', 'expenses.pay', 'expenses.categories.manage'])(
+    'keeps the page for a role holding only %s', (code) => {
+      currentPerms = new Set([code]);
+      renderPage();
+      expect(screen.queryByTestId('expenses-restricted')).not.toBeInTheDocument();
+      currentPerms = new Set(['expenses.read', 'expenses.create']);
+    },
+  );
+});
+
+/** Sonde d'adresse : ce que l'URL porte après un geste. */
+function SearchProbe() {
+  const { search } = useLocation();
+  return <output data-testid="search">{search}</output>;
+}
+
+describe('ExpensesListPage URL state (F4-03)', () => {
+  function renderAt(entry: string): void {
+    currentPerms = new Set(['expenses.read', 'expenses.create']);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[entry]}>
+          <ExpensesListPage />
+          <SearchProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('restores status, search, filters and tab from a shared link', () => {
+    renderAt('/backoffice/expenses?status=approved&q=elec&method=cash&from=2026-04-01');
+    expect(screen.getByTestId('counter-approved')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('textbox', { name: 'Search expenses' })).toHaveValue('elec');
+    expect(screen.getByRole('combobox', { name: 'Payment method filter' })).toHaveValue('cash');
+    expect(screen.getByLabelText('From date')).toHaveValue('2026-04-01');
+  });
+
+  it('writes a filter change into the URL and drops a default value', () => {
+    renderAt('/backoffice/expenses');
+    fireEvent.click(screen.getByTestId('counter-submitted'));
+    expect(screen.getByTestId('search')).toHaveTextContent('status=submitted');
+    fireEvent.click(screen.getByTestId('counter-all'));
+    expect(screen.getByTestId('search').textContent).toBe('');
+  });
+
+  it('falls back to defaults on unknown values', () => {
+    renderAt('/backoffice/expenses?status=bogus&tab=nope');
+    expect(screen.getByTestId('counter-all')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('carries a breadcrumb derived from the menu', () => {
+    renderAt('/backoffice/expenses');
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav).toHaveTextContent(/Finance.*Money.*Expenses/);
+    expect(within(nav).getByText('Expenses')).toHaveAttribute('aria-current', 'page');
   });
 });

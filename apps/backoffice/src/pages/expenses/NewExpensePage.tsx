@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { useExpenseDraftCreation } from '@/features/expenses/hooks/useExpenseDraftCreation.js';
 import { ExpenseForm, emptyExpenseFormValues, type ExpenseFormValues } from '@/features/expenses/components/ExpenseForm.js';
@@ -11,12 +11,9 @@ import { Button } from '@/components/BackofficeUi.js';
 import { clearExpenseDraftNavigation, readExpenseDraftSeed, type ExpenseDraftNavigationState } from '@/features/expenses/utils/expenseDraftNavigation.js';
 import type { ExpenseCreationSnapshot } from '@/lib/pendingFinancialAttemptSchema.js';
 
+// Lot F4-02 : fil dérivé du menu, « New » en feuille.
 function Breadcrumb(): JSX.Element {
-  return <nav className="flex items-center gap-1 text-xs text-text-muted" aria-label="Breadcrumb">
-    <Link to="/backoffice/expenses" className="hover:text-text-primary">Expenses</Link>
-    <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-    <span className="text-text-secondary">New</span>
-  </nav>;
+  return <NavBreadcrumb leaf="New" />;
 }
 
 export default function NewExpensePage(): JSX.Element {

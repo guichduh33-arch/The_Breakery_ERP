@@ -12,6 +12,8 @@ import type { RoleCode } from '@/lib/roleLabels.js';
 import LoginPage from '@/pages/Login.js';
 import { BackofficeLayout } from '@/layouts/BackofficeLayout.js';
 import { useAuthStore } from '@/stores/authStore.js';
+import { FINANCE_ACCESS, FINANCE_LEGACY_REDIRECTS, FINANCE_ROUTES, type FinanceRouteKey } from '@/layouts/financeAccess.js';
+import { LegacyRedirect } from './LegacyRedirect.js';
 
 const DashboardPage = lazy(() => import('@/pages/Dashboard.js'));
 const KitchenPage = lazy(() => import('@/features/kitchen/KitchenPage.js'));
@@ -268,9 +270,28 @@ function AdminGate({ children }: { children: React.ReactNode }) {
 const RBAC_ROLES = ['SUPER_ADMIN'] as const satisfies readonly RoleCode[];
 
 function SuperAdminGate({ children }: { children: React.ReactNode }) {
+  return <RoleGate roles={RBAC_ROLES}>{children}</RoleGate>;
+}
+
+function RoleGate({ roles, children }: { roles: readonly RoleCode[]; children: React.ReactNode }) {
   const roleCode = useAuthStore((s) => s.user?.role_code);
-  const isSuperAdmin = (RBAC_ROLES as readonly string[]).includes(roleCode ?? '');
-  return isSuperAdmin ? <>{children}</> : <RouteDeniedByRole required={RBAC_ROLES} />;
+  const allowed = (roles as readonly string[]).includes(roleCode ?? '');
+  return allowed ? <>{children}</> : <RouteDeniedByRole required={roles} />;
+}
+
+// Lot F4-05 (audit Finance 2026-11-30) — la garde d'une page Finance lit la
+// MÊME règle que son lien de menu et sa tuile de hub (`financeAccess.ts`) :
+// permissions conjointes d'abord, rôle ensuite (le refus nomme d'abord le droit
+// manquant, comme le faisaient les gardes imbriquées qu'elle remplace).
+function FinanceGate({ route, children }: { route: FinanceRouteKey; children: React.ReactNode }) {
+  const rule = FINANCE_ACCESS[route];
+  const inner = rule.roles === undefined ? <>{children}</> : <RoleGate roles={rule.roles}>{children}</RoleGate>;
+  return rule.permissions.length === 0 ? inner : <PermissionGate required={rule.permissions}>{inner}</PermissionGate>;
+}
+
+/** Chemin RELATIF au parent `/backoffice` d'une page Finance (+ suffixe de fiche). */
+function financePath(route: FinanceRouteKey, suffix: string): string {
+  return `${FINANCE_ROUTES[route].replace(/^\/backoffice\/?/, '')}${suffix}`;
 }
 
 export function AppRoutes() {
@@ -533,12 +554,8 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="cash-register/zreports"
-          element={
-            <PermissionGate required={'zreports.read'}>
-              <ZReportsListPage />
-            </PermissionGate>
-          }
+          path={financePath('zReports', '')}
+          element={<FinanceGate route="zReports"><ZReportsListPage /></FinanceGate>}
         />
         <Route
           path="customers"
@@ -621,85 +638,44 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="accounting"
-          element={
-            <PermissionGate required="accounting.read">
-              <AccountingIndexPage />
-            </PermissionGate>
-          }
+          path={financePath('overview', '')}
+          element={<FinanceGate route="overview"><AccountingIndexPage /></FinanceGate>}
         />
         <Route
-          path="accounting/bank-reconciliation"
-          element={
-            <PermissionGate required="accounting.bank.read">
-              <BankReconciliationPage />
-            </PermissionGate>
-          }
+          path={financePath('bank', '')}
+          element={<FinanceGate route="bank"><BankReconciliationPage /></FinanceGate>}
         />
         <Route
-          path="accounting/chart-of-accounts"
-          element={
-            <PermissionGate required="accounting.coa.read">
-              <ChartOfAccountsPage />
-            </PermissionGate>
-          }
+          path={financePath('chartOfAccounts', '')}
+          element={<FinanceGate route="chartOfAccounts"><ChartOfAccountsPage /></FinanceGate>}
         />
         <Route
-          path="accounting/journal-entries"
-          element={
-            <PermissionGate required="accounting.gl.read">
-              <JournalEntriesPage />
-            </PermissionGate>
-          }
+          path={financePath('journal', '')}
+          element={<FinanceGate route="journal"><JournalEntriesPage /></FinanceGate>}
         />
         <Route
-          path="accounting/general-ledger"
-          element={
-            <PermissionGate required="accounting.gl.read">
-              <GeneralLedgerPage />
-            </PermissionGate>
-          }
+          path={financePath('generalLedger', '')}
+          element={<FinanceGate route="generalLedger"><GeneralLedgerPage /></FinanceGate>}
         />
         <Route
-          path="accounting/trial-balance"
-          element={
-            <PermissionGate required="accounting.tb.read">
-              <PermissionGate required="reports.statements.read"><TrialBalancePage /></PermissionGate>
-            </PermissionGate>
-          }
+          path={financePath('trialBalance', '')}
+          element={<FinanceGate route="trialBalance"><TrialBalancePage /></FinanceGate>}
         />
         <Route
-          path="accounting/cash"
-          element={
-            <PermissionGate required="accounting.cash.read">
-              <CashTreasuryPage />
-            </PermissionGate>
-          }
-        />
-        {/* ADR-047 décision 9 : le registre se lit sous la permission des états financiers. */}
-        <Route
-          path="accounting/fixed-assets"
-          element={
-            <PermissionGate required="reports.statements.read">
-              <FixedAssetsPage />
-            </PermissionGate>
-          }
+          path={financePath('cash', '')}
+          element={<FinanceGate route="cash"><CashTreasuryPage /></FinanceGate>}
         />
         <Route
-          path="accounting/fixed-assets/:id"
-          element={
-            <PermissionGate required="reports.statements.read">
-              <FixedAssetDetailPage />
-            </PermissionGate>
-          }
+          path={financePath('fixedAssets', '')}
+          element={<FinanceGate route="fixedAssets"><FixedAssetsPage /></FinanceGate>}
         />
         <Route
-          path="accounting/mappings"
-          element={
-            <PermissionGate required="accounting.read">
-              <MappingsPage />
-            </PermissionGate>
-          }
+          path={financePath('fixedAssets', '/:id')}
+          element={<FinanceGate route="fixedAssets"><FixedAssetDetailPage /></FinanceGate>}
+        />
+        <Route
+          path={financePath('mappings', '')}
+          element={<FinanceGate route="mappings"><MappingsPage /></FinanceGate>}
         />
         <Route
           path="marketing/cohort"
@@ -838,36 +814,20 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="reports/profit-loss"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <PermissionGate required="reports.statements.read"><ProfitLossPage /></PermissionGate>
-            </PermissionGate>
-          }
+          path={financePath('profitLoss', '')}
+          element={<FinanceGate route="profitLoss"><ProfitLossPage /></FinanceGate>}
         />
         <Route
-          path="reports/gross-margin"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <PermissionGate required="reports.statements.read"><GrossMarginPage /></PermissionGate>
-            </PermissionGate>
-          }
+          path={financePath('grossMargin', '')}
+          element={<FinanceGate route="grossMargin"><GrossMarginPage /></FinanceGate>}
         />
         <Route
-          path="reports/balance-sheet"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <PermissionGate required="reports.statements.read"><BalanceSheetPage /></PermissionGate>
-            </PermissionGate>
-          }
+          path={financePath('balanceSheet', '')}
+          element={<FinanceGate route="balanceSheet"><BalanceSheetPage /></FinanceGate>}
         />
         <Route
-          path="reports/cash-flow"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <PermissionGate required="reports.statements.read"><CashFlowPage /></PermissionGate>
-            </PermissionGate>
-          }
+          path={financePath('cashFlow', '')}
+          element={<FinanceGate route="cashFlow"><CashFlowPage /></FinanceGate>}
         />
         <Route
           path="reports/basket-analysis"
@@ -902,20 +862,12 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="reports/payment-by-method"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <SuperAdminGate><PaymentByMethodPage /></SuperAdminGate>
-            </PermissionGate>
-          }
+          path={financePath('paymentByMethod', '')}
+          element={<FinanceGate route="paymentByMethod"><PaymentByMethodPage /></FinanceGate>}
         />
         <Route
-          path="reports/pb1"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <PermissionGate required="reports.statements.read"><Pb1ReportPage /></PermissionGate>
-            </PermissionGate>
-          }
+          path={financePath('pb1', '')}
+          element={<FinanceGate route="pb1"><Pb1ReportPage /></FinanceGate>}
         />
         <Route
           path="reports/stock-movements"
@@ -998,12 +950,8 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="reports/ar-aging"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <ArAgingPage />
-            </PermissionGate>
-          }
+          path={financePath('receivables', '')}
+          element={<FinanceGate route="receivables"><ArAgingPage /></FinanceGate>}
         />
         <Route
           path="reports/stock-position"
@@ -1022,12 +970,8 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="reports/supplier-payments"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <SupplierPaymentsPage />
-            </PermissionGate>
-          }
+          path={financePath('payables', '')}
+          element={<FinanceGate route="payables"><SupplierPaymentsPage /></FinanceGate>}
         />
         <Route
           path="reports/combo-sales"
@@ -1054,12 +998,8 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="reports/operating-expenses"
-          element={
-            <PermissionGate required="reports.financial.read">
-              <OperatingExpensesPage />
-            </PermissionGate>
-          }
+          path={financePath('operatingExpenses', '')}
+          element={<FinanceGate route="operatingExpenses"><OperatingExpensesPage /></FinanceGate>}
         />
         <Route
           path="reports/production-report"
@@ -1257,12 +1197,8 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="settings/accounting"
-          element={
-            <PermissionGate required="accounting.period.close">
-              <SettingsAccountingPage />
-            </PermissionGate>
-          }
+          path={financePath('periodClose', '')}
+          element={<FinanceGate route="periodClose"><SettingsAccountingPage /></FinanceGate>}
         />
         <Route
           path="settings/expense-thresholds"
@@ -1288,6 +1224,15 @@ export function AppRoutes() {
             </PermissionGate>
           }
         />
+        {/* Lot F4-01 — les pages Finance qui ont déménagé (D1) : l'ancienne
+            adresse redirige, `?query` et `#hash` compris. */}
+        {FINANCE_LEGACY_REDIRECTS.map(([from, to]) => (
+          <Route
+            key={from}
+            path={from.replace(/^\/backoffice\//, '')}
+            element={<LegacyRedirect to={to} />}
+          />
+        ))}
         {/* Catch-all INTERNE : une URL `/backoffice/*` inconnue rend la 404
             DANS la coquille (sidebar + topbar), pas une page nue. */}
         <Route path="*" element={<NotFoundPage />} />

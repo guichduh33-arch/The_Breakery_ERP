@@ -55,7 +55,9 @@ const LEGACY_DESTINATIONS = [
   '/backoffice/accounting/cash',
   '/backoffice/accounting/trial-balance',
   '/backoffice/accounting/mappings',
-  '/backoffice/cash-register/zreports',
+  // Lot F4 (D1) : déménagée sous /backoffice/finance — l'ancienne adresse
+  // redirige (cf. FINANCE_LEGACY_REDIRECTS, testé plus bas).
+  '/backoffice/finance/z-reports',
   // Reports
   '/backoffice/reports',
   '/backoffice/reports/sales-by-hour',
@@ -65,7 +67,7 @@ const LEGACY_DESTINATIONS = [
   '/backoffice/reports/basket-analysis',
   '/backoffice/reports/daily-sales',
   '/backoffice/reports/staff-performance',
-  '/backoffice/reports/payment-by-method',
+  '/backoffice/finance/payment-by-method',
   '/backoffice/reports/stock-variance',
   '/backoffice/reports/production-yield',
   '/backoffice/reports/stock-movements',
@@ -78,12 +80,12 @@ const LEGACY_DESTINATIONS = [
   '/backoffice/reports/purchase-items',
   '/backoffice/reports/purchase-by-date',
   '/backoffice/reports/purchase-by-supplier',
-  '/backoffice/reports/profit-loss',
-  '/backoffice/reports/gross-margin',
-  '/backoffice/reports/operating-expenses',
-  '/backoffice/reports/balance-sheet',
-  '/backoffice/reports/cash-flow',
-  '/backoffice/reports/pb1',
+  '/backoffice/finance/profit-loss',
+  '/backoffice/finance/gross-margin',
+  '/backoffice/finance/operating-expenses',
+  '/backoffice/finance/balance-sheet',
+  '/backoffice/finance/cash-flow',
+  '/backoffice/finance/pb1',
   '/backoffice/marketing/cohort',
   '/backoffice/marketing/segments',
   '/backoffice/marketing/promo-roi',
@@ -106,7 +108,7 @@ const LEGACY_DESTINATIONS = [
   '/backoffice/settings/templates/email',
   '/backoffice/settings/templates/receipt',
   '/backoffice/settings/templates/invoice',
-  '/backoffice/settings/accounting',
+  '/backoffice/finance/period-close',
   '/backoffice/settings/expense-thresholds',
   '/backoffice/b2b/settings',
   '/backoffice/settings/security',
@@ -163,13 +165,36 @@ describe('nav model', () => {
     });
 
     it('vide la colonne puis le domaine en cascade', () => {
-      // Seul `expenses.read` : Finance ne garde que la colonne Expenses,
-      // Accounting et Closing disparaissent, et les autres domaines aussi.
+      // Seul `expenses.read` : Finance ne garde que la colonne Money (où vit
+      // Expenses), réduite à ce seul lien ; les autres colonnes et domaines
+      // disparaissent.
       const only = (code: PermissionCode) => code === 'expenses.read';
       const visible = visibleDomains(NAV_DOMAINS, only);
       expect(visible.map((d) => d.id)).toEqual(['today', 'finance']);
       const finance = visible.find((d) => d.id === 'finance');
-      expect(finance?.columns?.map((c) => c.label)).toEqual(['Expenses']);
+      expect(finance?.columns?.map((c) => c.label)).toEqual(['Money']);
+      expect(finance?.columns?.[0]?.links.map((l) => l.label)).toEqual(['Expenses']);
+    });
+
+    it('exige TOUTES les permissions d’un lien qui en porte plusieurs (lot F4-05)', () => {
+      // Le bilan exige reports.financial.read ET reports.statements.read — le
+      // menu le montrait avec la seconde seule, la route refusait ensuite.
+      const links = (codes: readonly string[]) => flattenDestinations(
+        visibleDomains(NAV_DOMAINS, (c) => codes.includes(c)),
+      ).map((d) => d.to);
+      expect(links(['reports.statements.read'])).not.toContain('/backoffice/finance/balance-sheet');
+      expect(links(['reports.financial.read'])).not.toContain('/backoffice/finance/balance-sheet');
+      expect(links(['reports.financial.read', 'reports.statements.read'])).toContain('/backoffice/finance/balance-sheet');
+      // La balance : accounting.tb.read ET reports.statements.read.
+      expect(links(['accounting.tb.read'])).not.toContain('/backoffice/accounting/trial-balance');
+      expect(links(['accounting.tb.read', 'reports.statements.read'])).toContain('/backoffice/accounting/trial-balance');
+    });
+
+    it('masque un lien réservé à un rôle tant que le rôle ne correspond pas', () => {
+      const flat = (role?: string) => flattenDestinations(visibleDomains(NAV_DOMAINS, allowAll, role)).map((d) => d.to);
+      expect(flat()).not.toContain('/backoffice/finance/payment-by-method');
+      expect(flat('ADMIN')).not.toContain('/backoffice/finance/payment-by-method');
+      expect(flat('SUPER_ADMIN')).toContain('/backoffice/finance/payment-by-method');
     });
   });
 
@@ -180,7 +205,7 @@ describe('nav model', () => {
 
     it('préfère le `to` le plus long — un lien profond ne retombe pas sur Today', () => {
       expect(activeDomainId(NAV_DOMAINS, '/backoffice/inventory/opname')).toBe('stock');
-      expect(activeDomainId(NAV_DOMAINS, '/backoffice/reports/cash-flow')).toBe('reports');
+      expect(activeDomainId(NAV_DOMAINS, '/backoffice/reports/daily-sales')).toBe('reports');
       expect(activeDomainId(NAV_DOMAINS, '/backoffice/settings/kds')).toBe('admin');
     });
 
@@ -221,9 +246,9 @@ describe('nav model', () => {
   describe('flattenDestinations', () => {
     it('porte le fil d’Ariane de chaque destination', () => {
       const flat = flattenDestinations(NAV_DOMAINS);
-      const cashFlow = flat.find((d) => d.to === '/backoffice/reports/cash-flow');
-      expect(cashFlow?.domainLabel).toBe('Reports');
-      expect(cashFlow?.columnLabel).toBe('Financial');
+      const cashFlow = flat.find((d) => d.to === '/backoffice/finance/cash-flow');
+      expect(cashFlow?.domainLabel).toBe('Finance');
+      expect(cashFlow?.columnLabel).toBe('Statements');
     });
   });
 });

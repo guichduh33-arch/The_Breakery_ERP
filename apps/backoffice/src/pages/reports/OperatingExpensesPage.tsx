@@ -202,7 +202,6 @@ export default function OperatingExpensesPage(): JSX.Element {
     <ReportShell
       title="Operating Expenses"
       subtitle={meta}
-      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}
       error={current.error}
       isEmpty={!current.isLoading && data !== undefined && rows.length === 0}

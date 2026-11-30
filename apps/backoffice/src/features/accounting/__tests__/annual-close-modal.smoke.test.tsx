@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import SettingsAccountingPage from '@/features/accounting/pages/SettingsAccountingPage.js';
 import { AnnualCloseModal } from '@/features/accounting/components/AnnualCloseModal.js';
 
@@ -68,7 +69,10 @@ function newClient(): QueryClient {
 function renderPage(): void {
   render(
     <QueryClientProvider client={newClient()}>
-      <SettingsAccountingPage />
+      {/* Lot F4-02 : le fil d'Ariane dérivé du menu lit l'adresse courante. */}
+      <MemoryRouter initialEntries={['/backoffice/finance/period-close']}>
+        <SettingsAccountingPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

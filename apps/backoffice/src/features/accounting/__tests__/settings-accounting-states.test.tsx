@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import SettingsAccountingPage from '@/features/accounting/pages/SettingsAccountingPage.js';
 
 const state = vi.hoisted(() => ({
@@ -36,7 +37,12 @@ vi.mock('@/stores/authStore.js', () => ({
 
 function renderPage(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={qc}><SettingsAccountingPage /></QueryClientProvider>);
+  // Lot F4-02 : le fil d'Ariane dérivé du menu lit l'adresse courante.
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/backoffice/finance/period-close']}><SettingsAccountingPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
 }
 
 const period = (mm: string, status: string) => ({

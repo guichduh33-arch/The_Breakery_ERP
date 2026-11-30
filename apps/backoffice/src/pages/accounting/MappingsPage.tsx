@@ -11,7 +11,6 @@ import { useMappings, type MappingRow } from '@/features/accounting-mappings/hoo
 import { MappingEditDialog } from '@/features/accounting-mappings/components/MappingEditDialog.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { Button } from '@/components/BackofficeUi.js';
-import { ChevronRight } from 'lucide-react';
 import { useChartOfAccounts } from '@/features/accounting/hooks/useChartOfAccounts.js';
 import { AccountLedgerLink } from '@/features/accounting/components/AccountLedgerLink.js';
 import { formatNumber } from '@breakery/utils';
@@ -19,6 +18,7 @@ import { SectionLabel } from '@/components/SectionLabel.js';
 import { StatusChip } from '@/components/StatusChip.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { errorDetailText } from '@/components/errorDetailText.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 
 // Lot F8-06 (audit Finance 2026-11-30) : en-tête au canon des tables Finance.
 const HEAD: readonly { label: string; right: boolean; editOnly?: boolean }[] = [
@@ -51,14 +51,8 @@ export default function MappingsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Account mappings</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         // Lot F3 : titre = libellé du menu, et un sous-titre qui dit ce que

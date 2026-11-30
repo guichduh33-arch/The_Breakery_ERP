@@ -11,7 +11,7 @@
 
 import { useState, type JSX } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ChevronRight, Package, Plus } from 'lucide-react';
+import { AlertTriangle, Package, Plus } from 'lucide-react';
 import { formatCurrency, formatDateMediumWita } from '@breakery/utils';
 import { EmptyState } from '@/components/BackofficeUi.js';
 import { PageHeader } from '@/components/PageHeader.js';
@@ -29,6 +29,7 @@ import {
   FIXED_ASSET_TYPE_LABEL,
   activeTotals,
 } from '../components/fixedAssetContract.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 
 const fmt = formatCurrency;
 
@@ -55,11 +56,8 @@ export default function FixedAssetsPage(): JSX.Element {
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Fixed assets</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         title="Fixed assets"

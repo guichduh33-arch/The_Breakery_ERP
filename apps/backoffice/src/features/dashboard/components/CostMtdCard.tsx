@@ -118,7 +118,7 @@ export function CostMtdCard({
             ))}
             {hidden > 0 && (
               <li className="text-xs">
-                <Link to="/backoffice/reports/operating-expenses" className="font-medium text-gold">
+                <Link to="/backoffice/finance/operating-expenses" className="font-medium text-gold">
                   +{hidden} more account{hidden > 1 ? 's' : ''}
                 </Link>
               </li>

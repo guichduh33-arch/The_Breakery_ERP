@@ -90,7 +90,9 @@ const SECTIONS: SettingSection[] = [
     id: 'finance',
     title: 'Finance',
     tiles: [
-      { to: '/backoffice/settings/accounting', title: 'Period close', blurb: 'Close or lock fiscal periods, year-end close.', icon: Calculator, permission: 'accounting.period.close' },
+      // Lot F4 (D1, D4) : la clôture vit dans Finance ; la tuile reste ici comme raccourci,
+      // avec le chemin et le droit de lecture de la règle commune.
+      { to: '/backoffice/finance/period-close', title: 'Period close', blurb: 'Close or lock fiscal periods, year-end close.', icon: Calculator, permission: 'accounting.read' },
       { to: '/backoffice/settings/expense-thresholds', title: 'Expense Thresholds', blurb: 'Approval thresholds + SOD.', icon: FileText, permission: 'expenses.thresholds.read' },
       { to: '/backoffice/b2b/settings', title: 'B2B Settings', blurb: 'Wholesale pricing, payment terms, credit limits.', icon: Briefcase, permission: 'settings.read' },
     ],

@@ -10,9 +10,14 @@
 // Les écrans du lot F2 la consultent explicitement.
 
 import type { PermissionCode } from '@breakery/supabase';
+import { FINANCE_ACCESS } from '@/layouts/financeAccess.js';
 import type { DrilldownEntity } from './buildDrilldownUrl.js';
 
-export const DRILLDOWN_PERMISSION: Partial<Record<DrilldownEntity, PermissionCode>> = {
+// Lot F4-05 : une cible Finance reprend la règle commune (`financeAccess.ts`),
+// permissions CONJOINTES comprises — le compte de résultat en exige deux.
+export const DRILLDOWN_PERMISSION: Partial<Record<DrilldownEntity, PermissionCode | readonly PermissionCode[]>> = {
+  cash_treasury: FINANCE_ACCESS.cash.permissions,
+  profit_loss:   FINANCE_ACCESS.profitLoss.permissions,
   account:       'accounting.gl.read',
   journal:       'accounting.gl.read',
   journal_entry: 'accounting.gl.read',
@@ -28,5 +33,6 @@ export function canOpenDrilldown(
   hasPermission: (code: PermissionCode) => boolean,
 ): boolean {
   const required = DRILLDOWN_PERMISSION[entity];
-  return required === undefined || hasPermission(required);
+  if (required === undefined) return true;
+  return typeof required === 'string' ? hasPermission(required) : required.every((code) => hasPermission(code));
 }

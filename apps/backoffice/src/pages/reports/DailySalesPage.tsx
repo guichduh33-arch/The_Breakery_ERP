@@ -439,7 +439,7 @@ export default function DailySalesPage(): JSX.Element {
                 <span className="font-data tabular-nums">{formatCount(openSessions.length)}</span> register
                 {openSessions.length === 1 ? '' : 's'} not reconciled
               </span>
-              <Link to="/backoffice/cash-register/zreports" className={`ml-auto shrink-0 font-medium ${INK_LINK}`}>
+              <Link to="/backoffice/finance/z-reports" className={`ml-auto shrink-0 font-medium ${INK_LINK}`}>
                 Open Z-report
               </Link>
             </>

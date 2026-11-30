@@ -87,7 +87,7 @@ function renderPage(search = '?start=2026-06-01&end=2026-06-30') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/gross-margin${search}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/finance/gross-margin${search}`]}>
         <GrossMarginPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -104,13 +104,14 @@ beforeEach(() => {
 });
 
 describe('GrossMarginPage smoke', () => {
-  it('renders the page heading and the Reports › Financial breadcrumb', () => {
+  it('renders the page heading and the Finance › Statements breadcrumb (lot F4)', () => {
+    useAuthStore.setState({ permissions: ['reports.export', 'reports.financial.read', 'reports.statements.read'] });
     renderPage();
     expect(
       screen.getByRole('heading', { name: /Gross Margin/i, level: 1 }),
     ).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(nav).toHaveTextContent('Financial');
+    expect(nav).toHaveTextContent(/Finance.*Statements.*Gross margin/);
   });
 
   it('calls get_gross_margin_by_product_v6 with p_start_date and p_end_date', async () => {

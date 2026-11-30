@@ -2,7 +2,7 @@
 // Cash Wallets module — main treasury page.
 // Shows wallet cards, ledger table, reconciliation panel, analysis panel, and CSV export.
 import { useMemo, useState } from 'react';
-import { Plus, ChevronRight } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button, Card } from '@/components/BackofficeUi.js';
 import { monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { TOOLBAR_BTN_PRIMARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
@@ -25,8 +25,12 @@ import { errorDetailText } from '@/components/errorDetailText.js';
 // du primitif `Input` (rayon 4 px, feuille blanche, anneau or).
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { CashJournalImport } from '../components/CashJournalImport.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
+import { useListParams } from '@/hooks/useListParams.js';
 
 const SMALL_MONEY_FLOAT = 5_000_000;
+/** Le coffre ouvert par défaut : la caisse principale. */
+const DEFAULT_WALLET = '1110';
 
 export default function CashTreasuryPage() {
   // La requête entière, plus seulement ses données : son échec n'était rendu
@@ -40,13 +44,18 @@ export default function CashTreasuryPage() {
   const wallets = useMemo(() => walletsQuery.data ?? [], [walletsQuery.data]);
   const isLoading = walletsQuery.isLoading;
   const walletsError = walletsQuery.isError ? walletsQuery.error : null;
-  const [selected, setSelected]   = useState('1110');
-  // Défaut MUTUALISÉ (`@breakery/utils`) — cinquième copie du même calcul local,
-  // et du même défaut : `toISOString()` rend de l'UTC, donc le ledger s'ouvrait
-  // sur la veille entre minuit et 08 h WITA, soit précisément l'heure où l'on
-  // rapproche une caisse fermée.
-  const [start, setStart]         = useState(monthStartIsoDate());
-  const [end, setEnd]             = useState(todayIsoDate());
+  // Lot F4-03 (audit Finance 2026-11-30) — caisse et période vivent dans
+  // l'URL (`?wallet=&start=&end=`) : revenir d'une écriture retrouve le même
+  // coffre sur la même période, et le lien se partage. Défaut MUTUALISÉ
+  // (`@breakery/utils`) pour la période — le calcul local qu'il remplaçait
+  // passait par l'UTC et ouvrait la veille entre minuit et 08 h WITA.
+  const [params, patchParams] = useListParams();
+  const selected = params.get('wallet') ?? DEFAULT_WALLET;
+  const start    = params.get('start') ?? monthStartIsoDate();
+  const end      = params.get('end') ?? todayIsoDate();
+  const setSelected = (code: string) => { patchParams({ wallet: code === DEFAULT_WALLET ? null : code }); };
+  const setStart    = (v: string) => { patchParams({ start: v, end }); };
+  const setEnd      = (v: string) => { patchParams({ start, end: v }); };
   const [modalOpen, setModalOpen] = useState(false);
 
   const ledger = useCashWalletLedger(selected, start, end);
@@ -66,18 +75,12 @@ export default function CashTreasuryPage() {
     // ajoutait, et cette page rendait donc une gouttière de ~46 px là où ses
     // quatre sœurs du module accounting en rendent 22.
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Cash treasury</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         className="items-center"
-        title="Cash treasury"
+        title="Cash & safe"
         // Le bandeau de page prend `TOOLBAR_BTN_*` — c'est SON contrat
         // (DESIGN.md § Components : « Bouton de bandeau de page », 32 px,
         // rayon 3 px), contrairement aux boutons de panneau qui, eux, prennent

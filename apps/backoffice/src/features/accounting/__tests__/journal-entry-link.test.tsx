@@ -89,7 +89,7 @@ describe('AccountLedgerLink', () => {
       <AccountLedgerLink code="1100" accountId="acc-h" postable={false} />
     </>));
     expect(screen.getByRole('link', { name: '1110' }))
-      .toHaveAttribute('href', '/backoffice/accounting/general-ledger?account_id=acc-1');
+      .toHaveAttribute('href', '/backoffice/accounting/general-ledger?account=acc-1');
     expect(screen.getByText('1100').closest('a')).toBeNull();
   });
 });

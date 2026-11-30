@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import MappingsPage from '@/pages/accounting/MappingsPage.js';
 
 const currentPerms = new Set<string>(['accounting.read', 'accounting.mapping.update']);
@@ -68,7 +69,10 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MappingsPage />
+      {/* Lot F4-02 : le fil d'Ariane dérivé du menu lit l'adresse courante. */}
+      <MemoryRouter initialEntries={['/backoffice/accounting/mappings']}>
+        <MappingsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

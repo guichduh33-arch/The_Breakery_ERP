@@ -16,7 +16,7 @@
 //  3. LE DÉLAI DE RÈGLEMENT EST PONDÉRÉ. Réception → paiement, pondéré par
 //     montant — payer vite les petites factures ne maquille pas le chiffre.
 
-import { useMemo, useState, type JSX } from 'react';
+import { useMemo, type JSX } from 'react';
 import { PO_DATE_LABELS, formatPoDay } from '@/features/purchasing/poVocabulary.js';
 import { Link } from 'react-router-dom';
 import { cn } from '@breakery/ui';
@@ -32,6 +32,7 @@ import { ExportMenu } from '@/features/reports/components/ExportMenu.js';
 import { TrendLineChart } from '@/features/reports/components/charts/TrendLineChart.js';
 import { ParetoChart } from '@/features/reports/components/charts/ParetoChart.js';
 import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
+import { useListParams } from '@/hooks/useListParams.js';
 import {
   useSupplierPayments, type OpenPoRow,
 } from '@/features/reports/hooks/useSupplierPayments.js';
@@ -66,7 +67,11 @@ export default function SupplierPaymentsPage(): JSX.Element {
   const openPos  = report.data?.open_pos ?? [];
   const allPayments = useMemo(() => report.data?.payments ?? [], [report.data]);
   // Filtre fournisseur de la table des paiements (harmonisation 2026-11-28).
-  const [paySupplier, setPaySupplier] = useState('');
+  // Lot F4-03 : il vit dans l'URL (`?supplier=`), à côté de la période que
+  // `useReportPeriod` y tient déjà — le retour arrière retrouve la même vue.
+  const [params, patchParams] = useListParams();
+  const paySupplier = params.get('supplier') ?? '';
+  const setPaySupplier = (v: string) => { patchParams({ supplier: v }); };
   const paySuppliers = useMemo(
     () => [...new Set(allPayments.map((p) => p.supplier_name))].sort((a, b) => a.localeCompare(b)),
     [allPayments],
@@ -152,9 +157,8 @@ export default function SupplierPaymentsPage(): JSX.Element {
 
   return (
     <ReportShell
-      title="Supplier Payments"
+      title="Payables"
       subtitle={meta}
-      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Purchases' }]}
       toolbar={toolbar}
       error={report.error}
       isEmpty={isEmpty}
