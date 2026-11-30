@@ -293,7 +293,27 @@ export function PeriodControl({
         )}
       </div>
 
-      {showCompare && (
+      {/* Lot F6-08 (audit Finance 2026-11-30) — UNE commande de comparaison
+          qui nomme sa base : aucune, période précédente, ou même période un an
+          plus tôt. Proposée là où le rapport accepte la base N-1 ; ailleurs,
+          le bouton « Compare » (période précédente) reste tel quel. */}
+      {showCompare && period.allowsYearOverYear && (
+        <label className="flex items-center gap-1.5 text-xs text-text-muted">
+          <GitCompareArrows className={TOOLBAR_ICON} aria-hidden />
+          <span className="sr-only">Compare with</span>
+          <select
+            className={cn(selectClassName, 'h-8 w-auto', period.compare && 'border-gold text-gold')}
+            value={period.compare ? period.compareBasis : 'off'}
+            data-testid="compare-select"
+            onChange={(e) => period.setComparison(e.target.value as 'off' | 'prev' | 'yoy')}
+          >
+            <option value="off">No comparison</option>
+            <option value="prev">{variant === 'month' ? 'vs previous month' : 'vs previous period'}</option>
+            <option value="yoy">vs same period last year</option>
+          </select>
+        </label>
+      )}
+      {showCompare && !period.allowsYearOverYear && (
         <button
           type="button"
           className={cn(

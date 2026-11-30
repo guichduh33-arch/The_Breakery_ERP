@@ -40,6 +40,28 @@ export function previousPeriod(start: string, end: string): { start: string; end
   return { start: toIso(prevStart), end: toIso(prevEnd) };
 }
 
+/**
+ * Lot F6-08 (audit Finance 2026-11-30) — même période, un an plus tôt.
+ * Un 29 février sans équivalent tombe au 28 ; un mois plein reste un mois
+ * plein (mars 2026 → mars 2025, fin de mois recalculée).
+ */
+export function samePeriodLastYear(start: string, end: string): { start: string; end: string } {
+  const shift = (iso: string): string => {
+    const d = parseDate(iso);
+    const y = d.getUTCFullYear() - 1;
+    const m = d.getUTCMonth();
+    const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return toIso(new Date(Date.UTC(y, m, Math.min(d.getUTCDate(), lastDay))));
+  };
+  const s = parseDate(start);
+  const e = parseDate(end);
+  if (isFirstOfMonth(s) && isLastOfMonth(e)) {
+    const ey = e.getUTCFullYear() - 1;
+    return { start: shift(start), end: toIso(new Date(Date.UTC(ey, e.getUTCMonth() + 1, 0))) };
+  }
+  return { start: shift(start), end: shift(end) };
+}
+
 export interface Delta { abs: number; pct: number | null; sign: 1 | -1 | 0 }
 
 /**

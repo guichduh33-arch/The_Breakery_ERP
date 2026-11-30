@@ -72,11 +72,23 @@ describe('ProfitLossPage compare', () => {
     expect(pnlCalls()).toContainEqual({ p_date_start: '2026-05-25', p_date_end: '2026-05-31' });
   });
 
-  it('le bouton Compare ouvre la colonne de delta de la table', async () => {
+  // Lot F6-08 : la commande unique de comparaison nomme sa base.
+  it('la comparaison ouvre la colonne de delta de la table', async () => {
     renderPage();
     await screen.findByTestId('pnl-statement');
     expect(screen.queryAllByTestId('delta-pct')).toHaveLength(0);
-    fireEvent.click(screen.getByTestId('compare-toggle'));
+    fireEvent.change(screen.getByTestId('compare-select'), { target: { value: 'prev' } });
     await waitFor(() => expect(screen.queryAllByTestId('delta-pct').length).toBeGreaterThan(0));
+  });
+
+  // Lot F6-08 (audit Finance 2026-11-30) — même période un an plus tôt.
+  it('compare à la même période N-1 quand on la choisit', async () => {
+    renderPage();
+    await screen.findByTestId('pnl-statement');
+    fireEvent.change(screen.getByTestId('compare-select'), { target: { value: 'yoy' } });
+    await waitFor(() => {
+      expect(pnlCalls()).toContainEqual({ p_date_start: '2025-06-01', p_date_end: '2025-06-07' });
+    });
+    expect(screen.getByTestId<HTMLSelectElement>('compare-select').value).toBe('yoy');
   });
 });

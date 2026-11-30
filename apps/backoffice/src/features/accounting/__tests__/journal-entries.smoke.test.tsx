@@ -33,6 +33,11 @@ const ENTRIES = [
     description: 'Test sale', reference_type: 'sale', reference_id: 'o1',
     status: 'posted', total_debit: 50000, total_credit: 50000,
     created_at: '2026-05-20T10:00:00Z',
+    // Lot F6-05 : l'embed groupé des lignes, aliasé `summary_lines`.
+    summary_lines: [
+      { debit: 50000, credit: 0, accounts: { code: '1110' } },
+      { debit: 0, credit: 50000, accounts: { code: '4100' } },
+    ],
   },
   {
     id: 'je2', entry_number: 'JE-20260521-0002', entry_date: '2026-05-21',
@@ -405,5 +410,21 @@ describe('JournalEntriesPage (S26b Wave 2)', () => {
       expect(screen.queryByTestId('je-table')).not.toBeNull();
       expect(screen.queryByTestId('je-error')).toBeNull();
     });
+  });
+
+  // Lot F6-05 — une seule colonne Amount (Debit et Credit répétaient le même
+  // total) et le résumé des comptes lisible sans ouvrir le tiroir, issu de la
+  // MÊME requête que la liste (embed groupé, pas de N+1).
+  it('T10 — one Amount column and a « Dr · Cr » summary from the same request', async () => {
+    renderPage();
+    await screen.findByTestId('je-row-JE-20260520-0001');
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['Date', 'Entry #', 'Description', 'Accounts', 'Amount', 'Source']);
+    expect(screen.getByTestId('je-accounts-JE-20260520-0001')).toHaveTextContent('Dr 1110 · Cr 4100');
+    expect(screen.getByTestId('je-amount-JE-20260520-0001')).toHaveTextContent('50.000');
+    expect(spy.selects.some((s) => s.table === 'journal_entries'
+      && s.cols.includes('summary_lines:journal_entry_lines'))).toBe(true);
+    expect(spy.selects.some((s) => s.table === 'journal_entry_lines')).toBe(false);
+    expect(screen.getByTestId('je-csv-export')).toBeInTheDocument();
   });
 });

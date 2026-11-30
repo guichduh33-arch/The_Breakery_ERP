@@ -5,7 +5,9 @@
 // Pas de pastille décorative devant la valeur : les comparaisons portent
 // l'information. Seule une flèche discrète indique les mesures cliquables.
 //
-// La marge brute est calculée au coût courant. La trésorerie conserve le
+// Lot F6-02 (D3 révisée, 2026-11-30) : la marge brute est l'estimation au coût
+// courant tant qu'aucune session du jour n'est clôturée, puis celle du P&L —
+// arbitrage dans `utils/marginTile.ts`. La trésorerie conserve le
 // détail tiroir/coffre dérivé dans sa tuile ; les paragraphes explicatifs
 // sous la bande sont retirés à la demande de Mamat.
 //
@@ -22,7 +24,6 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import { cn } from '@breakery/ui';
 import { Card } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { toLocalDateStr } from '@breakery/domain';
 import { useAuthStore } from '@/stores/authStore.js';
 // Lot B (campagne Reports 2026-08-15) — la tuile vit désormais en partagé
 // (src/components/kpi/KpiTile.tsx), consommée par le dashboard ET les rapports.
@@ -41,6 +42,10 @@ import {
   hasNoComparisonBase, hasNoSalesYetToday, NO_SALES_YET_NOTE,
 } from '../utils/dayState.js';
 import type { DashboardKpis } from '../hooks/useDashboardOverview.js';
+import { useBusinessDay, useMarginTile } from '../hooks/useMarginTile.js';
+import {
+  CASH_ON_HAND_DEFINITION, cashOnHandParts,
+} from '@/features/accounting/utils/cashOnHand.js';
 
 const CARD = KPI_CARD;
 const LABEL = KPI_LABEL;
@@ -141,7 +146,12 @@ export function DashboardKpiStrip({
   // Hooks avant toute sortie anticipée — les branches squelette et « données
   // indisponibles » plus bas rendent sans eux, mais ne peuvent pas les sauter.
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const targets = useMemo(() => buildKpiTargets(toLocalDateStr(new Date())), []);
+  // Le jour métier SUIT le changement de jour (onglet ouvert la nuit).
+  const today = useBusinessDay();
+  const targets = useMemo(() => buildKpiTargets(today), [today]);
+  // Lot F6-02 (D3 révisée) — la requête P&L ne part que pour la bande qui
+  // porte la tuile (la bande secondaire n'en a pas).
+  const margin = useMarginTile(kpis, today, includes('Gross margin'));
 
   /**
    * Cible de la tuile, ou `null` si le rôle n'a pas le droit d'ouvrir l'écran
@@ -204,8 +214,7 @@ export function DashboardKpiStrip({
     );
   }
 
-  const margin = kpis.gross_margin;
-  const marginRestricted = margin.restricted === true;
+  const marginRestricted = margin === null || margin.mode === 'restricted';
   const cash   = kpis.cash_on_hand;
 
   // Journée pas encore commencée : la veille sert de base à des comparaisons
@@ -216,8 +225,8 @@ export function DashboardKpiStrip({
   // Même raisonnement, une colonne à la fois : la journée a vendu, mais la
   // veille (ou le même jour la semaine passée) était vide. Six tirets alignés
   // ne disent pas « période sans base » — ils se lisent comme une panne.
-  const noYesterday = !noSalesYet && hasNoComparisonBase(kpis, 'yesterday');
-  const noD7        = !noSalesYet && hasNoComparisonBase(kpis, 'd7');
+  const noYesterday = !noSalesYet && hasNoComparisonBase(kpis, 'yesterday', margin);
+  const noD7        = !noSalesYet && hasNoComparisonBase(kpis, 'd7', margin);
 
   return (
     <div className={grid} data-testid={rowId}>
@@ -260,17 +269,23 @@ export function DashboardKpiStrip({
       {includes('Gross margin') && (
         <Tile
           label="Gross margin"
-          value={marginRestricted ? '—' : formatPct(margin.value)}
-          unavailable={marginRestricted || margin.value === null}
+          value={marginRestricted || margin.mode === 'loading' ? '—' : formatPct(margin.value)}
+          // Chargement du P&L : tiret neutre, aucune affirmation.
+          unavailable={marginRestricted || (margin.mode !== 'loading' && margin.value === null)}
           {...(marginRestricted ? { unavailableLabel: 'restricted' } : {})}
           testId="kpi-gross-margin"
-          target={marginRestricted ? null : target('gross_margin')}
+          // Le lien mène au P&L seulement quand la tuile en montre le chiffre.
+          target={!marginRestricted && margin.linksToPnl ? target('gross_margin') : null}
         >
-          {!marginRestricted && !noSalesYet && (
+          {!marginRestricted && margin.showDeltas && !noSalesYet && (
             <>
-              {!noYesterday && <Delta value={margin.vs_yesterday_pt} unit="pt" period="yest" />}
-              {!noD7 && <Delta value={margin.vs_d7_pt} unit="pt" period="D-7" />}
+              {!noYesterday && <Delta value={margin.vsYesterdayPt} unit="pt" period="yest" />}
+              {!noD7 && <Delta value={margin.vsD7Pt} unit="pt" period="D-7" />}
             </>
+          )}
+          {/* La base est DITE : estimation au coût courant, ou P&L partiel. */}
+          {!marginRestricted && margin.note !== '' && (
+            <span className={NOTE} data-testid="kpi-gross-margin-basis">{margin.note}</span>
           )}
           {marginRestricted && <span className={NOTE}>restricted — financial permission required</span>}
         </Tile>
@@ -280,7 +295,15 @@ export function DashboardKpiStrip({
         <Tile
           label="Cash on hand"
           value={cash.restricted === true ? '—' : money(cash.value)}
-          {...(cash.restricted === true ? {} : { valueTitle: formatIdr(cash.value) })}
+          // Lot F6-03 — même définition que « Cash & safe » : l'infobulle
+          // décompose le total par caisse (`utils/cashOnHand.ts`).
+          {...(cash.restricted === true ? {} : {
+            valueTitle: [
+              formatIdr(cash.value),
+              ...cashOnHandParts(cash.wallets).map((p) => `${p.label} ${formatIdr(p.balance)}`),
+              CASH_ON_HAND_DEFINITION,
+            ].join(' · '),
+          })}
           // Deux absences distinctes : la donnée n'existe pas, ou le rôle n'a pas
           // le droit de la voir. Le tiret était le même pour les deux.
           unavailable={cash.restricted === true || cash.value === null}

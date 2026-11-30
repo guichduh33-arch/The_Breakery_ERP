@@ -21,7 +21,7 @@
 
 import { useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { previousPeriod, toLocalDateStr } from '@breakery/domain';
+import { previousPeriod, samePeriodLastYear, toLocalDateStr } from '@breakery/domain';
 import { useUrlBoolean, useUrlState } from '@/hooks/useUrlState.js';
 
 export type PeriodPreset =
@@ -141,7 +141,17 @@ export interface UseReportPeriodOptions {
    * est le `defaultPreset`, déterministe, et rien n'est écrit dans la clé.
    */
   sharedSession?: boolean;
+  /**
+   * Lot F6-08 (audit Finance 2026-11-30) — le rapport accepte une seconde base
+   * de comparaison : la même période un an plus tôt. Opt-in : seuls les états
+   * financiers qui nomment leur base (« vs same period last year ») la
+   * proposent ; les autres rapports gardent la période précédente seule.
+   */
+  yearOverYear?: boolean;
 }
+
+/** Base de comparaison : période précédente, ou même période N-1. */
+export type CompareBasis = 'prev' | 'yoy';
 
 /** Bornes du mois civil (1-12) — le dernier jour se déduit par le jour 0 du
  *  mois suivant, qui gère février et les années bissextiles. */
@@ -168,8 +178,16 @@ export interface ReportPeriod {
   /** Preset dérivé des bornes courantes (`custom` si aucune correspondance). */
   preset:  PeriodPreset;
   compare: boolean;
-  /** Période précédente symétrique — à requêter quand `compare` est actif. */
+  /** Période de comparaison (selon `compareBasis`) — à requêter quand `compare` est actif. */
   compareRange: { start: string; end: string };
+  /** Lot F6-08 — base de la comparaison et son libellé, pour nommer les séries. */
+  compareBasis: CompareBasis;
+  compareLabel: string;
+  /** Vrai si le rapport propose la comparaison N-1 (option `yearOverYear`). */
+  allowsYearOverYear: boolean;
+  setCompareBasis: (b: CompareBasis) => void;
+  /** Active/désactive la comparaison ET choisit sa base en UNE navigation. */
+  setComparison: (mode: 'off' | CompareBasis) => void;
   setPreset: (p: Exclude<PeriodPreset, 'custom'>) => void;
   setRange:  (start: string, end: string) => void;
   setCompare: (b: boolean) => void;
@@ -178,6 +196,7 @@ export interface ReportPeriod {
 export function useReportPeriod(options: UseReportPeriodOptions = {}): ReportPeriod {
   const {
     defaultPreset = '28d', legacyKeys, legacyResolve, snapTo, sharedSession = true,
+    yearOverYear = false,
   } = options;
   const today = toLocalDateStr(new Date());
 
@@ -201,6 +220,23 @@ export function useReportPeriod(options: UseReportPeriodOptions = {}): ReportPer
   const [rawStart] = useUrlState('start', defaults.start);
   const [rawEnd]   = useUrlState('end',   defaults.end);
   const [compare, setCompare] = useUrlBoolean('cmp');
+  // Lot F6-08 — `cmpbase=yoy` n'est lu que là où le rapport l'accepte.
+  const [rawBasis, setRawBasis] = useUrlState('cmpbase', 'prev');
+  const compareBasis: CompareBasis = yearOverYear && rawBasis === 'yoy' ? 'yoy' : 'prev';
+  const setCompareBasis = useCallback((b: CompareBasis) => { setRawBasis(b); }, [setRawBasis]);
+  // Deux params en UNE écriture : deux `setSearchParams` successifs se
+  // recouvrent (voir `setRange` plus bas).
+  const setComparison = useCallback((mode: 'off' | CompareBasis) => {
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        if (mode === 'off') p.delete('cmp'); else p.set('cmp', '1');
+        if (mode === 'yoy') p.set('cmpbase', 'yoy'); else p.delete('cmpbase');
+        return p;
+      },
+      { replace: true },
+    );
+  }, [setParams]);
 
   // La borne de FIN porte le mois : une fenêtre à cheval héritée de la session
   // (19 juil. → 15 août) doit donner août, le mois en cours, pas juillet.
@@ -244,10 +280,15 @@ export function useReportPeriod(options: UseReportPeriodOptions = {}): ReportPer
   }, [setRange]);
 
   const preset = derivePreset(start, end, today);
-  const compareRange = useMemo(() => previousPeriod(start, end), [start, end]);
+  const compareRange = useMemo(
+    () => (compareBasis === 'yoy' ? samePeriodLastYear(start, end) : previousPeriod(start, end)),
+    [start, end, compareBasis],
+  );
+  const compareLabel = compareBasis === 'yoy' ? 'Same period last year' : 'Previous period';
 
   return {
     start, end, preset, compare, compareRange, setPreset, setRange, setCompare,
+    compareBasis, compareLabel, allowsYearOverYear: yearOverYear, setCompareBasis, setComparison,
     ...(invalid ? { validationError: `Invalid report period. Showing ${start} – ${end}. Choose valid dates.` } : {}),
   };
 }

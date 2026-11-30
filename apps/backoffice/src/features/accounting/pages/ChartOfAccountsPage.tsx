@@ -24,6 +24,10 @@ import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { ACCOUNT_TOGGLE_ERRORS, rpcErrorCopy } from '@/features/accounting/utils/rpcErrorCopy.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { useListParams } from '@/hooks/useListParams.js';
+import { formatCurrency, todayIsoDate } from '@breakery/utils';
+import { coaHierarchy, type CoaNode } from '@/features/accounting/utils/coaHierarchy.js';
+import { useTrialBalance } from '@/features/accounting/hooks/useTrialBalance.js';
+import { FINANCE_ACCESS, canAccess } from '@/layouts/financeAccess.js';
 
 const CLASS_LABELS: Record<number, string> = {
   1: 'Asset',
@@ -34,11 +38,15 @@ const CLASS_LABELS: Record<number, string> = {
   6: 'Expense',
 };
 
-const COA_HEAD: readonly { label: string; align: string }[] = [
+/** Retrait par profondeur — classes Tailwind statiques (pas de style en ligne). */
+const INDENT = ['pl-3', 'pl-8', 'pl-12', 'pl-16'] as const;
+
+const COA_HEAD: readonly { label: string; align: string; balance?: true }[] = [
   { label: 'Code',         align: '' },
   { label: 'Name',         align: '' },
   { label: 'Class',        align: '' },
   { label: 'Balance type', align: '' },
+  { label: 'Balance', align: 'text-right', balance: true },
   { label: 'Active',       align: 'text-center' },
   { label: 'Action',       align: 'text-right' },
 ];
@@ -47,6 +55,30 @@ export default function ChartOfAccountsPage(): JSX.Element {
   const accounts = useChartOfAccounts();
   const toggle = useUpdateAccountActive();
   const canWrite = useAuthStore((s) => s.hasPermission('accounting.coa.write'));
+  // Lot F6-07 — colonne Solde, sans RPC nouvelle : UNE balance
+  // (`get_trial_balance_v6`) sur [1er janvier, aujourd'hui]. Son champ
+  // `balance` vaut, par construction de la RPC :
+  //   • classes 1/2/3 : le cumul à la date de fin — le solde du jour ;
+  //   • classes 4/5/6 : le net de la PÉRIODE — donc le cumul de l'exercice,
+  //     libellé « year to date » sur ces lignes.
+  // Une balance sur [aujourd'hui, aujourd'hui] omettait un compte 4/5/6 sans
+  // mouvement du jour (filtre de la RPC) et rendait sinon le cumul d'exercice
+  // par l'ouverture : deux erreurs. Exercice = année civile : `close_fiscal_year`
+  // prend une année entière (`p_fiscal_year`).
+  // Lue seulement avec l'accès à la balance ; sinon la colonne n'existe pas.
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const roleCode = useAuthStore((s) => s.user?.role_code);
+  const canReadBalances = canAccess(FINANCE_ACCESS.trialBalance, hasPermission, roleCode);
+  const today = todayIsoDate();
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const tb = useTrialBalance(canReadBalances ? yearStart : '', canReadBalances ? today : '');
+  const balances = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of tb.data?.lines ?? []) m.set(l.account_id, Number(l.balance));
+    return m;
+  }, [tb.data]);
+  const showBalance = canReadBalances && tb.data !== undefined;
+  const head = COA_HEAD.filter((h) => h.balance !== true || showBalance);
 
   // Lot F4-03 (audit Finance 2026-11-30) — classe et recherche vivent dans
   // l'URL (`?class=&q=`) : revenir du grand livre d'un compte retrouve la même
@@ -59,10 +91,13 @@ export default function ChartOfAccountsPage(): JSX.Element {
   const setSearch = (v: string) => { patchParams({ q: v }); };
   const [toggleError, setToggleError] = useState<string | null>(null);
 
-  const filtered = useMemo<AccountRow[]>(() => {
-    const rows = accounts.data ?? [];
+  // Lot F6-07 — hiérarchie dérivée des codes (`utils/coaHierarchy.ts`),
+  // calculée sur le plan ENTIER puis filtrée : un enfant trouvé par la
+  // recherche garde sa profondeur.
+  const filtered = useMemo<CoaNode<AccountRow>[]>(() => {
+    const nodes = coaHierarchy(accounts.data ?? []);
     const q = search.trim().toLowerCase();
-    return rows.filter((r) => {
+    return nodes.filter(({ row: r }) => {
       if (classFilter !== 'all' && r.account_class !== classFilter) return false;
       if (q === '') return true;
       return r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q);
@@ -181,12 +216,12 @@ export default function ChartOfAccountsPage(): JSX.Element {
       {filtered.length > 0 && (
         <div className="rounded-lg border border-border-subtle bg-bg-elevated overflow-x-auto">
           <table className="w-full text-sm" data-testid="coa-table">
-            <caption className="sr-only">Code, name, class, balance type and active status per account</caption>
+            <caption className="sr-only">Code, name, class, balance type, balance (today for assets, liabilities and equity; year to date for revenue, cost and expense accounts) and active status per account; sub-accounts are indented under their group account</caption>
             {/* Canon des tableaux (patron `WalletLedgerTable`) : papier inerte
                 et libellés en label mono capitales. */}
             <thead>
               <tr className="border-b border-border-subtle bg-surface-inert text-left">
-                {COA_HEAD.map((h) => (
+                {head.map((h) => (
                   <th
                     key={h.label}
                     scope="col"
@@ -198,17 +233,24 @@ export default function ChartOfAccountsPage(): JSX.Element {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => (
+              {filtered.map(({ row, depth }) => (
                 <tr
                   key={row.id}
                   data-testid={`coa-row-${row.code}`}
                   className="border-t border-border-subtle"
                 >
                   {/* Lot F2 — le code ouvre le grand livre du compte. */}
-                  <td className="px-3 py-2 text-xs">
+                  <td className={`py-2 pr-3 text-xs ${INDENT[Math.min(depth, INDENT.length - 1)]}`} data-depth={depth}>
                     <AccountLedgerLink code={row.code} accountId={row.id} postable={row.is_postable} data-testid={`coa-code-${row.code}`} />
                   </td>
-                  <td className="px-3 py-2">{row.name}</td>
+                  <td className={`px-3 py-2 ${row.is_postable ? '' : 'font-semibold'}`}>
+                    {row.name}
+                    {/* Compte de regroupement : il totalise ses enfants, on n'y
+                        poste rien. Le MOT le dit, la graisse ne fait qu'appuyer. */}
+                    {!row.is_postable && (
+                      <StatusChip tone="neutral" className="ml-2" data-testid={`coa-group-${row.code}`}>Group · not postable</StatusChip>
+                    )}
+                  </td>
                   <td className="px-3 py-2 text-xs text-text-secondary">
                     {/* Lot F3 : « COGS » est le seul sigle de la colonne ; il porte son glossaire. */}
                     {row.account_class === 5
@@ -218,6 +260,19 @@ export default function ChartOfAccountsPage(): JSX.Element {
                   <td className="px-3 py-2 text-xs uppercase tracking-widest text-text-secondary">
                     {row.balance_type}
                   </td>
+                  {showBalance && (
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums" data-testid={`coa-balance-${row.code}`}>
+                      {/* Absent de la balance : compte inactif (la RPC ne lit que
+                          les actifs) → inconnu ; actif sans mouvement sur
+                          l'exercice → zéro. */}
+                      {balances.has(row.id)
+                        ? formatCurrency(balances.get(row.id) ?? 0)
+                        : row.is_active && row.is_postable ? formatCurrency(0) : '—'}
+                      {row.account_class >= 4 && (balances.has(row.id) || (row.is_active && row.is_postable)) && (
+                        <span className="block text-xs text-text-secondary">year to date</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-3 py-2 text-center">
                     {/* Lot F8-08 : l'état s'écrit. Un `aria-label` posé sur un
                         `span` sans rôle n'est pas annoncé de façon fiable, et le

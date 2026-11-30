@@ -17,8 +17,9 @@
 // dirait « ces douze font toute la marge ».
 //
 // Params URL : `start` / `end` (noms déjà standards) + `category_id`, inchangé.
-// Pas de comparaison : la vague Finance ne l'arbitre que là où elle existait
-// déjà ou la mérite ; ici les tuiles portent des parts, pas des variations.
+// Lot F6-08 (audit Finance 2026-11-30) — la comparaison arrive, par la même
+// commande que le P&L (période précédente ou même période N-1) : marge,
+// revenu et COGS portent leur variation, le taux sa variation en points.
 
 import { useMemo, type JSX } from 'react';
 import { selectClassName, cn } from '@breakery/ui';
@@ -26,11 +27,13 @@ import type { CsvColumn } from '@breakery/domain';
 import { formatPercent } from '@breakery/utils';
 import { PanelCard } from '@/components/PanelCard.js';
 import { KpiTile, KPI_NOTE, KPI_NOTE_HERO } from '@/components/kpi/KpiTile.js';
+import { Delta } from '@/components/kpi/Delta.js';
 import { ReportShell } from '@/features/reports/components/ReportShell.js';
 import { KpiBand } from '@/features/reports/components/KpiBand.js';
 import { PeriodControl } from '@/features/reports/components/PeriodControl.js';
 import { ExportMenu } from '@/features/reports/components/ExportMenu.js';
 import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
+import { PnlDifferenceNote } from '@/features/reports/components/PnlDifferenceNote.js';
 import {
   BreakdownCard, type BreakdownRow, type ShareSegment,
 } from '@/features/reports/components/BreakdownCard.js';
@@ -45,7 +48,7 @@ import {
   CHART_1, TEXT_INERT, categoricalColor, formatIdrCompact, formatIdrFull,
 } from '@/features/reports/utils/chartColors.js';
 import {
-  formatCount, formatPct1, periodLabel, sharePct, topSlice,
+  formatCount, formatPct1, pctChange, periodLabel, sharePct, topSlice,
 } from '@/features/reports/utils/reportFigures.js';
 
 const csvColumns: CsvColumn<GrossMarginProductRow>[] = [
@@ -74,17 +77,26 @@ function fmtPct(n: number): string {
 
 interface KpiDescriptor {
   key: string; label: string; value: string; title?: string; note?: string;
+  delta?: number | null; unit?: 'pct' | 'pt'; invert?: boolean;
 }
 
 export default function GrossMarginPage(): JSX.Element {
-  const period = useReportPeriod();
-  const { start, end } = period;
+  const period = useReportPeriod({ yearOverYear: true });
+  const { start, end, compareRange } = period;
   const [categoryId, setCategoryId] = useUrlState('category_id', '');
 
   const { data: categories } = useAllCategories();
   const { data, isLoading, error } = useGrossMargin({
     start, end, categoryId: categoryId || null,
   });
+  // Fenêtre de comparaison : lue seulement quand elle est demandée (bornes
+  // vides = requête désactivée par le hook), même filtre de catégorie.
+  const compare = useGrossMargin({
+    start: period.compare ? compareRange.start : '',
+    end:   period.compare ? compareRange.end : '',
+    categoryId: categoryId || null,
+  });
+  const prev = period.compare ? compare.data?.summary : undefined;
 
   const rows = useMemo(
     () => (data !== undefined ? [...data.by_product].sort((a, b) => b.margin - a.margin) : []),
@@ -132,22 +144,31 @@ export default function GrossMarginPage(): JSX.Element {
 
   const tiles: KpiDescriptor[] = [
     {
-      key: 'margin', label: 'Margin',
+      // Lot F6-02 (D3) : la tuile NOMME sa base — le P&L porte une autre
+      // « marge brute », celle du journal.
+      key: 'margin', label: 'Margin at current cost',
       value: formatIdrCompact(summary?.margin ?? 0), title: formatIdrFull(summary?.margin ?? 0),
       note:  `${fmtPct(summary?.margin_pct ?? 0)} of revenue`,
+      ...(prev !== undefined ? { delta: pctChange(summary?.margin ?? 0, prev.margin) } : {}),
     },
     {
       key: 'revenue', label: 'Revenue',
       value: formatIdrCompact(summary?.revenue ?? 0), title: formatIdrFull(summary?.revenue ?? 0),
+      ...(prev !== undefined ? { delta: pctChange(summary?.revenue ?? 0, prev.revenue) } : {}),
     },
     {
       key: 'cogs', label: 'COGS (WAC)',
       value: formatIdrCompact(summary?.cogs ?? 0), title: formatIdrFull(summary?.cogs ?? 0),
       note:  'current weighted-average cost',
+      ...(prev !== undefined ? { delta: pctChange(summary?.cogs ?? 0, prev.cogs), invert: true } : {}),
     },
     {
-      key: 'margin-pct', label: 'Margin %',
+      key: 'margin-pct', label: 'Margin % at current cost',
       value: fmtPct(summary?.margin_pct ?? 0),
+      // Un taux se compare en points ; sans revenu comparé, pas de base.
+      ...(prev !== undefined
+        ? { delta: prev.revenue > 0 ? (summary?.margin_pct ?? 0) - prev.margin_pct : null, unit: 'pt' as const }
+        : {}),
     },
     {
       key: 'products', label: 'Products sold', value: formatCount(rows.length),
@@ -174,7 +195,7 @@ export default function GrossMarginPage(): JSX.Element {
 
   const toolbar = (
     <>
-      <PeriodControl period={period} />
+      <PeriodControl period={period} showCompare />
       <label className="flex items-center gap-1.5 text-xs text-text-muted">
         <span>Category</span>
         <select
@@ -218,6 +239,15 @@ export default function GrossMarginPage(): JSX.Element {
               hero={i === 0}
               testId={`kpi-${t.key}`}
             >
+              {t.delta !== undefined && (
+                <Delta
+                  value={t.delta}
+                  unit={t.unit ?? 'pct'}
+                  period={period.compareBasis === 'yoy' ? 'N-1' : 'prev'}
+                  invert={t.invert === true}
+                  onInk={i === 0}
+                />
+              )}
               {t.note !== undefined && (
                 <span className={i === 0 ? KPI_NOTE_HERO : KPI_NOTE}>{t.note}</span>
               )}
@@ -235,6 +265,21 @@ export default function GrossMarginPage(): JSX.Element {
         Cost basis = current weighted-average cost (<code>products.cost_price</code>), not a
         snapshot captured at the moment of each sale. Margins shift when supplier prices change.
       </p>
+
+      {/* Lot F6-02 (D3) — le P&L ne se filtre pas par catégorie : l'écart ne
+          se chiffre que sur toutes les catégories. */}
+      {categoryId === '' && (
+        <PnlDifferenceNote
+          testId="gm-pnl-difference"
+          thisLabel="Margin at current cost"
+          thisValue={summary?.margin}
+          pnlLabel="P&L gross profit"
+          pick={(p) => p.gross_profit}
+          start={start}
+          end={end}
+          reason="This page prices every item sold at today's cost price, on line totals. The P&L reads the journal: the cost booked when each sale was posted, plus waste and other cost of goods, on revenue after discounts and adjustments."
+        />
+      )}
 
       <div className="mt-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
         <PanelCard

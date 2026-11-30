@@ -30,6 +30,10 @@ import { useAuthStore } from '@/stores/authStore.js';
 import { errorDetailText } from '@/components/errorDetailText.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
+import { TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
+import { Download } from 'lucide-react';
+import { downloadGeneralLedgerCsv } from '@/features/accounting/components/exportLedgerCsv.js';
+import { ledgerClosingBalance, ledgerSignNote } from '@/features/accounting/utils/ledgerSign.js';
 
 const fmt = formatCurrency;
 // Défaut MUTUALISÉ (`@breakery/utils`) — même helper que le journal, la balance,
@@ -123,6 +127,21 @@ export default function GeneralLedgerPage(): JSX.Element {
   // again » évite de perdre le compte et la période déjà saisis.
   const glError = gl.isError ? gl.error : null;
 
+  // Lot F6-06 — clôture et sens du solde, lus sur le compte RENDU par la RPC
+  // (il porte `balance_type` même quand le compte est inactif).
+  const glAccount = firstPage?.account ?? null;
+  const closingBalance = firstPage !== null && glAccount !== null
+    ? ledgerClosingBalance(openingBalance, firstPage.total_debit, firstPage.total_credit, glAccount.balance_type)
+    : null;
+
+  // Lot F6-06 — un compte INACTIF ouvert depuis l'URL (balance, P&L, lien
+  // partagé) disparaissait du sélecteur, qui affichait « select an account »
+  // au-dessus de son grand livre. Il y figure désormais, marqué inactif.
+  const selectable = (accounts.data ?? [])
+    .filter((a) => a.is_postable && a.is_active && (owner || !a.code.startsWith('114')));
+  const urlAccountHidden = account !== null && !selectable.some((a) => a.id === account.id)
+    && (owner || !account.code.startsWith('114'));
+
   return (
     <div className="space-y-6">
       {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
@@ -131,6 +150,21 @@ export default function GeneralLedgerPage(): JSX.Element {
       <PageHeader
         title="General ledger"
         subtitle="Drilldown by account with running balance"
+        // Lot F6-06 — export de ce que l'écran a chargé ; le nom de fichier
+        // le dit quand d'autres pages restent à charger.
+        actions={firstPage !== null && glAccount !== null ? (
+          <button
+            type="button"
+            className={TOOLBAR_BTN_SECONDARY}
+            onClick={() => downloadGeneralLedgerCsv(accumulated, glAccount.code, {
+              start: startDate, end: endDate, opening: openingBalance, closing: closingBalance ?? openingBalance,
+            }, gl.hasNextPage)}
+            data-testid="gl-csv-export"
+          >
+            <Download className={TOOLBAR_ICON} aria-hidden />
+            Export CSV
+          </button>
+        ) : undefined}
       />
 
       <div className="flex flex-wrap items-end gap-3">
@@ -143,13 +177,16 @@ export default function GeneralLedgerPage(): JSX.Element {
             data-testid="gl-account-select"
           >
             <option value="">— select an account —</option>
-            {(accounts.data ?? [])
-              .filter((a) => a.is_postable && a.is_active && (owner || !a.code.startsWith('114')))
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {formatAccountLabel(a.code, a.name)}
-                </option>
-              ))}
+            {selectable.map((a) => (
+              <option key={a.id} value={a.id}>
+                {formatAccountLabel(a.code, a.name)}
+              </option>
+            ))}
+            {urlAccountHidden && (
+              <option value={account.id} data-testid="gl-account-inactive">
+                {formatAccountLabel(account.code, account.name)} (inactive)
+              </option>
+            )}
           </select>
         </label>
         <label className="font-data font-semibold flex flex-col text-xs uppercase tracking-widest text-text-secondary">
@@ -292,9 +329,20 @@ export default function GeneralLedgerPage(): JSX.Element {
                 <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(firstPage.total_credit)}</td>
                 <td></td>
               </tr>
+              {closingBalance !== null && (
+                <tr className="font-semibold" data-testid="gl-closing">
+                  <th scope="row" colSpan={6} className="px-3 py-2 text-right font-semibold"><GlossaryTerm term="closing_balance" /></th>
+                  <td className={`whitespace-nowrap px-3 py-2 text-right font-data tabular-nums ${closingBalance < 0 ? 'text-red' : ''}`}>{fmt(closingBalance)}</td>
+                </tr>
+              )}
             </tfoot>
           </table>
           </div>
+          {glAccount !== null && (
+            <p className="border-t border-border-subtle px-3 py-2 text-xs text-text-secondary" data-testid="gl-sign-note">
+              {ledgerSignNote(glAccount.account_class, glAccount.balance_type)}
+            </p>
+          )}
           {/* Lot F8-06 : « Load more » vit dans le pied du cadre, comme au
               journal — il flottait sous la table, hors de son tableau. */}
           {gl.hasNextPage && (

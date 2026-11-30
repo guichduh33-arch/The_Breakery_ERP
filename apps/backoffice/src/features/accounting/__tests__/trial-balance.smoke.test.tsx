@@ -108,13 +108,44 @@ describe('TrialBalancePage (S26b Wave 4)', () => {
     // BOM
     expect(csv.charCodeAt(0)).toBe(0xFEFF);
     // header
-    const lines = csv.replace(/^﻿/, '').split('\n');
-    expect(lines[0]).toBe('code,name,class,debit,credit,balance');
-    // First row code 1110, class Asset, debit 1.500.000 (id-ID locale)
-    expect(lines[1]).toMatch(/^1110,Cash,Asset,/);
+    // Revue F6 (M4c) : builder commun `buildCsv` — fins de ligne CRLF.
+    const lines = csv.replace(/^﻿/, '').trimEnd().split('\r\n');
+    // Lot F6-01 : mêmes colonnes que l'écran — opening · debit · credit · closing.
+    expect(lines[0]).toBe('code,name,class,opening,debit,credit,closing');
+    // First row code 1110, class Asset, opening 0, debit 1.500.000 (id-ID locale)
+    expect(lines[1]).toBe('1110,Cash,Asset,0,1.500.000,0,1.500.000');
     // 1500000 formatted in id-ID uses thousand-dot separator -> "1.500.000"
     expect(lines[1]).toContain('1.500.000');
     // Total footer
-    expect(lines[lines.length - 1]).toMatch(/^,TOTAL,,1\.500\.000,1\.500\.000,$/);
+    expect(lines[lines.length - 1]).toMatch(/^,TOTAL,,,1\.500\.000,1\.500\.000,$/);
+  });
+
+  // Revue F6 (M4c) — un nom de compte qui commence par `=` reste du texte.
+  it('T2b — neutralises an account name that would run as a formula', () => {
+    const first = TB_PAYLOAD.lines[0]!;
+    const csv = buildTrialBalanceCsv({ ...TB_PAYLOAD, lines: [{ ...first, name: '=HYPERLINK("x")' }] });
+    const row = csv.replace(/^﻿/, '').split('\r\n')[1] ?? '';
+    expect(row.startsWith('1110,"\'=HYPERLINK(""x"")",Asset')).toBe(true);
+  });
+
+  // Lot F6-01 — la balance en quatre colonnes, l'assertion d'équilibre en
+  // clair dans l'en-tête, un sous-total par classe.
+  it('T4 — Opening · Debit · Credit · Closing, class subtotals, plain-language Balanced', async () => {
+    mockRpc.mockReturnValueOnce({ data: TB_PAYLOAD, error: null });
+    render(
+      <QueryClientProvider client={newClient()}>
+        <MemoryRouter>
+          <TrialBalancePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('tb-row-1110');
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['Code', 'Name', 'Opening', 'Debit', 'Credit', 'Closing']);
+    expect(screen.getByTestId('tb-balanced-badge').textContent)
+      .toMatch(/Balanced — debits of the period .*1\.500\.000 equal credits .*1\.500\.000/);
+    expect(screen.getByTestId('tb-closing-1110').textContent).toContain('1.500.000');
+    expect(screen.getByTestId('tb-subtotal-1').textContent).toMatch(/Total asset/);
+    expect(screen.getByTestId('tb-subtotal-4').textContent).toMatch(/Total revenue/);
   });
 });

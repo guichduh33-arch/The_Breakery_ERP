@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button, Card } from '@/components/BackofficeUi.js';
-import { monthStartIsoDate, todayIsoDate } from '@breakery/utils';
+import { formatCurrency, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { TOOLBAR_BTN_PRIMARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
 import { useCashWallets } from '../hooks/useCashWallets.js';
 import { useCashWalletLedger } from '../hooks/useCashWalletLedger.js';
@@ -27,6 +27,9 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import { CashJournalImport } from '../components/CashJournalImport.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { useListParams } from '@/hooks/useListParams.js';
+import {
+  CASH_ON_HAND_DEFINITION, cashOnHandParts, cashOnHandTotal,
+} from '../utils/cashOnHand.js';
 
 const SMALL_MONEY_FLOAT = 5_000_000;
 /** Le coffre ouvert par défaut : la caisse principale. */
@@ -70,6 +73,12 @@ export default function CashTreasuryPage() {
 
   const selectedWallet = ordered.find((w) => w.account_code === selected);
 
+  // Lot F6-03 — même définition et même total que la tuile « Cash on hand »
+  // du tableau de bord (`utils/cashOnHand.ts`).
+  const asWallets = wallets.map((w) => ({ code: w.account_code, name: w.account_name, balance: w.balance }));
+  const onHandParts = cashOnHandParts(asWallets);
+  const onHand = cashOnHandTotal(asWallets);
+
   return (
     // Le `<main>` du shell pose DÉJÀ `px-[22px] py-5` : le `p-6` d'ici s'y
     // ajoutait, et cette page rendait donc une gouttière de ~46 px là où ses
@@ -104,6 +113,27 @@ export default function CashTreasuryPage() {
           Wallet balances could not be loaded — no balance below is current, and
           the ledger cannot be opened until this request succeeds.
         </QueryErrorBanner>
+      )}
+
+      {wallets.length > 0 && (
+        <section aria-label="Cash on hand" className="text-sm" data-testid="cash-on-hand-summary">
+          <p>
+            <span className="font-semibold">Cash on hand</span>{' '}
+            <span className={`font-data tabular-nums font-semibold ${onHand < 0 ? 'text-red' : ''}`} data-testid="cash-on-hand-total">
+              {formatCurrency(onHand)}
+            </span>
+            <span className="text-text-secondary">
+              {' = '}
+              {onHandParts.map((p, i) => (
+                <span key={p.code}>
+                  {i > 0 && ' + '}
+                  {p.label} <span className="font-data tabular-nums">{formatCurrency(p.balance)}</span>
+                </span>
+              ))}
+            </span>
+          </p>
+          <p className="mt-0.5 text-xs text-text-secondary">{CASH_ON_HAND_DEFINITION} Same figure as the dashboard.</p>
+        </section>
       )}
 
       <div className="flex flex-wrap gap-3">

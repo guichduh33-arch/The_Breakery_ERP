@@ -253,3 +253,37 @@ describe('useReportPeriod — sharedSession', () => {
     });
   });
 });
+
+// Lot F6-08 (audit Finance 2026-11-30) — une commande de comparaison, deux
+// bases : période précédente, ou même période un an plus tôt (opt-in).
+describe('base de comparaison', () => {
+  it('compare à la même période N-1 quand le rapport l’accepte', () => {
+    const { result } = renderHook(() => useReportPeriod({ yearOverYear: true }), {
+      wrapper: wrapperAt('/backoffice/finance/profit-loss?start=2026-08-01&end=2026-08-15&cmp=1&cmpbase=yoy'),
+    });
+    expect(result.current.compare).toBe(true);
+    expect(result.current.compareBasis).toBe('yoy');
+    expect(result.current.compareRange).toEqual({ start: '2025-08-01', end: '2025-08-15' });
+    expect(result.current.compareLabel).toBe('Same period last year');
+  });
+
+  it('ignore cmpbase=yoy sur un rapport qui ne l’accepte pas', () => {
+    const { result } = renderHook(() => useReportPeriod(), {
+      wrapper: wrapperAt('/backoffice/reports/daily-sales?start=2026-08-01&end=2026-08-15&cmp=1&cmpbase=yoy'),
+    });
+    expect(result.current.compareBasis).toBe('prev');
+    expect(result.current.compareRange).toEqual({ start: '2026-07-17', end: '2026-07-31' });
+  });
+
+  it('active la comparaison et choisit sa base en une seule écriture', () => {
+    const { result } = renderHook(() => useReportPeriod({ yearOverYear: true }), {
+      wrapper: wrapperAt('/backoffice/finance/profit-loss?start=2026-08-01&end=2026-08-15'),
+    });
+    act(() => result.current.setComparison('yoy'));
+    expect(result.current.compare).toBe(true);
+    expect(result.current.compareBasis).toBe('yoy');
+    act(() => result.current.setComparison('off'));
+    expect(result.current.compare).toBe(false);
+    expect(result.current.compareBasis).toBe('prev');
+  });
+});

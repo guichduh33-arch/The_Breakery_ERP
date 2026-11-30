@@ -39,6 +39,36 @@ export interface JournalEntryRow {
   total_debit:    number;
   total_credit:   number;
   created_at:     string;
+  /**
+   * Lot F6-05 — comptes débités et crédités, pour le résumé « Dr 1110 · Cr 4100 »
+   * de la liste. Absent sur la lecture unitaire (`useJournalEntry`).
+   */
+  accounts?: JournalAccountSummary;
+}
+
+/** Codes des comptes débités et crédités d'une écriture, sans doublon, triés. */
+export interface JournalAccountSummary {
+  debit:  string[];
+  credit: string[];
+}
+
+interface RawSummaryLine {
+  debit:    number | null;
+  credit:   number | null;
+  accounts: { code: string } | { code: string }[] | null;
+}
+
+/** Réduit les lignes embarquées d'une écriture en résumé de comptes. */
+export function summarizeJournalLines(lines: readonly RawSummaryLine[]): JournalAccountSummary {
+  const debit = new Set<string>();
+  const credit = new Set<string>();
+  for (const l of lines) {
+    const acc = Array.isArray(l.accounts) ? l.accounts[0] : l.accounts;
+    if (acc == null) continue;
+    if (Number(l.debit ?? 0) > 0) debit.add(acc.code);
+    if (Number(l.credit ?? 0) > 0) credit.add(acc.code);
+  }
+  return { debit: [...debit].sort(), credit: [...credit].sort() };
 }
 
 export interface JournalEntriesFilter {
@@ -124,9 +154,16 @@ export function useJournalEntries(filter: JournalEntriesFilter = {}) {
       // ne rend que les écritures dont AU MOINS une ligne touche le compte,
       // sans dupliquer la ligne mère, et le `count` de première page reste un
       // compte d'écritures. La colonne embarquée est jetée au mapping.
+      //
+      // Lot F6-05 — le résumé des comptes (« Dr 1110 · Cr 4100 ») vient d'un
+      // SECOND embed, aliasé `summary_lines`, NON filtrant : la même requête
+      // rend les lignes de chaque écriture de la page (une seule lecture
+      // groupée, pas de N+1). Il reste complet quand le filtre par compte
+      // restreint l'embed `!inner`.
+      const summary = 'summary_lines:journal_entry_lines(debit, credit, accounts:account_id(code))';
       const columns = filter.accountId
-        ? `${JOURNAL_ENTRY_COLUMNS}, journal_entry_lines!inner(account_id)`
-        : JOURNAL_ENTRY_COLUMNS;
+        ? `${JOURNAL_ENTRY_COLUMNS}, journal_entry_lines!inner(account_id), ${summary}`
+        : `${JOURNAL_ENTRY_COLUMNS}, ${summary}`;
 
       let q = cursor === null
         ? supabase.from('journal_entries').select(columns, { count: 'exact' })
@@ -158,11 +195,13 @@ export function useJournalEntries(filter: JournalEntriesFilter = {}) {
 
       const rows = ((data ?? []) as unknown as (JournalEntryRow & {
         journal_entry_lines?: unknown;
+        summary_lines?: RawSummaryLine[] | null;
       })[]).map((r): JournalEntryRow => {
-        if (!('journal_entry_lines' in r)) return r;
-        const { journal_entry_lines: _lines, ...rest } = r;
+        const { journal_entry_lines: _lines, summary_lines: summaryLines, ...rest } = r;
         void _lines;
-        return rest;
+        return Array.isArray(summaryLines)
+          ? { ...rest, accounts: summarizeJournalLines(summaryLines) }
+          : rest;
       });
       return {
         rows,

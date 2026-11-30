@@ -15,6 +15,7 @@
 import { buildCsv, downloadCsv, toLocalDateStr, type CsvColumn } from '@breakery/domain';
 import type { DashboardOverview } from '../hooks/useDashboardOverview.js';
 import { orderTypeLabel, paymentMethodLabel } from './format.js';
+import type { MarginTile } from './marginTile.js';
 
 export interface DashboardCsvRow {
   section: string;
@@ -30,7 +31,7 @@ const COLUMNS: CsvColumn<DashboardCsvRow>[] = [
   { header: 'Unit',    accessor: (r) => r.unit },
 ];
 
-export function buildDashboardCsvRows(o: DashboardOverview): DashboardCsvRow[] {
+export function buildDashboardCsvRows(o: DashboardOverview, margin?: MarginTile | null): DashboardCsvRow[] {
   const rows: DashboardCsvRow[] = [];
   const k = o.kpis;
 
@@ -53,6 +54,11 @@ export function buildDashboardCsvRows(o: DashboardOverview): DashboardCsvRow[] {
   if (k.gross_margin.restricted !== true) {
     kpi(`Gross margin (${k.gross_margin.basis})`, k.gross_margin.value, '%');
     kpi('Gross margin cost coverage', k.gross_margin.cost_coverage_pct, '%');
+    // Lot F6-02 (D3 révisée) — le chiffre que la tuile montre quand une session
+    // est clôturée, à côté de l'estimation, chacun nommé par sa base.
+    if (margin?.mode === 'journal') {
+      kpi('Gross margin (journal P&L; closed shifts so far)', margin.value, '%');
+    }
   }
   if (k.cash_on_hand.restricted !== true) {
     kpi('Cash on hand', k.cash_on_hand.value ?? null, 'IDR');
@@ -88,7 +94,7 @@ export function buildDashboardCsvRows(o: DashboardOverview): DashboardCsvRow[] {
   return rows;
 }
 
-export function exportDashboardCsv(o: DashboardOverview): void {
+export function exportDashboardCsv(o: DashboardOverview, margin?: MarginTile | null): void {
   const day = toLocalDateStr(o.generated_at);
-  downloadCsv(buildCsv(buildDashboardCsvRows(o), COLUMNS), `dashboard-today-${day}.csv`);
+  downloadCsv(buildCsv(buildDashboardCsvRows(o, margin), COLUMNS), `dashboard-today-${day}.csv`);
 }

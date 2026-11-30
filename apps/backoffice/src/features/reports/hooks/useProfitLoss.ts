@@ -71,10 +71,19 @@ function toStr(v: unknown, fallback = ''): string {
   return fallback;
 }
 
-export function useProfitLoss(dateStart: string, dateEnd: string, sectionId?: string | null) {
+// Lot F6-02 (D3, 2026-11-30) — `options.enabled` : le tableau de bord et les
+// écrans qui se rapprochent du P&L lisent la MÊME requête (même clé de cache),
+// mais seulement quand le rôle a le droit de lire le P&L.
+export function useProfitLoss(
+  dateStart: string,
+  dateEnd: string,
+  sectionId?: string | null,
+  options?: { enabled?: boolean },
+) {
   return useQuery<ProfitLoss>({
     queryKey: [...PROFIT_LOSS_QK, dateStart, dateEnd, sectionId ?? null] as const,
     staleTime: 60_000,
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       // `exactOptionalPropertyTypes` in this repo forbids `undefined` values
       // on optional-but-non-nullable properties, so omit the key when no

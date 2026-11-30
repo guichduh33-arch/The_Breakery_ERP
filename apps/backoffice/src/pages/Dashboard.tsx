@@ -66,6 +66,7 @@ import { RevenueShareCard } from '@/features/dashboard/components/RevenueShareCa
 import { Delta } from '@/features/dashboard/components/Delta.js';
 import { formatClock, formatHourRange, formatIdr, formatIdrShort, formatPct } from '@/features/dashboard/utils/format.js';
 import { exportDashboardCsv } from '@/features/dashboard/utils/dashboardCsv.js';
+import { useBusinessDay, useMarginTile } from '@/features/dashboard/hooks/useMarginTile.js';
 import { dashboardFinancialView } from '@/features/dashboard/utils/dashboardFinancial.js';
 import { revenue30dTarget } from '@/features/dashboard/utils/kpiTargets.js';
 import { useTodayHours } from '@/features/dashboard/hooks/useTodayHours.js';
@@ -135,6 +136,11 @@ export default function DashboardPage({ data }: DashboardPageProps) {
   const isLoading = isTest ? data.isLoading : live.isLoading;
   const error     = isTest ? data.error : live.error ?? null;
   const refetch   = isTest ? data.refetch : () => { void live.refetch(); };
+
+  // Lot F6-02 (D3 révisée) — l'export emporte le chiffre que montre la tuile
+  // (même résolution, mêmes requêtes en cache que la bande KPI).
+  const businessDay = useBusinessDay();
+  const marginTile = useMarginTile(overview?.kpis ?? null, businessDay);
 
   const openOrders   = useOpenOrders(!isTest);
   const displayStock = useDisplayStockActivity(!isTest);
@@ -224,7 +230,7 @@ export default function DashboardPage({ data }: DashboardPageProps) {
                 type="button"
                 className={TOOLBAR_BTN_SECONDARY}
                 disabled={overview === null}
-                onClick={() => { if (overview !== null) exportDashboardCsv(overview); }}
+                onClick={() => { if (overview !== null) exportDashboardCsv(overview, marginTile); }}
                 data-testid="dashboard-export"
               >
                 <FileDown className={TOOLBAR_ICON} aria-hidden />

@@ -85,7 +85,8 @@ interface KpiDescriptor {
 }
 
 export default function ProfitLossPage(): JSX.Element {
-  const period = useReportPeriod();
+  // Lot F6-08 : comparaison à la période précédente OU à la même période N-1.
+  const period = useReportPeriod({ yearOverYear: true });
   const { start, end, compareRange } = period;
   // Lot F2 — le grand livre est gardé par `accounting.gl.read` ; sans ce droit,
   // un code reste du texte plutôt qu'un lien qui rebondit.
@@ -252,7 +253,7 @@ export default function ProfitLossPage(): JSX.Element {
                 <Delta
                   value={t.delta}
                   unit={t.unit ?? 'pct'}
-                  period="prev"
+                  period={period.compareBasis === 'yoy' ? 'N-1' : 'prev'}
                   invert={t.invert === true}
                   onInk={i === 0}
                 />
@@ -273,7 +274,7 @@ export default function ProfitLossPage(): JSX.Element {
       >
         {chartAllZero ? (
           <p className="py-8 text-center text-sm text-text-secondary" data-testid="chart-pnl-zero">
-            No revenue, cost or expense was posted in this period{showDelta ? ' or the previous one' : ''}.
+            No revenue, cost or expense was posted in this period{showDelta ? ` or the comparison period (${period.compareLabel.toLowerCase()})` : ''}.
           </p>
         ) : (
           <PairedBarsChart
@@ -281,8 +282,8 @@ export default function ProfitLossPage(): JSX.Element {
             xKey="item"
             currentKey="current"
             currentName="This period"
-            {...(showDelta ? { compareKey: 'compare', compareName: 'Previous period' } : {})}
-            ariaLabel={`Revenue, COGS, gross profit, operating expenses and net profit from ${start} to ${end}${showDelta ? ', compared with the previous period' : ''}.`}
+            {...(showDelta ? { compareKey: 'compare', compareName: period.compareLabel } : {})}
+            ariaLabel={`Revenue, COGS, gross profit, operating expenses and net profit from ${start} to ${end}${showDelta ? `, compared with the ${period.compareLabel.toLowerCase()}` : ''}.`}
           />
         )}
       </PanelCard>
@@ -311,7 +312,7 @@ export default function ProfitLossPage(): JSX.Element {
                 <td className={`${NUM_CELL} font-medium`}>{fmt(data?.cogs.total ?? 0)}</td>
                 {showDelta && prevData !== undefined && (
                   <td className="py-2 pl-2 text-right">
-                    <DeltaPct current={data?.cogs.total ?? 0} previous={prevData.cogs.total} />
+                    <DeltaPct current={data?.cogs.total ?? 0} previous={prevData.cogs.total} invert />
                   </td>
                 )}
               </tr>
@@ -334,7 +335,7 @@ export default function ProfitLossPage(): JSX.Element {
                 <td className={`${NUM_CELL} font-medium`}>{fmt(data?.opex.total ?? 0)}</td>
                 {showDelta && prevData !== undefined && (
                   <td className="py-2 pl-2 text-right">
-                    <DeltaPct current={data?.opex.total ?? 0} previous={prevData.opex.total} />
+                    <DeltaPct current={data?.opex.total ?? 0} previous={prevData.opex.total} invert />
                   </td>
                 )}
               </tr>

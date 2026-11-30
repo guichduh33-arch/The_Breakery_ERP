@@ -48,6 +48,8 @@ export interface PaymentsByMethodData {
 export interface UsePaymentsByMethodParams {
   start: string;
   end:   string;
+  /** Lot F6-08 — la fenêtre de comparaison n'est lue que si elle est demandée. */
+  enabled?: boolean;
 }
 
 export function usePaymentsByMethod(params: UsePaymentsByMethodParams) {
@@ -83,6 +85,6 @@ export function usePaymentsByMethod(params: UsePaymentsByMethodParams) {
         period:    (raw.period ?? { start: params.start, end: params.end }) as { start: string; end: string },
       } satisfies PaymentsByMethodData;
     },
-    enabled: Boolean(params.start && params.end),
+    enabled: (params.enabled ?? true) && Boolean(params.start && params.end),
   });
 }

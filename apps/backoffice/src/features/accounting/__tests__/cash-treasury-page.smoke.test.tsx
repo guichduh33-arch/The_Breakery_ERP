@@ -50,9 +50,14 @@ describe('CashTreasuryPage', () => {
     });
 
     render(<CashTreasuryPage />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/Cash to deposit/i)).toBeInTheDocument());
-    expect(screen.getByText(/Petty Cash/i)).toBeInTheDocument();
-    expect(screen.getByText(/Small Money/i)).toBeInTheDocument();
+    // Les cartes sont des boutons : le résumé « Cash on hand » (lot F6-03)
+    // répète les mêmes libellés, d'où la requête par rôle.
+    await waitFor(() => expect(screen.getByRole('button', { name: /Cash to deposit/i })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /Petty Cash/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Small Money/i })).toBeInTheDocument();
+    // Lot F6-03 — même total et même définition que la tuile du tableau de bord.
+    expect(screen.getByTestId('cash-on-hand-total')).toHaveTextContent('10.500.200');
+    expect(screen.getByTestId('cash-on-hand-summary')).toHaveTextContent(/Same figure as the dashboard/);
   });
 
   // Critique du 2026-08-26 — « Petty Cash -Rp 14.000.000 » se rendait exactement
@@ -70,7 +75,7 @@ describe('CashTreasuryPage', () => {
     });
 
     render(<CashTreasuryPage />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/Petty Cash/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: /Petty Cash/i })).toBeInTheDocument());
     expect(screen.getAllByTestId('wallet-overdrawn')).toHaveLength(1);
     expect(screen.getByTestId('wallet-overdrawn')).toHaveTextContent('Overdrawn');
   });
