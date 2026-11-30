@@ -62,7 +62,23 @@ function setThresholds(rows: ExpenseThresholdRow[]): void {
   } as unknown as ReturnType<typeof useExpenseThresholds>);
 }
 
-function renderRail(props: { categoryId?: string; amount?: string; vatAmount?: string } = {}) {
+// Lot F1 — le terme porte le compte de charge ; les mappings retombent sur le repli.
+vi.mock('@/features/expenses/hooks/useExpenseTerms.js', () => ({
+  useExpenseTerms: () => ({
+    data: [{
+      id: 'term-1', code: 'ELEC', name: 'Electricity', category_id: 'cat-1', category_name: 'Utilities',
+      account_code: '6131', account_name: 'Electricity', is_active: true, is_available: true, is_used: false, aliases: [],
+    }],
+  }),
+}));
+vi.mock('@/features/accounting-mappings/hooks/useMappings.js', () => ({
+  useMappings: () => ({ data: [
+    { mapping_key: 'EXPENSE_CASH_OUT', account_code: '1111', account_name: 'Petty Cash' },
+    { mapping_key: 'EXPENSE_AP', account_code: '2141', account_name: 'Accounts Payable - Expenses' },
+  ] }),
+}));
+
+function renderRail(props: { categoryId?: string; amount?: string; vatAmount?: string; termId?: string; paymentMethod?: string } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -71,11 +87,38 @@ function renderRail(props: { categoryId?: string; amount?: string; vatAmount?: s
           categoryId={props.categoryId ?? 'cat-1'}
           amount={props.amount ?? ''}
           vatAmount={props.vatAmount ?? '0'}
+          {...(props.termId === undefined ? {} : { termId: props.termId })}
+          {...(props.paymentMethod === undefined ? {} : { paymentMethod: props.paymentMethod })}
         />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
+
+describe('ExpenseConsequenceRail — écriture prévue (lot F1)', () => {
+  it('waits for a term and an amount', () => {
+    setThresholds([TWO_STEP]);
+    renderRail({ amount: '', termId: 'term-1', paymentMethod: 'cash' });
+    expect(screen.getByTestId('expense-entry-pending')).toBeInTheDocument();
+  });
+
+  it('names the expense account and the cash account that pays it', () => {
+    setThresholds([TWO_STEP]);
+    renderRail({ amount: '120000', termId: 'term-1', paymentMethod: 'cash' });
+    const entry = screen.getByTestId('expense-entry');
+    expect(entry).toHaveTextContent('Electricity · 6131');
+    expect(entry).toHaveTextContent('Petty Cash · 1111');
+    expect(entry).toHaveTextContent(/Marking it paid later posts nothing more/);
+  });
+
+  it('shows the debt account for a credit purchase', () => {
+    setThresholds([TWO_STEP]);
+    renderRail({ amount: '120000', termId: 'term-1', paymentMethod: 'credit' });
+    const entry = screen.getByTestId('expense-entry');
+    expect(entry).toHaveTextContent('Owed on');
+    expect(entry).toHaveTextContent('Accounts Payable - Expenses · 2141');
+  });
+});
 
 // ── Chaîne d'approbation : les trois cas ─────────────────────────────────────
 describe('ExpenseConsequenceRail — chaîne d’approbation', () => {

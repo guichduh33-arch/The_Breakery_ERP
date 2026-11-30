@@ -8,6 +8,7 @@ import type { BankManageSnapshot, BankPostSnapshot, BankFinalizeSnapshot } from 
 import { useAuthStore } from '@/stores/authStore.js';
 import { sendBankFinalize, sendBankManage, sendBankPost } from './api.js';
 import { bankMoney } from './money.js';
+import { useChartOfAccounts } from '../hooks/useChartOfAccounts.js';
 
 export type BankOperation = 'bank_manage' | 'bank_post' | 'bank_finalize';
 export function BankAttemptDialog<K extends BankOperation>({ operation, target, payload, onClose, onSuccess }: {
@@ -56,6 +57,19 @@ export function BankAttemptDialog<K extends BankOperation>({ operation, target, 
   </DialogContent></Dialog>;
 }
 
+/**
+ * Lot F1 (audit Finance du 2026-11-30) : le récapitulatif avant écriture
+ * comptait les lignes mais ne nommait pas le compte de contrepartie choisi.
+ * Le plan comptable le nomme quand le profil peut le lire ; sinon on le dit.
+ */
+function CounterAccountLine({ accountId }: { accountId: string }) {
+  const accounts = useChartOfAccounts();
+  const account = accounts.data?.find((a) => a.id === accountId);
+  return <p data-testid="bank-post-counter">Counter account: {account === undefined
+    ? <span className="text-text-muted">the account chosen in the posting form</span>
+    : <span className="font-medium">{account.name} · {account.code}</span>}</p>;
+}
+
 function AttemptSummary({ operation, payload }: { operation: BankOperation; payload: FinancialPayloads[BankOperation] }) {
   if (operation === 'bank_manage') {
     const v = payload as BankManageSnapshot;
@@ -70,6 +84,7 @@ function AttemptSummary({ operation, payload }: { operation: BankOperation; payl
     const v = payload as BankPostSnapshot;
     return <div className="text-sm space-y-2"><p><strong>{v.kind === 'net_fee' ? 'Bank fee on an existing receipt or transfer' : v.kind === 'rounding' ? 'Rounding difference under Rp 1 (account 4960)' :v.kind === 'settlement' ? 'Card / QRIS settlement' : v.kind === 'fee' ? 'Bank fees' : 'Bank interest'}</strong> · {v.date}</p>
       <p>{v.description}</p><p>{v.bankIds.length} bank movements · {v.clearingIds.length} clearing lines · {v.bankGlIds.length} existing bank ledger lines.</p>
+      {v.counterAccountId !== null && <CounterAccountLine accountId={v.counterAccountId} />}
       <p>Actual fee: {bankMoney(v.fee)}</p><p>This creates a balanced journal entry and an audited association. Removing the association later does not reverse the journal entry.</p></div>;
   }
   const v = payload as BankFinalizeSnapshot;

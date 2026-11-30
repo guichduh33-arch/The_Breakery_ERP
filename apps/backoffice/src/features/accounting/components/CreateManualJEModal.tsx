@@ -56,6 +56,22 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
     return { debit, credit, balanced: Math.abs(debit - credit) < 0.01 && debit > 0 };
   }, [lines]);
 
+  // Lot F1 (audit Finance du 2026-11-30) : « Post entry » restait cliquable
+  // sur une écriture déséquilibrée — l'erreur n'arrivait qu'après le clic.
+  // Le bouton est verrouillé tant qu'il reste une raison de refus, et la
+  // raison s'affiche sous lui (archétype Bulk entry : « verrouillée, et dit
+  // pourquoi »). `handleSubmit` garde ses propres contrôles en défense.
+  const blockReason = useMemo<string | null>(() => {
+    if (lines.some((l) => l.account_id === '')) return 'Choose an account on every line.';
+    if (lines.some((l) => Number(l.debit || 0) < 0 || Number(l.credit || 0) < 0)) return 'Amounts cannot be negative.';
+    if (lines.some((l) => (Number(l.debit || 0) > 0) === (Number(l.credit || 0) > 0))) {
+      return 'Each line takes one amount: a debit or a credit.';
+    }
+    if (!totals.balanced) return `Debits and credits differ by ${fmt(Math.abs(totals.debit - totals.credit))}.`;
+    if (!/^\d{6}$/.test(pin)) return 'Enter your 6-digit manager PIN.';
+    return null;
+  }, [lines, totals, pin]);
+
   function updateLine(key: string, patch: Partial<DraftLine>) {
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   }
@@ -80,29 +96,9 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
   function handleSubmit() {
     setError(null);
 
-    // Validate lines client-side before submit
-    for (const l of lines) {
-      if (l.account_id === '') {
-        setError('Each line must have an account.');
-        return;
-      }
-      const dr = Number(l.debit  || 0);
-      const cr = Number(l.credit || 0);
-      if (dr < 0 || cr < 0) {
-        setError('Line amounts cannot be negative.');
-        return;
-      }
-      if ((dr > 0 && cr > 0) || (dr === 0 && cr === 0)) {
-        setError('Each line must be either debit XOR credit (not both, not neither).');
-        return;
-      }
-    }
-    if (!totals.balanced) {
-      setError(`Unbalanced: debit ${fmt(totals.debit)} vs credit ${fmt(totals.credit)}.`);
-      return;
-    }
-    if (pin.length !== 6 || !/^\d{6}$/.test(pin)) {
-      setError('PIN must be exactly 6 digits.');
+    // Une seule source de vérité avec le verrou du bouton (lot F1).
+    if (blockReason !== null) {
+      setError(blockReason);
       return;
     }
 
@@ -130,7 +126,7 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
     <Dialog open={true} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>New manual journal entry (OD)</DialogTitle>
+          <DialogTitle>New manual journal entry</DialogTitle>
           <DialogDescription>
             Step {step} of 2 — {step === 1 ? 'header' : 'lines + PIN'}
           </DialogDescription>
@@ -201,7 +197,8 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                         <Input
                           type="number"
                           min="0"
-                          step="0.01"
+                          step="1"
+                          inputMode="numeric"
                           value={line.debit}
                           onChange={(e) => updateLine(line.key, { debit: e.target.value })}
                           aria-label={`Debit for line ${idx + 1}`}
@@ -212,7 +209,8 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                         <Input
                           type="number"
                           min="0"
-                          step="0.01"
+                          step="1"
+                          inputMode="numeric"
                           value={line.credit}
                           onChange={(e) => updateLine(line.key, { credit: e.target.value })}
                           aria-label={`Credit for line ${idx + 1}`}
@@ -246,10 +244,10 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                     <td className="px-2 py-2 text-right font-mono">{fmt(totals.credit)}</td>
                     <td className="px-2 py-2 text-xs" data-testid="je-modal-balance-state">
                       {totals.balanced ? (
-                        <span className="text-success">✓ Balanced</span>
+                        <span className="text-success"><span aria-hidden>✓ </span>Balanced</span>
                       ) : (
-                        <span className="text-red">
-                          ✗ Δ {fmt(Math.abs(totals.debit - totals.credit))}
+                        <span className="text-danger-as-text">
+                          <span aria-hidden>✗ </span>Off by {fmt(Math.abs(totals.debit - totals.credit))}
                         </span>
                       )}
                     </td>
@@ -280,6 +278,11 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                 data-testid="je-modal-pin"
               />
             </label>
+
+            <p className="rounded border border-border-subtle bg-surface-inert p-3 text-xs text-text-muted" data-testid="je-modal-irreversible">
+              Posting is final: the entry goes straight to the ledger and cannot be edited or deleted.
+              A mistake is corrected with a new entry that reverses it.
+            </p>
           </div>
         )}
 
@@ -308,7 +311,8 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
               <Button
                 variant="ink"
                 onClick={handleSubmit}
-                disabled={createJe.isPending}
+                disabled={createJe.isPending || blockReason !== null}
+                aria-describedby={blockReason !== null ? 'je-modal-block-reason' : undefined}
                 data-testid="je-modal-submit"
               >
                 {createJe.isPending ? 'Posting…' : 'Post entry'}
@@ -316,6 +320,11 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
             </>
           )}
         </DialogFooter>
+        {step === 2 && blockReason !== null && (
+          <p id="je-modal-block-reason" className="text-right text-xs text-text-muted" data-testid="je-modal-block-reason">
+            {blockReason}
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   );

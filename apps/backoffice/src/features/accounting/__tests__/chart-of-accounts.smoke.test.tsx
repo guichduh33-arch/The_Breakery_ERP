@@ -109,12 +109,22 @@ describe('ChartOfAccountsPage (S26b Wave 1)', () => {
     const btn = await screen.findByTestId('coa-toggle-5910');
     expect(btn).toBeEnabled();
     fireEvent.click(btn);
+    // Lot F1 (audit Finance) : la désactivation passe par une confirmation.
+    expect(mockRpc).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('coa-confirm-deactivate'));
     await waitFor(() => {
       expect(mockRpc).toHaveBeenCalledWith(
         'update_account_active_v1',
         expect.objectContaining({ p_account_id: 'a3', p_is_active: false }),
       );
     });
+  });
+
+  it('T4 — deactivating a system account warns that automatic entries post to it', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByTestId('coa-toggle-1110'));
+    expect(await screen.findByTestId('coa-confirm-system')).toHaveTextContent(/system account/);
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it('T3 — toggle button disabled when canWrite=false', async () => {

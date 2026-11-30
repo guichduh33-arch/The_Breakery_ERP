@@ -169,6 +169,9 @@ export default function SettingsAccountingPage(): JSX.Element {
         <FiscalPeriodModal
           onClose={() => setShowAll(false)}
           initialPeriodId={pickedPeriod?.id}
+          // Lot F1 (audit Finance) : « Lock » sur une période close ouvrait le
+          // modal en mode « Close », qui répondait ensuite « Tick lock ».
+          initialLock={pickedPeriod?.status === 'closed'}
         />
       )}
 

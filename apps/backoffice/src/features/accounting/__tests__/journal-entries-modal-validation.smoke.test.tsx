@@ -88,13 +88,19 @@ describe('CreateManualJEModal validation (S26b Wave 2.D)', () => {
     fireEvent.change(credits[1]!, { target: { value: '50' } });
 
     fireEvent.change(screen.getByTestId('je-modal-pin'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByTestId('je-modal-submit'));
 
-    await waitFor(() => {
-      const errEl = screen.queryByTestId('je-modal-error');
-      expect(errEl).not.toBeNull();
-      expect(errEl?.textContent ?? '').toMatch(/Unbalanced/i);
-    });
+    // Lot F1 (audit Finance) : le refus se lit AVANT le clic. Le bouton est
+    // verrouillé et dit l'écart ; un clic forcé ne poste rien.
+    const submit = screen.getByTestId('je-modal-submit');
+    expect(submit).toBeDisabled();
+    expect(screen.getByTestId('je-modal-block-reason')).toHaveTextContent('Debits and credits differ by Rp 50');
+    expect(screen.getByTestId('je-modal-irreversible')).toHaveTextContent(/cannot be edited or deleted/);
+    fireEvent.click(submit);
     expect(mockRpc).not.toHaveBeenCalled();
+
+    // Rééquilibrée, l'écriture se déverrouille.
+    fireEvent.change(credits[1]!, { target: { value: '100' } });
+    expect(screen.queryByTestId('je-modal-block-reason')).toBeNull();
+    expect(screen.getByTestId('je-modal-submit')).toBeEnabled();
   });
 });

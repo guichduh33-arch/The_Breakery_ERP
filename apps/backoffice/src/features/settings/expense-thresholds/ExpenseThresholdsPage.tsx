@@ -189,6 +189,7 @@ export default function ExpenseThresholdsPage(): JSX.Element {
         onOpenChange={setDialogOpen}
         initial={editing}
         categories={cats}
+        existing={thresholds.data ?? []}
       />
     </div>
   );

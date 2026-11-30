@@ -9,6 +9,9 @@ import { useApproveExpense } from '../hooks/useExpenseActions.js';
 import type { ExpenseApprovalRow } from '../hooks/useExpenseApprovals.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { INVOICE_APPROVAL_MESSAGE } from '@/lib/invoiceFiles.js';
+// Lot F1 : règles partagées avec la fiche dépense (raison SoD avant le clic,
+// conséquence de l'étape courante).
+import { approvalBlockReason, approvalConsequence } from '../utils/approvalRules.js';
 
 export interface ApproveDialogProps {
   open: boolean;
@@ -24,6 +27,10 @@ export interface ApproveDialogProps {
   /** role_code of the currently logged-in user — SUPER_ADMIN may self-approve (SOD block 1 relaxed) */
   currentUserRole?: string | null;
   invoiceBlocked?: boolean;
+  /** Étapes déjà approuvées (`current_approval_step`). */
+  approvedSteps?: number;
+  /** Nombre d'étapes de la chaîne figée à la soumission (1 sans instantané). */
+  totalSteps?: number;
 }
 
 export function ApproveDialog({
@@ -36,6 +43,8 @@ export function ApproveDialog({
   currentUserId,
   currentUserRole,
   invoiceBlocked = false,
+  approvedSteps = 0,
+  totalSteps = 1,
 }: ApproveDialogProps): JSX.Element {
   const [pin, setPin] = useState('');
   const mut = useApproveExpense();
@@ -43,20 +52,9 @@ export function ApproveDialog({
   // Separation-of-duties checks.
   // SUPER_ADMIN may self-approve (single-operator policy) — SOD block 1 is relaxed
   // for that role server-side (approve_expense) and mirrored here.
-  const isSuperAdmin = currentUserRole === 'SUPER_ADMIN';
-  const isCreator = !isSuperAdmin
-    && currentUserId !== null && currentUserId !== undefined
-    && createdByUserId !== null && createdByUserId !== undefined
-    && currentUserId === createdByUserId;
-  const alreadyApproved = currentUserId !== null && currentUserId !== undefined
-    && approvals.some((a) => a.approver_user_id === currentUserId);
-  const sodBlocked = isCreator || alreadyApproved;
-
-  const sodTooltip = isCreator
-    ? 'You cannot approve an expense you created (separation of duties)'
-    : alreadyApproved
-      ? 'You have already approved this expense'
-      : undefined;
+  const sodTooltip = approvalBlockReason({ createdByUserId, approvals, currentUserId, currentUserRole }) ?? undefined;
+  const sodBlocked = sodTooltip !== undefined;
+  const consequence = approvalConsequence(approvedSteps, totalSteps);
 
   function handleClose(): void {
     setPin('');
@@ -81,11 +79,13 @@ export function ApproveDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Approve expense</DialogTitle>
-          <DialogDescription>
-            Approval posts a balanced journal entry. Enter your manager PIN to confirm.
-            This cannot be undone.
+          <DialogDescription data-testid="approve-consequence">
+            {consequence.text} Enter your manager PIN to confirm.
           </DialogDescription>
         </DialogHeader>
+        {sodBlocked && (
+          <p role="note" className="text-sm text-text-secondary" data-testid="approve-sod-reason">{sodTooltip}</p>
+        )}
         <div className="space-y-1">
           <label htmlFor="approve-pin" className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">
             Manager PIN
@@ -101,9 +101,9 @@ export function ApproveDialog({
             className={`w-full rounded-md border border-border-strong bg-bg-input px-3 py-2 text-sm text-text-primary tracking-widest placeholder:text-text-muted ${FOCUS_RING}`}
           />
         </div>
-        {invoiceBlocked && <p role="alert" className="text-sm text-danger">{INVOICE_APPROVAL_MESSAGE}</p>}
+        {invoiceBlocked && <p role="alert" className="text-sm text-danger-as-text">{INVOICE_APPROVAL_MESSAGE}</p>}
         {mut.error !== null && mut.error !== undefined && (
-          <div className="text-xs text-red">{mut.error.message}</div>
+          <p role="alert" className="text-sm text-danger-as-text">{mut.error.message}</p>
         )}
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={handleClose}>Cancel</Button>
@@ -115,7 +115,7 @@ export function ApproveDialog({
             disabled={sodBlocked || mut.isPending || invoiceBlocked || pin.trim().length === 0}
             title={sodTooltip}
           >
-            {mut.isPending ? 'Approving…' : sodBlocked ? 'Cannot approve' : 'Approve'}
+            {mut.isPending ? 'Approving…' : sodBlocked ? 'Cannot approve' : consequence.isFinal ? 'Approve and post' : 'Approve step'}
           </Button>
         </DialogFooter>
       </DialogContent>

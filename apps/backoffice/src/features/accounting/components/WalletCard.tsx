@@ -3,15 +3,9 @@
 import { Badge } from '@breakery/ui';
 import { Card } from '@/components/BackofficeUi.js';
 import type { WalletBalance } from '../hooks/useCashWallets.js';
-
-const LABELS: Record<string, string> = {
-  '1110': 'Undeposited Funds',
-  '11101': 'Undeposited Funds — Safe',
-  '1111': 'Petty Cash',
-  '1117': 'Small Money',
-  '1118': 'Bank — Professional Expense Reserve',
-  '1119': 'Cash Drawer',
-};
+// Lot F1 : libellés partagés avec les dialogues qui déplacent l'argent, pour
+// que la tuile et l'aperçu nomment la même caisse du même nom.
+import { WALLET_LABELS as LABELS } from '../utils/accountRefs.js';
 
 const idr = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 

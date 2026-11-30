@@ -109,4 +109,21 @@ describe('FiscalPeriodModal (S26b Wave 5)', () => {
         }));
     });
   });
+
+  // Lot F1 (audit Finance) : « Lock » sur une période close ouvrait le mode
+  // « Close » et refusait ensuite « Tick lock ».
+  it('T3 — opened from Lock on a closed period, it starts in lock mode', async () => {
+    render(
+      <QueryClientProvider client={newClient()}>
+        <FiscalPeriodModal onClose={() => undefined} initialPeriodId="p2" initialLock />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('heading', { name: /Lock fiscal period/i })).toBeInTheDocument();
+    expect(screen.getByTestId('fp-modal-lock-checkbox')).toBeChecked();
+    await waitFor(() => {
+      expect(screen.queryByRole('option', { name: /March 2026/i })).not.toBeNull();
+    });
+    fireEvent.click(screen.getByTestId('fp-modal-next'));
+    await waitFor(() => expect(screen.queryByTestId('fp-modal-pin')).not.toBeNull());
+  });
 });

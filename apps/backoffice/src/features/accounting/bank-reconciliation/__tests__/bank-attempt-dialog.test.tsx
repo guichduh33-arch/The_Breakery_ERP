@@ -44,6 +44,8 @@ describe('bank confirmation and recovery UI',() => {
   it('does not persist the PIN and handles invalid PIN as a refusal',async () => {
     mockRpc.mockResolvedValue({ data: { ok: false,error: 'invalid_pin' },error: null });
     render(<BankAttemptDialog operation="bank_post" target={rec} payload={{ reconciliationId: rec,kind: 'fee',bankIds: [line],clearingIds: [],bankGlIds: [],counterAccountId: match,fee: '0.00',date: '2026-10-27',description: 'Actual bank fee' }} onClose={() => undefined} />,{ wrapper });
+    // Lot F1 : le compte de contrepartie est nommé avant le PIN (ici, repli : plan comptable illisible).
+    expect(screen.getByTestId('bank-post-counter')).toHaveTextContent('Counter account: the account chosen in the posting form');
     fireEvent.change(screen.getByLabelText('Manager PIN'),{ target: { value: '654321' } });
     fireEvent.click(screen.getByRole('button',{ name: 'Confirm' }));
     await screen.findByText('Incorrect PIN. Please try again.');
