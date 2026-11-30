@@ -36,12 +36,14 @@ export interface AccountRef {
 
 /**
  * Libellés des caisses, source UNIQUE pour les tuiles de la trésorerie et les
- * dialogues qui déplacent de l'argent. Les noms eux-mêmes sont ceux d'avant le
- * lot : leur renommage attend la décision D2 de l'audit.
+ * dialogues qui déplacent de l'argent. Décision D2 de Mamat (2026-11-30) : le
+ * 1110 (espèces encaissées pas encore déposées en banque) s'appelle « Cash to
+ * deposit », le 11101 (coffre physique) « Safe ». Seuls les libellés changent :
+ * les codes de compte et les valeurs d'enum restent.
  */
 export const WALLET_LABELS: Readonly<Record<string, string>> = {
-  '1110': 'Undeposited Funds',
-  '11101': 'Undeposited Funds — Safe',
+  '1110': 'Cash to deposit',
+  '11101': 'Safe',
   '1111': 'Petty Cash',
   '1117': 'Small Money',
   '1118': 'Bank — Professional Expense Reserve',
@@ -49,8 +51,8 @@ export const WALLET_LABELS: Readonly<Record<string, string>> = {
 };
 
 const MAPPING_FALLBACK: Readonly<Record<MoneyMappingKey, AccountRef>> = {
-  CASH_WALLET_UNDEPOSITED: { code: '1110', name: 'Undeposited Funds' },
-  CASH_WALLET_SAFE: { code: '11101', name: 'Undeposited Funds — Safe' },
+  CASH_WALLET_UNDEPOSITED: { code: '1110', name: 'Cash to deposit' },
+  CASH_WALLET_SAFE: { code: '11101', name: 'Safe' },
   CASH_WALLET_PETTY: { code: '1111', name: 'Petty Cash' },
   CASH_WALLET_SMALL_MONEY: { code: '1117', name: 'Small Money' },
   CASH_BANK_OPERATING: { code: null, name: 'Bank account' },

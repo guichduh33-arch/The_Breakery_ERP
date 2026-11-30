@@ -46,12 +46,14 @@ export default function MappingsPage() {
       </nav>
 
       <PageHeader
-        title="Accounting Mappings"
+        // Lot F3 : titre = libellé du menu, et un sous-titre qui dit ce que
+        // la page règle, sans « JE », « triggers » ni nom de table.
+        title="Account mappings"
         subtitle={
           <span className="block max-w-2xl">
-            Symbolic JE keys (e.g. <code>SALE_POS_REVENUE</code>) routed to chart-of-accounts codes.
-            JE triggers resolve via these rows — never via hardcoded account codes.
-            Edits are recorded in <code>audit_logs</code> and require a reason.
+            Choose which account receives each kind of operation: a counter sale,
+            a supplier payment, a cash deposit… Every automatic entry follows these
+            rows. Each change asks for a reason and is kept in the audit log.
           </span>
         }
       />

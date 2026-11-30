@@ -64,10 +64,10 @@ describe('cash movement flow mirror', () => {
     expect(resolveMoneyAccount('CASH_BANK_OPERATING', [{ mapping_key: 'CASH_BANK_OPERATING', account_code: '1113', account_name: 'Bank BCA' }]))
       .toEqual({ code: '1113', name: 'Bank BCA' });
     expect(resolveMoneyAccount('CASH_WALLET_UNDEPOSITED', [{ mapping_key: 'CASH_WALLET_UNDEPOSITED', account_code: '1110', account_name: 'Cash on Hand' }]))
-      .toEqual({ code: '1110', name: 'Undeposited Funds' });
+      .toEqual({ code: '1110', name: 'Cash to deposit' });
     // Hors caisse, le repli ne recopie jamais un code : un mapping peut changer.
     expect(resolveMoneyAccount('EXPENSE_AP', undefined)).toEqual({ code: null, name: 'Expenses to pay (accounts payable)' });
-    expect(resolveMoneyAccount('CASH_WALLET_SAFE', undefined)).toEqual({ code: '11101', name: 'Undeposited Funds — Safe' });
+    expect(resolveMoneyAccount('CASH_WALLET_SAFE', undefined)).toEqual({ code: '11101', name: 'Safe' });
   });
 
   it('mirrors _expense_settlement_mapping_key', () => {
@@ -89,7 +89,7 @@ describe('RecordCashMovementModal preview', () => {
     wrap(<RecordCashMovementModal open onClose={vi.fn()} />);
     fireEvent.change(screen.getByTestId('cash-movement-amount'), { target: { value: '50000' } });
     const panel = screen.getByTestId('cash-movement-consequence');
-    expect(panel).toHaveTextContent('Undeposited Funds · 1110');
+    expect(panel).toHaveTextContent('Cash to deposit · 1110');
     expect(panel).toHaveTextContent('Petty Cash · 1111');
     expect(panel).toHaveTextContent('Rp 620.000 → Rp 570.000');
     expect(panel).toHaveTextContent('Rp 0 → Rp 50.000');

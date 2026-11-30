@@ -26,6 +26,7 @@ import { useBankDetail } from './useBankQueries.js';
 import { bankMoney, decimalCents, decimalText } from './money.js';
 import { JournalEntryLink } from '../components/JournalEntryLink.js';
 import { useJournalEntryNumbers } from '../hooks/useJournalEntry.js';
+import { formatAccountLabel } from '../utils/financeLabels.js';
 
 type Action = { operation: 'bank_manage'; payload: BankManageSnapshot } | { operation: 'bank_post'; payload: BankPostSnapshot } | { operation: 'bank_finalize'; payload: BankFinalizeSnapshot };
 export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconciliationId: string; catalog: BankCatalog; onBack?: () => void }) {
@@ -78,7 +79,7 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
     : verdict.kind === 'mismatch' ? 'Amounts do not fit as a match or a fee.' : 'Select lines on both sides, or bank lines only for a bank entry.';
   return <div className="min-w-0 space-y-5">
     <BankBreadcrumb current={`${account?.code ?? rec.account_code} · ${rec.period_start.slice(0,7)}`} />
-    <PageHeader title={`${account?.code ?? rec.account_code} · ${account?.name ?? rec.account_name ?? 'Bank account'}`}
+    <PageHeader title={formatAccountLabel(account?.code ?? rec.account_code, account?.name ?? rec.account_name ?? 'Bank account')}
       subtitle={<span className="flex flex-wrap items-center gap-2"><span className="font-data">{rec.period_start} → {rec.period_end}</span><BankStatus finalized={!draft} /></span>}
       actions={<>{back}
         <button type="button" className={TOOLBAR_BTN_SECONDARY} disabled={query.isFetching} onClick={() => { clearSelection(); void query.refetch(); }}><RefreshCw className={TOOLBAR_ICON} aria-hidden />Refresh</button>

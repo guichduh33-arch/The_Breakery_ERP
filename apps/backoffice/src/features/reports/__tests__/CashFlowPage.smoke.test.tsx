@@ -94,7 +94,7 @@ describe('CashFlowPage (smoke)', () => {
   it('renders the 3 section headings even with zero investing/financing', async () => {
     renderPage();
     expect(
-      screen.getByRole('heading', { name: 'Cash Flow Statement', level: 1 }),
+      screen.getByRole('heading', { name: 'Cash flow', level: 1 }),
     ).toBeInTheDocument();
     await screen.findByText('Operating activities');
     const statement = screen.getByTestId('cf-statement');

@@ -115,14 +115,14 @@ const SECTIONS: ReportSection[] = [
     id: 'finance',
     title: 'Finance & Payments',
     cards: [
-      { to: 'profit-loss',   title: 'Profit & Loss',   blurb: 'Revenue, COGS and OpEx for a period.',       icon: Coins },
+      { to: 'profit-loss',   title: 'Profit & loss',   blurb: 'Revenue, COGS and OpEx for a period.',       icon: Coins },
       { to: 'gross-margin',  title: 'Gross Margin',    blurb: 'Revenue, COGS & margin per product (current WAC).', icon: TrendingUp },
       { to: 'operating-expenses', title: 'Operating Expenses', blurb: 'Expense ledger by category, status & trend.', icon: Receipt },
       { to: 'balance-sheet', title: 'Balance Sheet',   blurb: 'Assets vs liabilities + equity snapshot.',   icon: Scale },
-      { to: 'cash-flow',     title: 'Cash Flow',       blurb: 'Indirect-method cash movement statement.',   icon: Banknote },
+      { to: 'cash-flow',     title: 'Cash flow',       blurb: 'Indirect-method cash movement statement.',   icon: Banknote },
       { to: 'payment-by-method', title: 'Payment by Method', blurb: 'Cash, Card, QRIS split + daily trend.',  icon: CreditCard },
-      { to: 'pb1',           title: 'VAT / PB1 Report',  blurb: 'Monthly PB1 collected, payable & ledger balance.', icon: FileSpreadsheet },
-      { to: 'ar-aging',      title: 'AR Aging (B2B)',    blurb: 'Money outstanding by lateness — who to chase, DSO, credit exposure.', icon: CalendarClock },
+      { to: 'pb1',           title: 'PB1 (restaurant tax)', blurb: 'Monthly PB1 collected, payable & ledger balance.', icon: FileSpreadsheet },
+      { to: 'ar-aging',      title: 'AR aging (B2B)',    blurb: 'Money outstanding by lateness — who to chase, DSO, credit exposure.', icon: CalendarClock },
     ],
   },
   {

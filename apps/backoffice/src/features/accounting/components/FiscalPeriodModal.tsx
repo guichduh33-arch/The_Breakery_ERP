@@ -11,6 +11,8 @@ import { useFiscalPeriods, type FiscalPeriodRow } from '../hooks/useFiscalPeriod
 import { useCloseFiscalPeriod } from '../hooks/useCloseFiscalPeriod.js';
 import { fiscalPeriodLabel } from '../utils/fiscalPeriodLabel.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { fiscalPeriodStatusLabel } from '../utils/financeLabels.js';
+import { PERIOD_CLOSE_ERRORS, rpcErrorCopy } from '../utils/rpcErrorCopy.js';
 import { todayIsoDate } from '@breakery/utils';
 
 export interface FiscalPeriodModalProps {
@@ -83,7 +85,8 @@ export function FiscalPeriodModal({
       { periodId, managerPin: pin, lock },
       {
         onSuccess: () => onClose(),
-        onError:   (e) => setError(e.message),
+        // Lot F3 : le refus de la RPC se dit en phrase, jamais en code brut.
+        onError:   (e) => setError(rpcErrorCopy(e.message, PERIOD_CLOSE_ERRORS)),
       },
     );
   }
@@ -115,7 +118,7 @@ export function FiscalPeriodModal({
                 <option value="">— select a period —</option>
                 {openable.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {fiscalPeriodLabel(p.period_start, p.period_end)} ({p.status})
+                    {fiscalPeriodLabel(p.period_start, p.period_end)} ({fiscalPeriodStatusLabel(p.status)})
                   </option>
                 ))}
               </Select>
@@ -142,8 +145,8 @@ export function FiscalPeriodModal({
                   Lock (no backdating)
                 </label>
                 <div id="fp-modal-lock-help" className="text-xs text-text-secondary">
-                  Once locked, no JE can be inserted with entry_date in this period —
-                  even by admins. Use to seal a closed accounting period.
+                  Once locked, nothing can be posted with a date in this period —
+                  not even by an admin. Use it to seal a closed period for good.
                 </div>
               </div>
             </div>
@@ -151,8 +154,8 @@ export function FiscalPeriodModal({
             {selectedPeriod && (
               <div className="rounded border border-border-subtle bg-bg-overlay px-3 py-2 text-xs">
                 <div>Period: {fiscalPeriodLabel(selectedPeriod.period_start, selectedPeriod.period_end)}</div>
-                <div>Current status: <span className="font-mono">{selectedPeriod.status}</span></div>
-                <div>New status: <span className="font-mono">{lock ? 'locked' : 'closed'}</span></div>
+                <div>Current status: <span className="font-semibold">{fiscalPeriodStatusLabel(selectedPeriod.status)}</span></div>
+                <div>New status: <span className="font-semibold">{fiscalPeriodStatusLabel(lock ? 'locked' : 'closed')}</span></div>
               </div>
             )}
           </div>
@@ -232,7 +235,10 @@ export function FiscalPeriodModal({
                 disabled={closePeriod.isPending}
                 data-testid="fp-modal-submit"
               >
-                {closePeriod.isPending ? 'Submitting…' : 'Confirm'}
+                {/* Lot F3 : le bouton final nomme le geste, pas « Confirm ». */}
+                {closePeriod.isPending
+                  ? (lock ? 'Locking…' : 'Closing…')
+                  : (lock ? 'Lock period' : 'Close period')}
               </Button>
             </>
           )}

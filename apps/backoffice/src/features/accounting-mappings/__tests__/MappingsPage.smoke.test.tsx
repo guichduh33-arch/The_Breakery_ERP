@@ -77,7 +77,7 @@ describe('MappingsPage (smoke)', () => {
 
   it('renders heading + table rows for each mapping_key', async () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: /accounting mappings/i, level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Account mappings', level: 1 })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getAllByText('SALE_POS_REVENUE').length).toBeGreaterThan(0);
       expect(screen.getAllByText('SALE_PAYMENT_CASH').length).toBeGreaterThan(0);

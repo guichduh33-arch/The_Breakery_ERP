@@ -1,6 +1,7 @@
 // apps/backoffice/src/features/expenses/components/ExpenseStatusBadge.tsx
 import { Badge } from '@breakery/ui';
 import type { ExpenseStatus } from '../hooks/useExpensesList.js';
+import { expenseStatusLabel } from '@/features/accounting/utils/financeLabels.js';
 
 const STATUS_VARIANT: Record<ExpenseStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
   draft:     'outline',
@@ -10,23 +11,21 @@ const STATUS_VARIANT: Record<ExpenseStatus, 'default' | 'secondary' | 'destructi
   paid:      'default',
 };
 
-const STATUS_LABEL: Record<ExpenseStatus, string> = {
-  draft:     'Draft',
-  submitted: 'Submitted',
-  approved:  'Approved',
-  rejected:  'Rejected',
-  paid:      'Paid',
-};
-
 export interface ExpenseStatusBadgeProps {
-  status: ExpenseStatus | string;
+  /** Un `ExpenseStatus`, ou une valeur inconnue venue de la base (repli lisible). */
+  status: string;
 }
 
 export function ExpenseStatusBadge({ status }: ExpenseStatusBadgeProps): JSX.Element {
-  const s = (status as ExpenseStatus) in STATUS_LABEL ? (status as ExpenseStatus) : 'draft';
+  // Lot F3 : le libellé vient du dictionnaire de la Finance. Un statut inconnu
+  // gardait la teinte ET le mot « Draft » — il garde la teinte neutre, mais
+  // reçoit désormais son propre libellé lisible.
+  const variant = Object.prototype.hasOwnProperty.call(STATUS_VARIANT, status)
+    ? STATUS_VARIANT[status as ExpenseStatus]
+    : 'outline';
   return (
-    <Badge variant={STATUS_VARIANT[s]} className="capitalize">
-      {STATUS_LABEL[s]}
+    <Badge variant={variant}>
+      {expenseStatusLabel(status)}
     </Badge>
   );
 }

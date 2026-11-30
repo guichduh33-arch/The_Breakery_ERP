@@ -30,6 +30,11 @@ import {
 } from 'lucide-react';
 import { Badge, Tabs, TabsContent, type DataTableColumn } from '@breakery/ui';
 import { FIXED_ASSET_TYPE_LABEL } from '@/features/accounting/components/fixedAssetContract.js';
+import {
+  EXPENSE_PAYMENT_METHOD_OPTIONS,
+  expensePaymentMethodLabel,
+  type ExpensePaymentMethod,
+} from '@/features/accounting/utils/financeLabels.js';
 import { DataTable, TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
 import { formatCurrency, formatDate } from '@breakery/utils';
 import { ListCounterStrip, type ListCounter } from '@/components/ListCounterStrip.js';
@@ -104,7 +109,7 @@ export default function ExpensesListPage(): JSX.Element {
   const [tab, setTab]                     = useState<'expenses' | 'categories' | 'terms'>('expenses');
   const [status, setStatus]               = useState<ExpenseFilterKey>('all');
   const [categoryId, setCategoryId]       = useState<string>('all');
-  const [paymentMethod, setPaymentMethod] = useState<'all' | 'cash' | 'transfer' | 'card' | 'credit'>('all');
+  const [paymentMethod, setPaymentMethod] = useState<'all' | ExpensePaymentMethod>('all');
   const [dateFrom, setDateFrom]           = useState<string>('');
   const [dateTo, setDateTo]               = useState<string>('');
   const [search, setSearch]               = useState<string>('');
@@ -229,7 +234,8 @@ export default function ExpensesListPage(): JSX.Element {
       id:    'method',
       header: 'Method',
       width: '120px',
-      render: (r) => <span className="capitalize text-text-secondary">{r.payment_method}</span>,
+      // Lot F3 : le même mot que le filtre et le formulaire (« Bank transfer »).
+      render: (r) => <span className="text-text-secondary">{expensePaymentMethodLabel(r.payment_method)}</span>,
     },
     {
       id:    'status',
@@ -315,10 +321,9 @@ export default function ExpensesListPage(): JSX.Element {
               className={`h-9 rounded-md border border-border-strong bg-bg-input px-3 text-sm text-text-primary ${FOCUS_RING}`}
             >
               <option value="all">All methods</option>
-              <option value="cash">Cash</option>
-              <option value="transfer">Transfer</option>
-              <option value="card">Card</option>
-              <option value="credit">Credit</option>
+              {EXPENSE_PAYMENT_METHOD_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
             <input
               id="exp-from"

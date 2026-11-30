@@ -5,6 +5,8 @@ import { useState, type JSX } from 'react';
 import { Link } from 'react-router-dom';
 import { Input } from '@breakery/ui';
 import { SectionLabel } from '@/components/SectionLabel.js';
+import type { GlossaryKey } from '@/features/accounting/utils/glossary.js';
+import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { formatCurrency, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import { Download, ChevronRight } from 'lucide-react';
 import {
@@ -24,12 +26,12 @@ const CLASS_LABELS: Record<number, string> = {
 
 const fmt = formatCurrency;
 
-const TB_HEAD: readonly { label: string; right: boolean }[] = [
+const TB_HEAD: readonly { label: string; right: boolean; glossary?: GlossaryKey }[] = [
   { label: 'Code',    right: false },
   { label: 'Name',    right: false },
   { label: 'Class',   right: false },
-  { label: 'Debit',   right: true  },
-  { label: 'Credit',  right: true  },
+  { label: 'Debit',   right: true, glossary: 'debit' },
+  { label: 'Credit',  right: true, glossary: 'credit' },
   { label: 'Balance', right: true  },
 ];
 
@@ -61,7 +63,7 @@ export default function TrialBalancePage(): JSX.Element {
 
       <PageHeader
         title="Trial balance"
-        subtitle="Asserts Σ debit = Σ credit across active accounts"
+        subtitle="Checks that the debits and the credits of the period add up to the same total, across active accounts"
         // Bandeau de page = `TOOLBAR_BTN_*` (32 px), pas le primitif partagé
         // (56 px) — DESIGN.md § Components. Un export n'est pas une création :
         // il reste secondaire, la page ne porte donc aucun aplat encre.
@@ -143,7 +145,13 @@ export default function TrialBalancePage(): JSX.Element {
                       scope="col"
                       className={`px-3 py-2.5 font-data ${h.right ? 'text-right' : ''}`}
                     >
-                      <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                      {h.glossary === undefined
+                        ? <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                        : (
+                          <GlossaryTerm term={h.glossary}>
+                            <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                          </GlossaryTerm>
+                        )}
                     </th>
                   ))}
                 </tr>

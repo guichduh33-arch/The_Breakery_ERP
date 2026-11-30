@@ -16,6 +16,7 @@ import { Button } from '@/components/BackofficeUi.js';
 import { FormField } from '@/components/FormField.js';
 import { ExpenseTermPicker } from './ExpenseTermPicker.js';
 import { toLocalDateStr } from '@breakery/domain';
+import { EXPENSE_PAYMENT_METHOD_OPTIONS, type ExpensePaymentMethod } from '@/features/accounting/utils/financeLabels.js';
 
 export interface ExpenseFormValues {
   category_id: string;
@@ -23,7 +24,7 @@ export interface ExpenseFormValues {
   remarks: string;
   amount: string;       // string for the input, parsed at submit
   vat_amount: string;
-  payment_method: 'cash' | 'transfer' | 'card' | 'credit';
+  payment_method: ExpensePaymentMethod;
   description: string;
   vendor_name: string;
   expense_date: string; // yyyy-mm-dd
@@ -161,10 +162,9 @@ export function ExpenseForm({
             onChange={(e) => patch({ payment_method: e.target.value as ExpenseFormValues['payment_method'] })}
             className="w-full"
           >
-            <option value="cash">Cash</option>
-            <option value="transfer">Bank transfer</option>
-            <option value="card">Card</option>
-            <option value="credit">Credit (pay later)</option>
+            {EXPENSE_PAYMENT_METHOD_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
           </Select>
         </FormField>
 

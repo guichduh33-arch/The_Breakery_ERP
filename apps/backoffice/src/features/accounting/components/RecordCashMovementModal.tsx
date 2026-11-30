@@ -16,8 +16,9 @@
 // erreur que le lecteur d'écran n'annonçait pas. Il montre désormais, avant
 // « Record », le compte qui perd l'argent, celui qui le reçoit et les soldes
 // avant/après (`ConsequencePanel`, miroir de la table de la RPC dans
-// `cashMovementFlow.ts`). Les types sont rangés en familles ; leurs libellés
-// restent ceux d'avant (lot F3, décision D2).
+// `cashMovementFlow.ts`). Les types sont rangés en familles. Lot F3,
+// décision D2 : les libellés disent « Cash to deposit » et « Safe » ; les
+// valeurs d'enum (`undepo_to_petty`…) ne changent pas.
 import { useState, useEffect } from 'react';
 import { Dialog } from '@breakery/ui';
 import { DialogContent, DialogHeader, DialogTitle, Button } from '@/components/BackofficeUi.js';
@@ -36,15 +37,15 @@ import { WALLET_LABELS } from '../utils/accountRefs.js';
 import { ConsequencePanel } from './ConsequencePanel.js';
 
 const TYPES: { value: CashMovementType; label: string; needsWallet?: boolean; requiresAdjust?: boolean }[] = [
-  { value: 'undepo_to_petty',   label: 'Transfer Undeposited → Petty Cash' },
-  { value: 'petty_to_undepo',   label: 'Return Petty Cash → Undeposited' },
+  { value: 'undepo_to_petty',   label: 'Move Cash to deposit → Petty Cash' },
+  { value: 'petty_to_undepo',   label: 'Return Petty Cash → Cash to deposit' },
   { value: 'bank_deposit',      label: 'Bank deposit' },
   { value: 'boss_withdrawal',   label: 'Boss withdrawal',                  requiresAdjust: true },
-  { value: 'small_money_lend',  label: 'Small Money lends to Undeposited' },
+  { value: 'small_money_lend',  label: 'Small Money lends to Cash to deposit' },
   { value: 'small_money_repay', label: 'Repay Small Money' },
-  { value: 'undepo_to_safe',    label: 'Transfer Undeposited → Safe' },
-  { value: 'safe_to_undepo',    label: 'Return Safe → Undeposited' },
-  { value: 'safe_to_petty',     label: 'Transfer Safe → Petty Cash' },
+  { value: 'undepo_to_safe',    label: 'Move Cash to deposit → Safe' },
+  { value: 'safe_to_undepo',    label: 'Return Safe → Cash to deposit' },
+  { value: 'safe_to_petty',     label: 'Move Safe → Petty Cash' },
   { value: 'safe_bank_deposit', label: 'Bank deposit from Safe' },
   { value: 'adjustment_gain',   label: 'Adjustment — count overage',       needsWallet: true, requiresAdjust: true },
   { value: 'adjustment_loss',   label: 'Adjustment — count shortage',      needsWallet: true, requiresAdjust: true },

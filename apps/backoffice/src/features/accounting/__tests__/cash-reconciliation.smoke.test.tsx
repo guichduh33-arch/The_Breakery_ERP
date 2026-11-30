@@ -66,7 +66,7 @@ describe('CashReconciliationPanel', () => {
   it('shows "shortage" label when counted < GL', () => {
     render(
       <CashReconciliationPanel
-        wallet={{ account_code: '1110', account_name: 'Undeposited Funds', balance: 100000 }}
+        wallet={{ account_code: '1110', account_name: 'Cash to deposit', balance: 100000 }}
       />,
       { wrapper },
     );
@@ -91,7 +91,7 @@ describe('CashReconciliationPanel', () => {
   it('posts nothing on the first click and shows the entry before posting', async () => {
     render(
       <CashReconciliationPanel
-        wallet={{ account_code: '1110', account_name: 'Undeposited Funds', balance: 100000 }}
+        wallet={{ account_code: '1110', account_name: 'Cash to deposit', balance: 100000 }}
       />,
       { wrapper },
     );
@@ -99,7 +99,7 @@ describe('CashReconciliationPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Review shortage/i }));
     expect(mockRpc).not.toHaveBeenCalled();
     const panel = screen.getByTestId('cash-adjustment-consequence');
-    expect(panel).toHaveTextContent('Undeposited Funds · 1110');
+    expect(panel).toHaveTextContent('Cash to deposit · 1110');
     // Sans mapping lu, aucun code n'est affirmé pour un compte hors caisse.
     expect(panel).toHaveTextContent('Cash variance loss');
     expect(panel).not.toHaveTextContent('5910');

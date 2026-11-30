@@ -6,9 +6,12 @@
 // la liste ci-dessous ne retient que les familles relevées comme émises. Relevé initial du 2026-08-26 (valeurs présentes en base et valeurs
 // écrites par les fonctions émettrices), complété le 2026-11-25 par les deux
 // familles de l'ADR-047 : `fixed_asset_depreciation` (dotation mensuelle) et
-// `fixed_asset_disposal` (sortie d'un équipement).
+// `fixed_asset_disposal` (sortie d'un équipement), puis le 2026-11-30 (lot F3)
+// par `purchase_return` et `b2b_order_cancel`, admises par la contrainte et
+// écrites par leurs émetteurs.
 // Un émetteur neuf devra s'ajouter ici pour être filtrable par son nom ; en
-// attendant, la page garde la valeur inconnue sélectionnable telle quelle —
+// attendant, la page garde la valeur inconnue sélectionnable, sous son libellé
+// de repli —
 // un filtre posé par l'URL ne doit jamais devenir irreprésentable.
 
 export interface JournalSourceOption {
@@ -23,7 +26,9 @@ export const JOURNAL_SOURCE_OPTIONS: readonly JournalSourceOption[] = [
   { value: 'b2b_order',        label: 'B2B order' },
   { value: 'b2b_payment',      label: 'B2B payment' },
   { value: 'b2b_adjustment',   label: 'B2B adjustment' },
+  { value: 'b2b_order_cancel', label: 'B2B order cancellation' },
   { value: 'purchase',         label: 'Purchase' },
+  { value: 'purchase_return',  label: 'Purchase return' },
   { value: 'purchase_payment', label: 'Purchase payment' },
   { value: 'expense',          label: 'Expense' },
   { value: 'expense_payment',  label: 'Expense payment' },
@@ -37,11 +42,6 @@ export const JOURNAL_SOURCE_OPTIONS: readonly JournalSourceOption[] = [
   { value: 'fixed_asset_disposal',     label: 'Asset disposal' },
 ];
 
-/**
- * Libellé d'une famille d'émetteur. Une valeur hors liste (admise par la
- * contrainte, pas encore relevée ici) s'affiche telle quelle : on ne la
- * renomme pas au hasard.
- */
-export function journalSourceLabel(referenceType: string): string {
-  return JOURNAL_SOURCE_OPTIONS.find((o) => o.value === referenceType)?.label ?? referenceType;
-}
+// Le libellé d'une valeur (y compris hors liste, qui reçoit un repli lisible)
+// vit dans le dictionnaire de la Finance : `journalSourceLabel` de
+// `financeLabels.ts` (lot F3).

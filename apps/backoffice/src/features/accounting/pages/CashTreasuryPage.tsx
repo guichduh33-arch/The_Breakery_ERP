@@ -77,7 +77,7 @@ export default function CashTreasuryPage() {
 
       <PageHeader
         className="items-center"
-        title="Cash Treasury"
+        title="Cash treasury"
         // Le bandeau de page prend `TOOLBAR_BTN_*` — c'est SON contrat
         // (DESIGN.md § Components : « Bouton de bandeau de page », 32 px,
         // rayon 3 px), contrairement aux boutons de panneau qui, eux, prennent

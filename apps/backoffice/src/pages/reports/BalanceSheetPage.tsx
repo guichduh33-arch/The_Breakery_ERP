@@ -31,6 +31,7 @@
 // Les trois sections et leur détail par compte sont la lecture.
 
 import { useMemo, type JSX } from 'react';
+import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import type { CsvColumn } from '@breakery/domain';
 import { PanelCard } from '@/components/PanelCard.js';
 import { KpiTile, KPI_NOTE, KPI_NOTE_HERO } from '@/components/kpi/KpiTile.js';
@@ -64,7 +65,7 @@ function buildBsRows(d: BalanceSheet): BsRow[] {
     { section: 'Liabilities', account: 'Total liabilities',     value: d.liabilities.total },
     { section: 'Equity',      account: 'Share capital',         value: d.equity.share_capital },
     { section: 'Equity',      account: 'Retained earnings',     value: d.equity.retained_earnings },
-    { section: 'Equity',      account: 'Current year earnings', value: d.equity.current_year_earnings },
+    { section: 'Equity',      account: 'Profit so far this year', value: d.equity.current_year_earnings },
     { section: 'Equity',      account: 'Other',                 value: d.equity.other },
     { section: 'Equity',      account: 'Total equity',          value: d.equity.total },
   ];
@@ -164,7 +165,7 @@ export default function BalanceSheetPage(): JSX.Element {
       delta: pctChange(data?.assets.current.cash ?? 0, prevData?.assets.current.cash),
     },
     {
-      key: 'cye', label: 'Current year earnings',
+      key: 'cye', label: 'Profit so far this year',
       value: formatIdrCompact(data?.equity.current_year_earnings ?? 0),
       title: formatIdrFull(data?.equity.current_year_earnings ?? 0),
       note:  'computed live, never posted',
@@ -189,7 +190,7 @@ export default function BalanceSheetPage(): JSX.Element {
 
   const meta = [
     `As of ${longDate(asOf)}`,
-    'assets, liabilities and equity · CYE computed live',
+    'assets, liabilities and equity · this year’s profit computed live',
   ].join(' · ');
 
   const toolbar = (
@@ -342,18 +343,18 @@ export default function BalanceSheetPage(): JSX.Element {
 
         <PanelCard title="Equity" isLoading={current.isLoading} testId="bs-equity">
           <table className="w-full text-sm">
-            <caption className="sr-only">Share capital, retained and current-year earnings</caption>
+            <caption className="sr-only">Share capital, retained earnings and profit so far this year</caption>
             <tbody>
               <tr className="border-b border-border-subtle">
                 <td className="py-2">Share capital</td>
                 <td className={NUM_CELL}>{fmt(data?.equity.share_capital ?? 0)}</td>
               </tr>
               <tr className="border-b border-border-subtle">
-                <td className="py-2">Retained earnings</td>
+                <td className="py-2"><GlossaryTerm term="retained_earnings" /></td>
                 <td className={NUM_CELL}>{fmt(data?.equity.retained_earnings ?? 0)}</td>
               </tr>
               <tr className="border-b border-border-subtle">
-                <td className="py-2">Current year earnings</td>
+                <td className="py-2"><GlossaryTerm term="profit_ytd" /></td>
                 <td className={NUM_CELL}>{fmt(data?.equity.current_year_earnings ?? 0)}</td>
               </tr>
               <tr className="border-b border-border-subtle">

@@ -242,7 +242,7 @@ export const NAV_DOMAINS: NavDomain[] = [
           { to: '/backoffice/reports/balance-sheet', label: 'Balance sheet', permission: 'reports.statements.read' },
           { to: '/backoffice/reports/cash-flow', label: 'Cash flow', permission: 'reports.statements.read' },
           { to: '/backoffice/reports/payment-by-method', label: 'Payment by method', permission: 'reports.financial.read' },
-          { to: '/backoffice/reports/pb1', label: 'VAT / PB1', permission: 'reports.statements.read' },
+          { to: '/backoffice/reports/pb1', label: 'PB1 (restaurant tax)', permission: 'reports.statements.read' },
           { to: '/backoffice/reports/ar-aging', label: 'AR aging (B2B)', permission: 'reports.financial.read' },
         ],
       },
@@ -295,7 +295,7 @@ export const NAV_DOMAINS: NavDomain[] = [
       {
         label: 'Finance & notifications',
         links: [
-          { to: '/backoffice/settings/accounting', label: 'Fiscal periods', permission: 'accounting.period.close' },
+          { to: '/backoffice/settings/accounting', label: 'Period close', permission: 'accounting.period.close' },
           { to: '/backoffice/settings/expense-thresholds', label: 'Expense thresholds', permission: 'expenses.thresholds.read' },
           { to: '/backoffice/b2b/settings', label: 'B2B credit settings', permission: 'settings.read' },
           { to: '/backoffice/settings/notifications', label: 'Notifications', permission: 'settings.read' },

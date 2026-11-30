@@ -190,7 +190,7 @@ export default function ArAgingPage(): JSX.Element {
 
   return (
     <ReportShell
-      title="AR Aging — B2B receivables"
+      title="AR aging (B2B)"
       subtitle="Live snapshot · lateness measured after each customer's payment terms (30 d default)"
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Finance' }]}
       toolbar={toolbar}
