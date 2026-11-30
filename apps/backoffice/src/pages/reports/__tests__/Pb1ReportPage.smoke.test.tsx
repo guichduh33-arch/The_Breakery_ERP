@@ -70,7 +70,7 @@ function renderPage(search = '?start=2026-05-01&end=2026-05-31') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/pb1${search}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/finance/pb1${search}`]}>
         <Pb1ReportPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -92,7 +92,7 @@ beforeEach(() => {
 describe('Pb1ReportPage (smoke)', () => {
   it('renders the page heading and names the month', async () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: 'PB1 (restaurant tax)', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'PB1 return', level: 1 })).toBeInTheDocument();
     expect(await screen.findByTestId('period-control')).toHaveTextContent('May 2026');
   });
 

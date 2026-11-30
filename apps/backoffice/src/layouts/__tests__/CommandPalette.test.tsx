@@ -12,7 +12,7 @@ import { render, screen, cleanup, fireEvent, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { CommandPalette, fuzzyScore } from '@/layouts/CommandPalette.js';
+import { CommandPalette, entryScore, fuzzyScore } from '@/layouts/CommandPalette.js';
 import { useAuthStore } from '@/stores/authStore.js';
 
 const ALL_PERMS = [
@@ -126,8 +126,40 @@ describe('CommandPalette', () => {
     // Le fil d'Ariane est rendu SEGMENT par segment depuis le 2026-08-18, le
     // séparateur étant une icône `ChevronRight` et non le glyphe `›` : on
     // vérifie donc les deux segments, dans l'ordre, à l'intérieur de l'option.
-    const crumbs = within(option).getAllByText(/^(Reports|Financial)$/);
-    expect(crumbs.map((n) => n.textContent)).toEqual(['Reports', 'Financial']);
+    // Lot F4 (D1) : le flux de trésorerie vit dans Finance › Statements.
+    const crumbs = within(option).getAllByText(/^(Finance|Statements)$/);
+    expect(crumbs.map((n) => n.textContent)).toEqual(['Finance', 'Statements']);
+  });
+
+  // Lot F4-04 — le vocabulaire du gérant n'est pas celui du menu : chaque mot
+  // ci-dessous ne figure dans AUCUN libellé ni fil, seulement dans `keywords`.
+  it.each([
+    ['tax', 'PB1 return'],
+    ['debt', 'Payables'],
+    ['payable', 'Payables'],
+    ['bank', 'Bank reconciliation'],
+    ['safe', 'Cash & safe'],
+    ['cash', 'Cash & safe'],
+    ['close', 'Period close'],
+    ['receivable', 'Receivables (B2B)'],
+  ])('trouve « %s » par mot-clé → %s', (query, label) => {
+    setAuthState([...ALL_PERMS, 'accounting.read', 'accounting.cash.read', 'accounting.bank.read', 'zreports.read']);
+    renderPalette();
+    fireEvent.change(input(), { target: { value: query } });
+    expect(screen.getByRole('option', { name: new RegExp(label.replace(/[()&]/g, '\\$&')) })).toBeInTheDocument();
+  });
+
+  it('classe un libellé avant un simple mot-clé', () => {
+    expect(entryScore('cash', { label: 'Cash flow', crumbs: [] }))
+      .toBeLessThan(entryScore('cash', { label: 'Treasury', crumbs: [], keywords: ['cash'] }) ?? Infinity);
+    expect(entryScore('zzz', { label: 'Treasury', crumbs: [], keywords: ['cash'] })).toBeNull();
+  });
+
+  it('ne révèle pas une page interdite par son mot-clé', () => {
+    setAuthState(['expenses.read']);
+    renderPalette();
+    fireEvent.change(input(), { target: { value: 'tax' } });
+    expect(screen.queryByRole('option', { name: /PB1 return/ })).not.toBeInTheDocument();
   });
 
   it('n’expose jamais une destination interdite, même sur son nom exact', () => {
@@ -155,7 +187,7 @@ describe('CommandPalette', () => {
     fireEvent.change(input(), { target: { value: 'cash flow' } });
     fireEvent.keyDown(input(), { key: 'Enter' });
     expect(onClose).toHaveBeenCalledOnce();
-    expect(screen.getByTestId('pathname')).toHaveTextContent('/backoffice/reports/cash-flow');
+    expect(screen.getByTestId('pathname')).toHaveTextContent('/backoffice/finance/cash-flow');
   });
 
   it('descend et remonte le surlignage aux flèches', () => {

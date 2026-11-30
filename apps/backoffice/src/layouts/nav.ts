@@ -24,14 +24,21 @@
 // disparaît, un domaine dont toutes les colonnes sont vides disparaît.
 
 import type { PermissionCode } from '@breakery/supabase';
+import type { RoleCode } from '@/lib/roleLabels.js';
+import { FINANCE_ACCESS, FINANCE_ROUTES, canAccess, type FinanceRouteKey } from './financeAccess.js';
 
 export interface NavLinkDef {
   to: string;
   label: string;
   /** Exact-match routing (react-router `end`) — pour les routes index. */
   end?: boolean;
-  permission?: PermissionCode;
+  /** Un code, ou plusieurs exigés CONJOINTEMENT (même lecture que `PermissionGate`). */
+  permission?: PermissionCode | readonly PermissionCode[];
   anyPermission?: readonly PermissionCode[];
+  /** Page réservée à un rôle (un seul suffit) — même lecture que les gardes de rôle. */
+  roles?: readonly RoleCode[];
+  /** Lot F4-04 — synonymes cherchés par la palette Ctrl+K (« tax », « debt »), jamais affichés. */
+  keywords?: readonly string[];
 }
 
 export interface NavColumn {
@@ -51,6 +58,26 @@ export interface NavDomain {
   to?: string;
   end?: boolean;
   columns?: NavColumn[];
+}
+
+/**
+ * Un lien Finance construit depuis la table commune : chemin, permissions
+ * conjointes et rôle viennent de `financeAccess.ts`, jamais recopiés ici.
+ */
+function fin(
+  key: FinanceRouteKey,
+  label: string,
+  extra: { end?: boolean; keywords?: readonly string[] } = {},
+): NavLinkDef {
+  const rule = FINANCE_ACCESS[key];
+  return {
+    to: FINANCE_ROUTES[key],
+    label,
+    ...(extra.end === true ? { end: true } : {}),
+    ...(rule.permissions.length > 0 ? { permission: rule.permissions } : {}),
+    ...(rule.roles !== undefined ? { roles: rule.roles } : {}),
+    ...(extra.keywords !== undefined ? { keywords: extra.keywords } : {}),
+  };
 }
 
 export const NAV_DOMAINS: NavDomain[] = [
@@ -143,39 +170,70 @@ export const NAV_DOMAINS: NavDomain[] = [
           { to: '/backoffice/reports/purchase-by-supplier', label: 'Purchase by supplier', permission: 'reports.inventory.read' },
           { to: '/backoffice/reports/purchase-price-trends', label: 'Purchase price trends', permission: 'reports.inventory.read' },
           { to: '/backoffice/reports/cost-spend', label: 'Cost & spend analytics', permission: 'reports.financial.read' },
-          { to: '/backoffice/reports/supplier-payments', label: 'Supplier payments', permission: 'reports.financial.read' },
         ],
       },
     ],
   },
   {
+    // Lot F4 (décision D1 de Mamat, 2026-11-30) — la Finance est rangée par
+    // QUESTIONS, cinq colonnes : où en est-on (Overview), où est l'argent
+    // (Money), qu'a-t-on gagné (Statements), que doit-on à l'État et quand
+    // ferme-t-on (Tax & closing), et la mécanique comptable (Ledger).
+    // Chemins et droits viennent de `financeAccess.ts`, qui documente le choix
+    // des adresses : les pages déjà sous un préfixe propre à la Finance gardent
+    // le leur (`/backoffice/accounting/*`, `/backoffice/expenses`) ; celles qui
+    // vivaient sous le préfixe d'un autre domaine (`/backoffice/reports/*`,
+    // `/backoffice/settings/accounting`, `/backoffice/cash-register/*`)
+    // déménagent sous `/backoffice/finance/*`, et leurs anciennes adresses
+    // redirigent. Toutes ces pages étant listées ici, l'onglet Finance s'allume
+    // sur chacune (préfixe le plus long, cf. `activeDomainId`).
     id: 'finance',
     label: 'Finance',
     columns: [
       {
-        label: 'Expenses',
+        label: 'Overview',
         links: [
-          { to: '/backoffice/expenses', label: 'Expenses' },
+          fin('overview', 'Finance overview', { end: true, keywords: ['accounting', 'hub', 'dashboard'] }),
         ],
       },
       {
-        label: 'Accounting',
+        label: 'Money',
         links: [
-          { to: '/backoffice/accounting', label: 'Accounting hub', end: true, permission: 'accounting.read' },
-          { to: '/backoffice/accounting/chart-of-accounts', label: 'Chart of accounts', permission: 'accounting.coa.read' },
-          { to: '/backoffice/accounting/journal-entries', label: 'Journal entries', permission: 'accounting.gl.read' },
-          { to: '/backoffice/accounting/general-ledger', label: 'General ledger', permission: 'accounting.gl.read' },
-          { to: '/backoffice/accounting/bank-reconciliation', label: 'Bank reconciliation', permission: 'accounting.bank.read' },
-          { to: '/backoffice/accounting/cash', label: 'Cash treasury', permission: 'accounting.cash.read' },
-          { to: '/backoffice/accounting/trial-balance', label: 'Trial balance', permission: 'accounting.tb.read' },
-          { to: '/backoffice/accounting/fixed-assets', label: 'Fixed assets', permission: 'reports.statements.read' },
-          { to: '/backoffice/accounting/mappings', label: 'Account mappings', permission: 'accounting.read' },
+          fin('cash', 'Cash & safe', { keywords: ['cash', 'safe', 'treasury', 'petty cash', 'wallet', 'vault'] }),
+          fin('bank', 'Bank reconciliation', { keywords: ['bank', 'statement', 'fees'] }),
+          fin('expenses', 'Expenses', { keywords: ['spend', 'receipt', 'bill'] }),
+          fin('receivables', 'Receivables (B2B)', { keywords: ['receivable', 'aging', 'owed to us', 'b2b invoices'] }),
+          fin('payables', 'Payables', { keywords: ['payable', 'debt', 'supplier payments', 'owed', 'creditors'] }),
         ],
       },
       {
-        label: 'Closing',
+        label: 'Statements',
         links: [
-          { to: '/backoffice/cash-register/zreports', label: 'Z-reports', permission: 'zreports.read' },
+          fin('profitLoss', 'Profit & loss', { keywords: ['p&l', 'income statement', 'profit'] }),
+          fin('balanceSheet', 'Balance sheet', { keywords: ['assets', 'liabilities', 'equity'] }),
+          fin('cashFlow', 'Cash flow', { keywords: ['cash movement'] }),
+          fin('grossMargin', 'Gross margin', { keywords: ['margin', 'cogs'] }),
+          fin('operatingExpenses', 'Operating expenses', { keywords: ['opex'] }),
+          fin('paymentByMethod', 'Payment by method', { keywords: ['qris', 'card', 'tender'] }),
+        ],
+      },
+      {
+        label: 'Tax & closing',
+        links: [
+          fin('pb1', 'PB1 return', { keywords: ['tax', 'restaurant tax', 'pbjt'] }),
+          fin('zReports', 'Z-reports', { keywords: ['z report', 'shift close', 'end of day'] }),
+          fin('periodClose', 'Period close', { keywords: ['close', 'closing', 'fiscal period', 'lock', 'year end'] }),
+        ],
+      },
+      {
+        label: 'Ledger',
+        links: [
+          fin('journal', 'Journal entries', { keywords: ['journal', 'entries'] }),
+          fin('generalLedger', 'General ledger', { keywords: ['gl', 'ledger'] }),
+          fin('trialBalance', 'Trial balance', { keywords: ['tb'] }),
+          fin('chartOfAccounts', 'Chart of accounts', { keywords: ['coa', 'accounts'] }),
+          fin('fixedAssets', 'Fixed assets', { keywords: ['equipment', 'depreciation'] }),
+          fin('mappings', 'Account mappings', { keywords: ['mapping', 'posting rules'] }),
         ],
       },
     ],
@@ -233,19 +291,9 @@ export const NAV_DOMAINS: NavDomain[] = [
           { to: '/backoffice/reports/production-vs-sales', label: 'Production vs sales', permission: 'reports.inventory.read' },
         ],
       },
-      {
-        label: 'Financial',
-        links: [
-          { to: '/backoffice/reports/profit-loss', label: 'Profit & loss', permission: 'reports.statements.read' },
-          { to: '/backoffice/reports/gross-margin', label: 'Gross margin', permission: 'reports.statements.read' },
-          { to: '/backoffice/reports/operating-expenses', label: 'Operating expenses', permission: 'reports.financial.read' },
-          { to: '/backoffice/reports/balance-sheet', label: 'Balance sheet', permission: 'reports.statements.read' },
-          { to: '/backoffice/reports/cash-flow', label: 'Cash flow', permission: 'reports.statements.read' },
-          { to: '/backoffice/reports/payment-by-method', label: 'Payment by method', permission: 'reports.financial.read' },
-          { to: '/backoffice/reports/pb1', label: 'PB1 (restaurant tax)', permission: 'reports.statements.read' },
-          { to: '/backoffice/reports/ar-aging', label: 'AR aging (B2B)', permission: 'reports.financial.read' },
-        ],
-      },
+      // Lot F4 (D1) : la colonne « Financial » a déménagé dans le domaine
+      // Finance (Statements, Money, Tax & closing). Le hub des rapports GARDE
+      // ses tuiles vers ces pages ; seul le menu ne les duplique pas.
       {
         label: 'Marketing',
         links: [
@@ -293,9 +341,10 @@ export const NAV_DOMAINS: NavDomain[] = [
       // (panneau de 1244 px → 754 px, libellés entiers). Fusion pure — chaque
       // lien garde sa permission, le filtrage en cascade est inchangé.
       {
+        // Lot F4 (D1) : Period close a rejoint Finance › Tax & closing ; Admin
+        // ne garde que la configuration pure (seuils, crédit B2B).
         label: 'Finance & notifications',
         links: [
-          { to: '/backoffice/settings/accounting', label: 'Period close', permission: 'accounting.period.close' },
           { to: '/backoffice/settings/expense-thresholds', label: 'Expense thresholds', permission: 'expenses.thresholds.read' },
           { to: '/backoffice/b2b/settings', label: 'B2B credit settings', permission: 'settings.read' },
           { to: '/backoffice/settings/notifications', label: 'Notifications', permission: 'settings.read' },
@@ -326,6 +375,18 @@ export const NAV_DOMAINS: NavDomain[] = [
 /** Prédicat de permission — même signature que `useAuthStore().hasPermission`. */
 export type PermissionPredicate = (code: PermissionCode) => boolean;
 
+/** Un lien est visible quand le profil passerait la garde de sa route. */
+export function linkVisible(
+  link: NavLinkDef,
+  hasPermission: PermissionPredicate,
+  roleCode?: string | null,
+): boolean {
+  const all: readonly PermissionCode[] =
+    link.permission === undefined ? [] : typeof link.permission === 'string' ? [link.permission] : link.permission;
+  return canAccess({ permissions: all, ...(link.roles !== undefined ? { roles: link.roles } : {}) }, hasPermission, roleCode)
+    && (link.anyPermission === undefined || link.anyPermission.some(hasPermission));
+}
+
 /**
  * Filtre le modèle en cascade : lien sans droit → colonne vidée → domaine vidé.
  * Un domaine à destination directe (Today) n'a pas de permission et survit
@@ -334,16 +395,18 @@ export type PermissionPredicate = (code: PermissionCode) => boolean;
 export function visibleDomains(
   domains: NavDomain[],
   hasPermission: PermissionPredicate,
+  /**
+   * Rôle du profil, pour les liens réservés à un rôle (`roles`). Absent, un
+   * tel lien est masqué : mieux vaut un lien de moins qu'un refus au clic.
+   */
+  roleCode?: string | null,
 ): NavDomain[] {
   return domains.flatMap((domain) => {
     if (domain.columns === undefined) return [domain];
     const columns = domain.columns
       .map((col) => ({
         label: col.label,
-        links: col.links.filter(
-          (l) => (l.permission === undefined || hasPermission(l.permission))
-            && (l.anyPermission === undefined || l.anyPermission.some(hasPermission)),
-        ),
+        links: col.links.filter((l) => linkVisible(l, hasPermission, roleCode)),
       }))
       .filter((col) => col.links.length > 0);
     return columns.length > 0 ? [{ ...domain, columns }] : [];
@@ -402,4 +465,31 @@ export function flattenDestinations(domains: NavDomain[]): FlatDestination[] {
           })),
         ),
   );
+}
+
+/** Position d'une route dans le modèle : son domaine, sa colonne, son lien. */
+export interface NavTrail {
+  domain: NavDomain;
+  column: NavColumn;
+  link: NavLinkDef;
+}
+
+/**
+ * Lot F4-02 — d'où vient le fil d'Ariane « Domaine › Colonne › Titre ». Même
+ * règle que l'onglet allumé (`activeDomainId`) : le préfixe le plus long gagne,
+ * `end` ignoré, si bien qu'une fiche (`/backoffice/expenses/:id`) se range sous
+ * sa liste. Null hors du modèle — la page n'affiche alors pas de fil dérivé.
+ */
+export function navTrail(domains: NavDomain[], pathname: string): NavTrail | null {
+  let best: NavTrail | null = null;
+  for (const domain of domains) {
+    for (const column of domain.columns ?? []) {
+      for (const link of column.links) {
+        if (routeMatches(link.to, false, pathname) && (best === null || link.to.length > best.link.to.length)) {
+          best = { domain, column, link };
+        }
+      }
+    }
+  }
+  return best;
 }

@@ -42,6 +42,7 @@ import { SectionLabel } from '@/components/SectionLabel.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { useRecentReports } from './recentReports.js';
+import { FINANCE_ROUTES } from '@/layouts/financeAccess.js';
 
 interface ReportCard {
   to:     string;
@@ -108,21 +109,24 @@ const SECTIONS: ReportSection[] = [
       { to: 'purchase-by-date',   title: 'Purchase by Date',   blurb: 'Purchase history timeline.',                  icon: Calendar },
       { to: 'purchase-by-supplier', title: 'Purchase by Supplier', blurb: 'Supplier performance and costs.',         icon: Truck },
       { to: 'purchase-price-trends', title: 'Purchase Price Trends', blurb: 'Unit purchase price per article over time — who raised, what to renegotiate.', icon: TrendingUp },
-      { to: 'supplier-payments', title: 'Supplier Payments', blurb: 'Paid out over the period + what is still owed, per supplier — debt, not commitment.', icon: Banknote },
+      { to: FINANCE_ROUTES.payables, title: 'Payables', blurb: 'Paid out over the period + what is still owed, per supplier — debt, not commitment.', icon: Banknote },
     ],
   },
   {
+    // Lot F4 (D1) : ces rapports vivent désormais dans le domaine Finance
+    // (`/backoffice/finance/*`). Le hub GARDE ses tuiles — chemin absolu, titre
+    // identique à l'entrée du menu.
     id: 'finance',
     title: 'Finance & Payments',
     cards: [
-      { to: 'profit-loss',   title: 'Profit & loss',   blurb: 'Revenue, COGS and OpEx for a period.',       icon: Coins },
-      { to: 'gross-margin',  title: 'Gross Margin',    blurb: 'Revenue, COGS & margin per product (current WAC).', icon: TrendingUp },
-      { to: 'operating-expenses', title: 'Operating Expenses', blurb: 'Expense ledger by category, status & trend.', icon: Receipt },
-      { to: 'balance-sheet', title: 'Balance Sheet',   blurb: 'Assets vs liabilities + equity snapshot.',   icon: Scale },
-      { to: 'cash-flow',     title: 'Cash flow',       blurb: 'Indirect-method cash movement statement.',   icon: Banknote },
-      { to: 'payment-by-method', title: 'Payment by Method', blurb: 'Cash, Card, QRIS split + daily trend.',  icon: CreditCard },
-      { to: 'pb1',           title: 'PB1 (restaurant tax)', blurb: 'Monthly PB1 collected, payable & ledger balance.', icon: FileSpreadsheet },
-      { to: 'ar-aging',      title: 'AR aging (B2B)',    blurb: 'Money outstanding by lateness — who to chase, DSO, credit exposure.', icon: CalendarClock },
+      { to: FINANCE_ROUTES.profitLoss, title: 'Profit & loss',   blurb: 'Revenue, COGS and OpEx for a period.',       icon: Coins },
+      { to: FINANCE_ROUTES.grossMargin, title: 'Gross Margin',    blurb: 'Revenue, COGS & margin per product (current WAC).', icon: TrendingUp },
+      { to: FINANCE_ROUTES.operatingExpenses, title: 'Operating Expenses', blurb: 'Expense ledger by category, status & trend.', icon: Receipt },
+      { to: FINANCE_ROUTES.balanceSheet, title: 'Balance Sheet',   blurb: 'Assets vs liabilities + equity snapshot.',   icon: Scale },
+      { to: FINANCE_ROUTES.cashFlow, title: 'Cash flow',       blurb: 'Indirect-method cash movement statement.',   icon: Banknote },
+      { to: FINANCE_ROUTES.paymentByMethod, title: 'Payment by Method', blurb: 'Cash, Card, QRIS split + daily trend.',  icon: CreditCard },
+      { to: FINANCE_ROUTES.pb1, title: 'PB1 return', blurb: 'Monthly PB1 restaurant tax collected, payable & ledger balance.', icon: FileSpreadsheet },
+      { to: FINANCE_ROUTES.receivables, title: 'Receivables (B2B)',    blurb: 'Money outstanding by lateness — who to chase, DSO, credit exposure.', icon: CalendarClock },
     ],
   },
   {

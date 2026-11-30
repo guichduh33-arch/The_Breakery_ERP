@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 // Les trois doublures étaient typées `any` et pesaient six erreurs de lint
 // PRÉEXISTANTES. Le ratchet ne lint que les fichiers CHANGÉS par la PR : ajouter
@@ -26,7 +27,13 @@ import CashTreasuryPage from '../pages/CashTreasuryPage.js';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  // Lot F4 : la caisse et la période vivent dans l'URL, et le fil d'Ariane
+  // dérivé du menu lit l'adresse courante — la page exige donc un routeur.
+  return (
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/backoffice/accounting/cash']}>{children}</MemoryRouter>
+    </QueryClientProvider>
+  );
 };
 
 describe('CashTreasuryPage', () => {

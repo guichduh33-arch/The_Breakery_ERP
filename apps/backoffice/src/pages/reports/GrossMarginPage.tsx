@@ -200,7 +200,6 @@ export default function GrossMarginPage(): JSX.Element {
     <ReportShell
       title="Gross Margin"
       subtitle={meta}
-      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}
       error={error}
       isEmpty={!isLoading && data !== undefined && rows.length === 0}

@@ -48,7 +48,29 @@ interface PaletteEntry {
   crumbs: readonly string[];
   /** Métadonnée d'une ENTITÉ (SKU, téléphone, « paid · Rp 25.000 »). */
   meta?: string;
+  /** Lot F4-04 — synonymes d'une PAGE (`NavLinkDef.keywords`), cherchés, jamais affichés. */
+  keywords?: readonly string[];
   group: string;
+}
+
+/**
+ * Score d'une entrée : le libellé et son fil d'abord, puis chaque mot-clé. Un
+ * mot-clé passe DERRIÈRE toute correspondance du libellé (+2000) : « cash »
+ * doit d'abord remonter « Cash flow », puis seulement « Cash & safe » via son
+ * synonyme — sauf quand le libellé lui-même ne dit rien.
+ */
+export function entryScore(query: string, entry: Pick<PaletteEntry, 'label' | 'crumbs' | 'keywords'>): number | null {
+  const direct = fuzzyScore(query, `${entry.label} ${entry.crumbs.join(' ')}`);
+  if (direct !== null) return direct;
+  let best: number | null = null;
+  for (const kw of entry.keywords ?? []) {
+    const q = query.trim().toLowerCase();
+    // Les mots-clés n'acceptent que la sous-chaîne : leurs initiales seraient
+    // du bruit (« ar » ne doit pas trouver « account rules »).
+    const at = q === '' ? null : kw.toLowerCase().indexOf(q);
+    if (at !== null && at !== -1 && (best === null || at + 2000 < best)) best = at + 2000;
+  }
+  return best;
 }
 
 /** Raccourcis de création — leurs droits sont ceux des `PermissionGate` des routes. */
@@ -101,6 +123,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const navigate = useNavigate();
   const beginDraft = useBeginExpenseDraft();
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const roleCode = useAuthStore((s) => s.user?.role_code);
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -114,11 +137,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const pages: PaletteEntry[] = flattenDestinations(
-      visibleDomains(NAV_DOMAINS, hasPermission),
+      visibleDomains(NAV_DOMAINS, hasPermission, roleCode),
     ).map((d) => ({
       to: d.to,
       label: d.label,
       crumbs: d.columnLabel === '' ? [d.domainLabel] : [d.domainLabel, d.columnLabel],
+      ...(d.keywords !== undefined ? { keywords: d.keywords } : {}),
       group: 'Pages',
     }));
     const actions: PaletteEntry[] = ACTIONS.filter((a) => hasPermission(a.permission) || (a.permission === 'expenses.create' && hasPermission('expenses.manage'))).map((a) => ({
@@ -128,7 +152,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       group: 'Actions',
     }));
     return [...pages, ...actions];
-  }, [hasPermission]);
+  }, [hasPermission, roleCode]);
 
   // `results` est la liste plate rendue ; `truncated` dit, par section coupée
   // au plafond, combien de correspondances existaient AVANT la coupe. Sans ce
@@ -139,7 +163,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   // et on ne l'invente pas.
   const { results, truncated } = useMemo(() => {
     const scored = entries
-      .map((e) => ({ entry: e, score: fuzzyScore(query, `${e.label} ${e.crumbs.join(' ')}`) }))
+      .map((e) => ({ entry: e, score: entryScore(query, e) }))
       .filter((r): r is { entry: PaletteEntry; score: number } => r.score !== null)
       .sort((a, b) => a.score - b.score)
       .map((r) => r.entry);

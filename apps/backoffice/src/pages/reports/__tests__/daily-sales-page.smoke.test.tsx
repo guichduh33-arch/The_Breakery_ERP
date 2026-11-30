@@ -257,7 +257,7 @@ describe('DailySalesPage — archétype Report (maquette 4c)', () => {
     // lit que les nœuds DIRECTS, `toHaveTextContent` traverse les enfants.
     expect(card).toHaveTextContent(/1 register not reconciled/);
     expect(within(card).getByRole('link', { name: 'Open Z-report' }))
-      .toHaveAttribute('href', '/backoffice/cash-register/zreports');
+      .toHaveAttribute('href', '/backoffice/finance/z-reports');
     // La session close, elle, montre son écart réel.
     expect(within(card).getByText(/var /)).toBeInTheDocument();
   });

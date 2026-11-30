@@ -186,7 +186,6 @@ export default function PaymentByMethodPage(): JSX.Element {
     <ReportShell
       title="Payment by Method"
       subtitle={meta}
-      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}
       error={error}
       isEmpty={!isLoading && data !== undefined && lines.length === 0}

@@ -112,7 +112,7 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/backoffice/reports/ar-aging']}>
+      <MemoryRouter initialEntries={['/backoffice/finance/receivables']}>
         <ArAgingPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -129,12 +129,14 @@ beforeEach(() => {
 });
 
 describe('ArAgingPage smoke', () => {
-  it('renders the heading and the Reports › Finance breadcrumb', () => {
+  it('renders the heading and the Finance › Money breadcrumb (lot F4)', () => {
+    useAuthStore.setState({ permissions: ['reports.export', 'b2b.read', 'reports.financial.read'] });
     renderPage();
     expect(
-      screen.getByRole('heading', { name: /AR Aging/i, level: 1 }),
+      screen.getByRole('heading', { name: 'Receivables (B2B)', level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Finance');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }))
+      .toHaveTextContent(/Finance.*Money.*Receivables \(B2B\)/);
   });
 
   it('calls get_ar_aging_v2 — a snapshot takes no period arguments', async () => {

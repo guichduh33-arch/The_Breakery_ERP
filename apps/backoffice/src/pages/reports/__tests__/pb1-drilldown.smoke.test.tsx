@@ -2,7 +2,7 @@
 // Session 32 / Wave 3.G — PB1 payable KPI drill-down smoke.
 //
 // T1 : the PB1 payable tile points at
-//      /accounting/general-ledger?account_id=<2110 uuid>&start&end (period).
+//      /accounting/general-ledger?account=<2110 uuid>&start&end (period).
 //
 // Lot E (campagne Reports 2026-08-15) — la tuile ELLE-MÊME est désormais le
 // lien, au lieu d'un lien niché dans une carte : la zone cliquable couvre la
@@ -52,7 +52,7 @@ function renderPage(permissions: string[] = ['accounting.gl.read']) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/backoffice/reports/pb1?start=2026-05-01&end=2026-05-31']}>
+      <MemoryRouter initialEntries={['/backoffice/finance/pb1?start=2026-05-01&end=2026-05-31']}>
         <Pb1ReportPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -66,7 +66,7 @@ describe('Pb1ReportPage drilldown', () => {
     expect(tile.tagName).toBe('A');
     const href = tile.getAttribute('href') ?? '';
     expect(href).toContain('/accounting/general-ledger');
-    expect(href).toContain('account_id=acc-2110');
+    expect(href).toContain('account=acc-2110');
     expect(href).toContain('start=2026-05-01');
     expect(href).toContain('end=2026-05-31');
   });
@@ -76,6 +76,6 @@ describe('Pb1ReportPage drilldown', () => {
     renderPage();
     const link = screen.getByRole('link', { name: /50\.000/ });
     expect(link.getAttribute('href'))
-      .toBe('/backoffice/accounting/general-ledger?account_id=acc-2110&start=2026-05-03&end=2026-05-03');
+      .toBe('/backoffice/accounting/general-ledger?account=acc-2110&start=2026-05-03&end=2026-05-03');
   });
 });

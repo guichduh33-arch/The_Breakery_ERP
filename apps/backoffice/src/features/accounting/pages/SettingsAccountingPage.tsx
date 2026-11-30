@@ -1,6 +1,6 @@
 // apps/backoffice/src/features/accounting/pages/SettingsAccountingPage.tsx
 // Session 26b / Wave 5 — Settings page exposant la gestion des périodes fiscales.
-// Route /settings/accounting (style /settings/security S19).
+// Route /backoffice/finance/period-close depuis le lot F4 (ex /settings/accounting, qui redirige).
 
 import { useState, type JSX } from 'react';
 import { Button } from '@/components/BackofficeUi.js';
@@ -23,6 +23,7 @@ import {
   TOOLBAR_BTN_SECONDARY,
   TOOLBAR_ICON,
 } from '@/components/toolbarButton.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 
 // Lot F8-03 (audit Finance 2026-11-30) : « locked » était ROUGE et « closed »
 // AMBRE, deux couleurs d'alerte pour deux fins NORMALES de la vie d'une
@@ -63,14 +64,8 @@ export default function SettingsAccountingPage(): JSX.Element {
 
   return (
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Admin</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Period close</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         // Lot F3 : titre = libellé du menu (« Period close »), comme le hub des réglages.
@@ -108,6 +103,18 @@ export default function SettingsAccountingPage(): JSX.Element {
           </>
         }
       />
+
+      {/* Lot F4-06 / décision D4 (Mamat, 2026-11-30) : la page se LIT avec
+          `accounting.read` ; les gestes restent gardés (clore/verrouiller :
+          `accounting.period.close`, clôture annuelle : `accounting.year.close`,
+          réouverture : propriétaire). Un lecteur sait pourquoi il ne voit pas
+          de bouton, au lieu de chercher une action absente. */}
+      {!canClose && (
+        <p className="text-xs text-text-muted" data-testid="fp-readonly-note">
+          Read-only. Your role can see the periods but cannot close or lock them. Ask an
+          administrator if you need to.
+        </p>
+      )}
 
       {periods.isLoading && <p className="text-sm text-text-secondary">Loading…</p>}
 

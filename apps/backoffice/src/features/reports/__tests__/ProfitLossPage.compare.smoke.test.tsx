@@ -45,7 +45,7 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/backoffice/reports/profit-loss?start=2026-06-01&end=2026-06-07']}>
+      <MemoryRouter initialEntries={['/backoffice/finance/profit-loss?start=2026-06-01&end=2026-06-07']}>
         <ProfitLossPage />
       </MemoryRouter>
     </QueryClientProvider>,

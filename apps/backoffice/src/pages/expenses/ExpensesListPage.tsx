@@ -19,7 +19,7 @@
 //
 // La gestion des catégories utilise son droit dédié et ses RPC auditées.
 
-import { useMemo, useState, type JSX } from 'react';
+import { useMemo, type JSX } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Download,
@@ -57,6 +57,9 @@ import {
 } from '@/components/toolbarButton.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
+import { RestrictedState } from '@/components/RestrictedState.js';
+import { useListParams } from '@/hooks/useListParams.js';
 
 type ExpenseFilterKey = ExpenseStatus | 'all';
 
@@ -100,19 +103,56 @@ const EXPENSE_COUNTERS: readonly {
   { value: 'paid',      label: 'Paid' },
 ];
 
+type ExpenseTab = 'expenses' | 'categories' | 'terms';
+
+/** Une valeur d'URL inconnue retombe sur le défaut, jamais sur un état impossible. */
+function parseTab(v: string | null): ExpenseTab {
+  return v === 'categories' || v === 'terms' ? v : 'expenses';
+}
+function parseStatus(v: string | null): ExpenseFilterKey {
+  return EXPENSE_COUNTERS.some((c) => c.value === v) ? (v as ExpenseFilterKey) : 'all';
+}
+function parseMethod(v: string | null): 'all' | ExpensePaymentMethod {
+  return EXPENSE_PAYMENT_METHOD_OPTIONS.some((o) => o.value === v) ? (v as ExpensePaymentMethod) : 'all';
+}
+
+/**
+ * Lot F4-05 / décision D5 (Mamat, 2026-11-30) — la page reste ouverte à tous,
+ * mais un profil qui ne peut RIEN y faire (ni saisir, ni lire, ni approuver,
+ * ni payer, ni gérer les catégories) voyait une liste vide « My expenses »,
+ * indiscernable de « vous n'avez encore rien saisi ». Il voit désormais un
+ * état restreint explicite.
+ */
+const EXPENSE_CAPABILITIES = [
+  'expenses.create', 'expenses.read', 'expenses.manage',
+  'expenses.approve', 'expenses.pay', 'expenses.categories.manage',
+] as const;
+
 export default function ExpensesListPage(): JSX.Element {
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canReadAll = hasPermission('expenses.read') || hasPermission('expenses.manage');
   const beginDraft = useBeginExpenseDraft();
   const canCreate = hasPermission('expenses.create') || hasPermission('expenses.manage');
+  const canDoAnything = EXPENSE_CAPABILITIES.some((code) => hasPermission(code));
 
-  const [tab, setTab]                     = useState<'expenses' | 'categories' | 'terms'>('expenses');
-  const [status, setStatus]               = useState<ExpenseFilterKey>('all');
-  const [categoryId, setCategoryId]       = useState<string>('all');
-  const [paymentMethod, setPaymentMethod] = useState<'all' | ExpensePaymentMethod>('all');
-  const [dateFrom, setDateFrom]           = useState<string>('');
-  const [dateTo, setDateTo]               = useState<string>('');
-  const [search, setSearch]               = useState<string>('');
+  // Lot F4-03 (audit Finance 2026-11-30) — l'état de la liste vit dans l'URL :
+  // revenir d'une fiche de dépense retrouve l'onglet, le statut, les filtres et
+  // la recherche, et le lien se partage tel quel. Une valeur par défaut n'écrit
+  // rien (`useListParams` supprime la clé), l'URL reste propre.
+  const [params, patchParams] = useListParams();
+  const tab           = parseTab(params.get('tab'));
+  const status        = parseStatus(params.get('status'));
+  const categoryId    = params.get('category') ?? 'all';
+  const paymentMethod = parseMethod(params.get('method'));
+  const dateFrom      = params.get('from') ?? '';
+  const dateTo        = params.get('to') ?? '';
+  const search        = params.get('q') ?? '';
+  const setTab           = (v: ExpenseTab) => { patchParams({ tab: v === 'expenses' ? null : v }); };
+  const setCategoryId    = (v: string) => { patchParams({ category: v === 'all' ? null : v }); };
+  const setPaymentMethod = (v: 'all' | ExpensePaymentMethod) => { patchParams({ method: v === 'all' ? null : v }); };
+  const setDateFrom      = (v: string) => { patchParams({ from: v }); };
+  const setDateTo        = (v: string) => { patchParams({ to: v }); };
+  const setSearch        = (v: string) => { patchParams({ q: v }); };
 
   // Les filtres HORS statut : ce sur quoi les compteurs se calculent. Le statut
   // ne s'ajoute que pour la table — sans quoi chaque compteur ne compterait que
@@ -154,9 +194,9 @@ export default function ExpensesListPage(): JSX.Element {
       ...(countersDown ? {} : {
         title: `${formatCurrency(bucket.amount)} across ${String(bucket.count)} expense(s). Counted over the 200 most recent expenses matching the category / method / date / search filters.`,
       }),
-      onSelect: () => { setStatus(c.value); },
+      onSelect: () => { patchParams({ status: c.value === 'all' ? null : c.value }); },
     };
-  }), [buckets, countersDown]);
+  }), [buckets, countersDown, patchParams]);
 
   const columns: readonly DataTableColumn<ExpenseRow>[] = useMemo(() => [
     {
@@ -246,8 +286,20 @@ export default function ExpensesListPage(): JSX.Element {
     },
   ], []);
 
+  if (!canDoAnything) {
+    return (
+      <div className="space-y-6">
+        <NavBreadcrumb />
+        <PageHeader title="Expenses" subtitle="Record, approve and pay the bakery's expenses." />
+        <RestrictedState what="expenses" permission="expenses.create" data-testid="expenses-restricted" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {/* Lot F4-02 : la liste n'avait pas de fil d'Ariane. */}
+      <NavBreadcrumb />
       <PageHeader
         className="items-start gap-4"
         title={canReadAll ? 'Expenses' : 'My expenses'}
@@ -269,7 +321,7 @@ export default function ExpensesListPage(): JSX.Element {
         }
       />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+      <Tabs value={tab} onValueChange={(v) => { setTab(parseTab(v)); }}>
         <TabsList>
           <TabsTrigger value="expenses">
             <Receipt className="h-4 w-4" aria-hidden /> Expenses
@@ -316,7 +368,7 @@ export default function ExpensesListPage(): JSX.Element {
             <select
               id="exp-pm"
               value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}
+              onChange={(e) => { setPaymentMethod(parseMethod(e.target.value)); }}
               aria-label="Payment method filter"
               className={`h-9 rounded-md border border-border-strong bg-bg-input px-3 text-sm text-text-primary ${FOCUS_RING}`}
             >

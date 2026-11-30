@@ -240,7 +240,6 @@ export default function BalanceSheetPage(): JSX.Element {
     <ReportShell
       title="Balance Sheet"
       subtitle={meta}
-      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}
       error={current.error}
       isEmpty={!current.isLoading && data !== undefined && isBlankBalanceSheet(data)}

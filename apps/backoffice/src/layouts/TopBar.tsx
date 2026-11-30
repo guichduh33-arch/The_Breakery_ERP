@@ -42,6 +42,7 @@ import { roleLabel } from '@/lib/roleLabels.js';
 import { DomainPanel } from './DomainPanel.js';
 import { MobileNavDrawer } from './MobileNavDrawer.js';
 import { NAV_DOMAINS, activeDomainId, visibleDomains, type NavDomain } from './nav.js';
+import { useRecordFinanceVisit } from './financeRecent.js';
 
 // Le glyphe ⌘ ne dit rien à un poste Windows/Linux — on affiche Ctrl+K hors
 // macOS (audit UX/UI 2026-08-13, lot 2). `userAgentData.platform` d'abord,
@@ -154,14 +155,18 @@ export interface TopBarProps {
 
 export function TopBar({ onOpenSearch }: TopBarProps) {
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const roleCode = useAuthStore((s) => s.user?.role_code);
   const { pathname } = useLocation();
+  // Lot F4-07 : la barre est montée une fois par session — c'est là qu'on
+  // retient la page Finance courante pour « Recently viewed ».
+  useRecordFinanceVisit();
   const [openId, setOpenId] = useState<string | null>(null);
   const [anchorLeft, setAnchorLeft] = useState(0);
 
   const shellRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLElement | null>());
 
-  const domains = visibleDomains(NAV_DOMAINS, hasPermission);
+  const domains = visibleDomains(NAV_DOMAINS, hasPermission, roleCode);
   const activeId = activeDomainId(domains, pathname);
   const openDomain: NavDomain | undefined = domains.find((d) => d.id === openId);
 

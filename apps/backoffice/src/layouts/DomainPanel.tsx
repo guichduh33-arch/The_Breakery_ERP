@@ -14,11 +14,12 @@
 // interne (Tab parcourt les liens, Échap remonte à la TopBar).
 
 import { useLayoutEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { cn } from '@breakery/ui';
 import { useAuthStore } from '@/stores/authStore.js';
 import { useAlertsCount } from '@/features/inventory-alerts/hooks/useAlertsCount.js';
 import type { NavColumn, NavDomain } from './nav.js';
+import { readFinanceRecent } from './financeRecent.js';
 
 /** Largeur cible d'une colonne — CONTENU seul, gouttières à part. */
 const COLUMN_WIDTH = 172;
@@ -150,6 +151,40 @@ export function DomainPanel({ domain, anchorLeft, onClose, id }: DomainPanelProp
       {columns.map((column) => (
         <PanelColumn key={column.label} column={column} onNavigate={onClose} />
       ))}
+      {domain.id === 'finance' && <FinanceRecentRow domain={domain} onNavigate={onClose} />}
+    </div>
+  );
+}
+
+/**
+ * Lot F4-07 — les cinq dernières pages Finance ou écritures ouvertes, sur une
+ * rangée sous les colonnes (elle ne compte pas dans la largeur du panneau).
+ * Lue à l'ouverture du panneau, filtrée par les droits du profil ; rien ne
+ * s'affiche tant que l'historique est vide ou illisible.
+ */
+function FinanceRecentRow({ domain, onNavigate }: { domain: NavDomain; onNavigate: () => void }) {
+  const [recent] = useState(() => readFinanceRecent([domain]));
+  if (recent.length === 0) return null;
+  return (
+    <div
+      className="mt-3.5 border-t border-border-muted pt-3"
+      style={{ gridColumn: '1 / -1' }}
+      data-testid="finance-recent"
+    >
+      <p className="mb-2 font-data text-xs uppercase tracking-widest text-text-muted">Recently viewed</p>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
+        {recent.map((r) => (
+          <li key={r.to}>
+            <Link
+              to={r.to}
+              onClick={onNavigate}
+              className="rounded-sm text-sm text-text-primary hover:text-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+            >
+              {r.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

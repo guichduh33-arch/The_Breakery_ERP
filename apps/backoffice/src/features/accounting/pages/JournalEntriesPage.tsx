@@ -7,7 +7,7 @@ import { Input, Select, useDebouncedValue } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
 import { formatCurrency, formatDateMediumWita, formatNumber, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
-import { Plus, ChevronRight } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
   useJournalEntries,
   type JournalEntryRow,
@@ -30,6 +30,7 @@ import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { errorDetailText } from '@/components/errorDetailText.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { TOOLBAR_BTN_PRIMARY } from '@/components/toolbarButton.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 
 const fmt = formatCurrency;
 const num = (n: number): string => formatNumber(n);
@@ -191,14 +192,8 @@ export default function JournalEntriesPage(): JSX.Element {
 
   return (
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Journal entries</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         title="Journal entries"

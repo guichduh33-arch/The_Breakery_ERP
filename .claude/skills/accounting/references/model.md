@@ -262,7 +262,11 @@ Toutes `SECURITY DEFINER`, la plupart perm-gatées et audit-logged.
 Tout vit dans `apps/backoffice/src/features/accounting/` (pages, components, hooks,
 `__tests__`) — sauf `pages/accounting/MappingsPage.tsx`. Routes sous `PermissionGate` :
 `accounting` (hub) · `accounting/chart-of-accounts` · `accounting/journal-entries` ·
-`accounting/general-ledger` (`?account_id=&start=&end=`) · `accounting/trial-balance` ·
-`accounting/cash` · `accounting/mappings` · `settings/accounting` (périodes + clôture).
+`accounting/general-ledger` (`?account=&start=&end=` ; l'ancien `account_id` est encore lu) ·
+`accounting/trial-balance` · `accounting/cash` · `accounting/mappings` ·
+`finance/period-close` (périodes + clôture ; lisible avec `accounting.read`, décision de
+Mamat du 2026-11-30). Les états financiers, créances, dettes, PB1 et Z-reports vivent sous
+`finance/*` ; leurs anciennes adresses (`reports/*`, `cash-register/zreports`,
+`settings/accounting`) redirigent. La table de vérité est `apps/backoffice/src/layouts/financeAccess.ts`.
 
 ---

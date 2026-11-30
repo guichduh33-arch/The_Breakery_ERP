@@ -37,7 +37,7 @@ describe('DrilldownLink', () => {
     );
     const link = screen.getByRole('link', { name: /Cash/ });
     expect(link.getAttribute('href')).toBe(
-      '/backoffice/accounting/general-ledger?account_id=acc-1&date_from=2026-01-01&date_to=2026-01-31',
+      '/backoffice/accounting/general-ledger?account=acc-1&date_from=2026-01-01&date_to=2026-01-31',
     );
   });
 });

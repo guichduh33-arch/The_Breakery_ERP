@@ -54,7 +54,7 @@ describe('summaryLineFor', () => {
     expect(summaryLineFor('/backoffice/lan-devices', {
       lan_devices: { active: 3, total: 4 },
     })).toBe('3/4 active');
-    expect(summaryLineFor('/backoffice/settings/accounting', {
+    expect(summaryLineFor('/backoffice/finance/period-close', {
       accounting: { open_period_start: null },
     })).toBe('No open period');
   });

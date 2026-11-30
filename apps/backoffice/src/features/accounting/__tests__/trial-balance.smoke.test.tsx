@@ -95,7 +95,7 @@ describe('TrialBalancePage (S26b Wave 4)', () => {
     const link = await screen.findByTestId('tb-drilldown-1110');
     const href = link.getAttribute('href') ?? '';
     expect(href).toContain('/backoffice/accounting/general-ledger');
-    expect(href).toContain('account_id=a1');
+    expect(href).toContain('account=a1');
     expect(href).toMatch(/start=\d{4}-\d{2}-\d{2}/);
     expect(href).toMatch(/end=\d{4}-\d{2}-\d{2}/);
     // Le pied de tableau porte le TOTAL : ce n'est pas un compte, il ne mène

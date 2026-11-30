@@ -146,7 +146,7 @@ describe('JournalEntriesPage — entry in the URL (lot F2)', () => {
     const cash = await within(dialog).findByRole('link', { name: /1110/ });
     expect(cash).toHaveAttribute(
       'href',
-      '/backoffice/accounting/general-ledger?account_id=acc-cash&start=2026-11-20&end=2026-11-20',
+      '/backoffice/accounting/general-ledger?account=acc-cash&start=2026-11-20&end=2026-11-20',
     );
     // La source d'une vente mène à sa commande, libellé lisible.
     expect(within(dialog).getByRole('link', { name: 'Sale' })).toHaveAttribute('href', '/backoffice/orders/o1');

@@ -30,7 +30,8 @@ vi.mock('@/pages/reports/Pb1ReportPage.js', () => ({
 import { AppRoutes } from '@/routes/index.js';
 
 function openReport(report: string) {
-  render(<MemoryRouter initialEntries={[`/backoffice/reports/${report}`]}><AppRoutes /></MemoryRouter>);
+  // Lot F4 (D1) : les états financiers vivent sous /backoffice/finance.
+  render(<MemoryRouter initialEntries={[`/backoffice/finance/${report}`]}><AppRoutes /></MemoryRouter>);
 }
 beforeEach(() => {
   vi.clearAllMocks();

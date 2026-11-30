@@ -98,7 +98,7 @@ function renderPage(search = '?start=2027-01-01&end=2027-01-31') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/supplier-payments${search}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/finance/payables${search}`]}>
         <SupplierPaymentsPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -114,12 +114,13 @@ beforeEach(() => {
 });
 
 describe('SupplierPaymentsPage smoke', () => {
-  it('renders the heading and the Reports › Purchases breadcrumb', () => {
+  it('renders the heading and the Finance › Money breadcrumb (lot F4)', () => {
+    useAuthStore.setState({ permissions: ['reports.export', 'reports.financial.read'] });
     renderPage();
     expect(
-      screen.getByRole('heading', { name: /Supplier Payments/i, level: 1 }),
+      screen.getByRole('heading', { name: 'Payables', level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Purchases');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/Finance.*Money.*Payables/);
   });
 
   it('calls get_supplier_payments_v1 with the period bounds', async () => {

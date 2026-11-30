@@ -88,7 +88,7 @@ function renderPage(search = `?start=${START}&end=${END}`) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/profit-loss${search}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/finance/profit-loss${search}`]}>
         <ProfitLossPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -111,12 +111,13 @@ beforeEach(() => {
 });
 
 describe('ProfitLossPage (smoke)', () => {
-  it('renders the heading and the Reports › Financial breadcrumb', () => {
+  it('renders the heading and the Finance › Statements breadcrumb (lot F4)', () => {
+    useAuthStore.setState({ permissions: ['reports.export', 'accounting.gl.read', 'reports.financial.read', 'reports.statements.read'] });
     renderPage();
     expect(screen.getByRole('heading', { name: 'Profit & loss', level: 1 })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(nav).toHaveTextContent('Reports');
-    expect(nav).toHaveTextContent('Financial');
+    expect(nav).toHaveTextContent(/Finance.*Statements.*Profit & loss/);
+    expect(within(nav).getByText('Profit & loss')).toHaveAttribute('aria-current', 'page');
   });
 
   it('interroge la fenêtre ET la période précédente, en YYYY-MM-DD', async () => {
@@ -173,7 +174,7 @@ describe('ProfitLossPage (smoke)', () => {
     expect(screen.getByTestId('chart-pnl-shape')).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: /Revenue, COGS, gross profit/ })).toHaveLength(1);
     const link = within(screen.getByTestId('pnl-account-detail')).getByRole('link', { name: /4100/ });
-    expect(link.getAttribute('href') ?? '').toContain('account_id=a-4100');
+    expect(link.getAttribute('href') ?? '').toContain('account=a-4100');
   });
 
   it('exposes CSV and PDF exports under the export menu', async () => {

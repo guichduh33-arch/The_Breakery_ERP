@@ -164,9 +164,8 @@ export default function Pb1ReportPage(): JSX.Element {
 
   return (
     <ReportShell
-      title="PB1 (restaurant tax)"
+      title="PB1 return"
       subtitle={meta}
-      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}
       error={error}
       isEmpty={!isLoading && data !== undefined && isBlankPb1(data)}

@@ -3,8 +3,8 @@
 // Account selector + date range picker + lines table (running_balance computed
 // client-side from opening_balance) + Load more button.
 
-import { useMemo, useState, type JSX } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useMemo, type JSX } from 'react';
+import { useListParams } from '@/hooks/useListParams.js';
 import { Input } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
@@ -29,7 +29,7 @@ import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { errorDetailText } from '@/components/errorDetailText.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
-import { ChevronRight } from 'lucide-react';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 
 const fmt = formatCurrency;
 // Défaut MUTUALISÉ (`@breakery/utils`) — même helper que le journal, la balance,
@@ -56,17 +56,19 @@ export default function GeneralLedgerPage(): JSX.Element {
   // ADR-039 : les comptes de stock (114x) suivent la permission de vue du stock.
   const owner = useAuthStore((state) => state.hasPermission('reports.inventory.read'));
   const hasPermission = useAuthStore((state) => state.hasPermission);
-  const [searchParams] = useSearchParams();
-
-  // S32 — seed initial state from URL params (?account_id=&start=&end=).
-  // No 2-way sync — user changes don't write URL (deferred S33+).
-  const initialAccountId = searchParams.get('account_id') ?? '';
-  const initialStart     = searchParams.get('start')      ?? monthStartIsoDate();
-  const initialEnd       = searchParams.get('end')        ?? todayIsoDate();
-
-  const [accountId, setAccountId] = useState<string>(initialAccountId);
-  const [startDate, setStartDate] = useState(initialStart);
-  const [endDate,   setEndDate]   = useState(initialEnd);
+  // Lot F4-03 (audit Finance 2026-11-30) — l'URL EST l'état : le grand livre
+  // lisait `?account_id=&start=&end=` à l'ouverture mais ne réécrivait jamais
+  // rien, si bien qu'un compte choisi à la main se perdait au retour arrière et
+  // ne se partageait pas. Il lit et écrit désormais `?account=&start=&end=` —
+  // `account`, le MÊME nom que le journal. L'ancien `account_id` (liens et
+  // favoris d'avant) reste lu, et disparaît de l'URL au premier choix.
+  const [params, patchParams] = useListParams();
+  const accountId = params.get('account') ?? params.get('account_id') ?? '';
+  const startDate = params.get('start') ?? monthStartIsoDate();
+  const endDate   = params.get('end')   ?? todayIsoDate();
+  const setAccountId = (v: string) => { patchParams({ account: v, account_id: null }); };
+  const setStartDate = (v: string) => { patchParams({ start: v, end: endDate }); };
+  const setEndDate   = (v: string) => { patchParams({ start: startDate, end: v }); };
 
   // `useInfiniteQuery` : plus d'accumulateur maison. Changer de compte ou de
   // période change la clé de requête, donc réinitialise les pages — l'effet de
@@ -123,14 +125,8 @@ export default function GeneralLedgerPage(): JSX.Element {
 
   return (
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">General ledger</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         title="General ledger"

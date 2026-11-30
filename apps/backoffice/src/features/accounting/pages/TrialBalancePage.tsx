@@ -1,14 +1,14 @@
 // apps/backoffice/src/features/accounting/pages/TrialBalancePage.tsx
 // Session 26b / Wave 4 — Trial Balance page.
 
-import { useState, type JSX } from 'react';
+import type { JSX } from 'react';
 import { Link } from 'react-router-dom';
 import { Input } from '@breakery/ui';
 import { SectionLabel } from '@/components/SectionLabel.js';
 import type { GlossaryKey } from '@/features/accounting/utils/glossary.js';
 import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { formatCurrency, monthStartIsoDate, todayIsoDate } from '@breakery/utils';
-import { Download, ChevronRight } from 'lucide-react';
+import { Download } from 'lucide-react';
 import {
   useTrialBalance,
 } from '@/features/accounting/hooks/useTrialBalance.js';
@@ -19,6 +19,8 @@ import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { errorDetailText } from '@/components/errorDetailText.js';
 import { TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
+import { useListParams } from '@/hooks/useListParams.js';
 
 const CLASS_LABELS: Record<number, string> = {
   1: 'Asset', 2: 'Liability', 3: 'Equity', 4: 'Revenue', 5: 'COGS', 6: 'Expense',
@@ -40,8 +42,16 @@ export default function TrialBalancePage(): JSX.Element {
   // `toISOString()`, donc par l'UTC, et rendait la veille entre minuit et 08 h
   // WITA. Le hub comptable précharge la balance avec ces mêmes helpers pour que
   // les deux clés de requête coïncident.
-  const [startDate, setStartDate] = useState(monthStartIsoDate());
-  const [endDate,   setEndDate]   = useState(todayIsoDate());
+  //
+  // Lot F4-03 (audit Finance 2026-11-30) — la période vivait en mémoire : un
+  // clic vers le grand livre d'un compte puis Retour rouvrait le mois courant.
+  // Elle vit dans l'URL (`?start=&end=`, mêmes clés que le journal et le grand
+  // livre), et le lien de la balance d'une période se partage.
+  const [params, patchParams] = useListParams();
+  const startDate = params.get('start') ?? monthStartIsoDate();
+  const endDate   = params.get('end') ?? todayIsoDate();
+  const setStartDate = (v: string) => { patchParams({ start: v, end: endDate }); };
+  const setEndDate   = (v: string) => { patchParams({ start: startDate, end: v }); };
   const tb = useTrialBalance(startDate, endDate);
 
   // La page n'avait AUCUNE branche d'échec : requête refusée, elle rendait son
@@ -52,14 +62,8 @@ export default function TrialBalancePage(): JSX.Element {
 
   return (
     <div className="space-y-6">
-      {/* Critique 2026-08-31 — comptabilité et inventaire étaient les seuls
-          domaines sans fil d'Ariane. Motif recopié d'OrdersListPage, en ligne :
-          en extraire un composant partagé serait une décision d'architecture. */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
-        <span>Finance</span>
-        <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Trial balance</span>
-      </nav>
+      {/* Lot F4-02 : fil d'Ariane dérivé du menu (`nav.ts`), plus de chaîne recopiée. */}
+      <NavBreadcrumb />
 
       <PageHeader
         title="Trial balance"

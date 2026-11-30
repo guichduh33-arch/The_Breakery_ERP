@@ -16,18 +16,22 @@ import arAgingSrc from '../../pages/reports/ArAgingPage.tsx?raw';
 import cashFlowSrc from '../../pages/reports/CashFlowPage.tsx?raw';
 import profitLossSrc from '../../pages/reports/ProfitLossPage.tsx?raw';
 import pb1Src from '../../pages/reports/Pb1ReportPage.tsx?raw';
+import payablesSrc from '../../pages/reports/SupplierPaymentsPage.tsx?raw';
+import overviewSrc from '../../features/accounting/pages/AccountingIndexPage.tsx?raw';
 import settingsHubSrc from '../../pages/settings/SettingsHubPage.tsx?raw';
 import reportsHubSrc from '../../pages/reports/ReportsIndexPage.tsx?raw';
 
 const PAGES: readonly { to: string; source: string }[] = [
   { to: '/backoffice/accounting/mappings',         source: mappingsSrc },
-  { to: '/backoffice/settings/accounting',         source: periodCloseSrc },
+  { to: '/backoffice/finance/period-close',        source: periodCloseSrc },
   { to: '/backoffice/accounting/cash',             source: cashTreasurySrc },
-  { to: '/backoffice/cash-register/zreports',      source: zReportsSrc },
-  { to: '/backoffice/reports/ar-aging',            source: arAgingSrc },
-  { to: '/backoffice/reports/cash-flow',           source: cashFlowSrc },
-  { to: '/backoffice/reports/profit-loss',         source: profitLossSrc },
-  { to: '/backoffice/reports/pb1',                 source: pb1Src },
+  { to: '/backoffice/finance/z-reports',           source: zReportsSrc },
+  { to: '/backoffice/finance/receivables',         source: arAgingSrc },
+  { to: '/backoffice/finance/payables',            source: payablesSrc },
+  { to: '/backoffice/accounting',                  source: overviewSrc },
+  { to: '/backoffice/finance/cash-flow',           source: cashFlowSrc },
+  { to: '/backoffice/finance/profit-loss',         source: profitLossSrc },
+  { to: '/backoffice/finance/pb1',                 source: pb1Src },
 ];
 
 function menuLabel(to: string): string {
@@ -43,13 +47,15 @@ describe('Finance page titles match their menu label', () => {
   });
 
   it('names the period-close entry the same in the menu and the settings hub', () => {
-    expect(menuLabel('/backoffice/settings/accounting')).toBe('Period close');
+    expect(menuLabel('/backoffice/finance/period-close')).toBe('Period close');
     expect(settingsHubSrc).toContain("title: 'Period close'");
   });
 
   it('never shows VAT next to PB1 (the business is non-PKP)', () => {
-    expect(menuLabel('/backoffice/reports/pb1')).toBe('PB1 (restaurant tax)');
-    expect(reportsHubSrc).toContain("title: 'PB1 (restaurant tax)'");
+    // Lot F4 (D1) : « PB1 return » au menu, à la page et sur la tuile du hub.
+    expect(menuLabel('/backoffice/finance/pb1')).toBe('PB1 return');
+    expect(reportsHubSrc).toContain("title: 'PB1 return'");
+    expect(reportsHubSrc).not.toContain('VAT');
     expect(reportsHubSrc).not.toContain('VAT / PB1');
   });
 });

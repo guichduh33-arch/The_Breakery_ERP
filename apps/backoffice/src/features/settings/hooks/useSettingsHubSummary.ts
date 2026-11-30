@@ -171,7 +171,7 @@ const FORMATTERS: Record<string, Formatter> = {
     s.security
       ? `${s.security.pin_max_failed} PIN attempts · lockout ${s.security.pin_lockout_minutes} min`
       : null,
-  '/backoffice/settings/accounting': (s) =>
+  '/backoffice/finance/period-close': (s) =>
     s.accounting
       ? s.accounting.open_period_start !== null
         ? `Open period since ${s.accounting.open_period_start}`

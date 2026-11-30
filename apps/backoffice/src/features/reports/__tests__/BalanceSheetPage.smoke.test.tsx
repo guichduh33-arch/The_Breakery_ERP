@@ -78,7 +78,7 @@ function renderPage(search = '?start=2026-05-14&end=2026-05-14') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/balance-sheet${search}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/finance/balance-sheet${search}`]}>
         <BalanceSheetPage />
       </MemoryRouter>
     </QueryClientProvider>,

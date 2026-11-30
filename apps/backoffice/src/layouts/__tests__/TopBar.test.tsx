@@ -156,11 +156,13 @@ describe('TopBar', () => {
     renderTopBar();
     fireEvent.click(tab('Finance'));
     const panel = screen.getByTestId('domain-panel-finance');
-    // « Expenses » est à la fois le libellé de colonne et celui du lien.
+    // Lot F4 (D1) : Expenses vit dans la colonne Money, Z-reports dans
+    // Tax & closing ; Ledger, vidée par les droits, disparaît.
     expect(within(panel).getByRole('link', { name: 'Expenses' })).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: 'Z-reports' })).toBeInTheDocument();
-    expect(within(panel).getByText('Closing')).toBeInTheDocument();
-    expect(within(panel).queryByText('Accounting')).not.toBeInTheDocument();
+    expect(within(panel).getByText('Money')).toBeInTheDocument();
+    expect(within(panel).getByText('Tax & closing')).toBeInTheDocument();
+    expect(within(panel).queryByText('Ledger')).not.toBeInTheDocument();
     expect(within(panel).queryByRole('link', { name: 'General ledger' })).not.toBeInTheDocument();
   });
 

@@ -76,7 +76,7 @@ function renderPage(search = `?start=${START}&end=${END}`) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/operating-expenses${search}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/finance/operating-expenses${search}`]}>
         <OperatingExpensesPage />
       </MemoryRouter>
     </QueryClientProvider>,

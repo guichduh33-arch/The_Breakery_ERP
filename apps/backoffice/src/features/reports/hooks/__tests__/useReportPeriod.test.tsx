@@ -215,7 +215,7 @@ describe('useReportPeriod — sharedSession', () => {
     seedSession();
     const { result } = renderHook(
       () => useReportPeriod({ defaultPreset: 'today', sharedSession: false }),
-      { wrapper: wrapperAt('/backoffice/reports/balance-sheet') },
+      { wrapper: wrapperAt('/backoffice/finance/balance-sheet') },
     );
     // Aujourd'hui, pas le mois de juillet hérité du rapport précédent.
     expect(result.current.start).toBe('2026-08-15');
@@ -226,7 +226,7 @@ describe('useReportPeriod — sharedSession', () => {
     seedSession();
     const { result } = renderHook(
       () => useReportPeriod({ defaultPreset: 'today', sharedSession: false }),
-      { wrapper: wrapperAt('/backoffice/reports/balance-sheet') },
+      { wrapper: wrapperAt('/backoffice/finance/balance-sheet') },
     );
     act(() => result.current.setRange('2026-03-31', '2026-03-31'));
     expect(result.current.end).toBe('2026-03-31');
