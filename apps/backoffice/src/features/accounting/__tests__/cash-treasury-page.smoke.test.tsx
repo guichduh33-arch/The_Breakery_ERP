@@ -43,7 +43,7 @@ describe('CashTreasuryPage', () => {
     });
 
     render(<CashTreasuryPage />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/Undeposited/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Cash to deposit/i)).toBeInTheDocument());
     expect(screen.getByText(/Petty Cash/i)).toBeInTheDocument();
     expect(screen.getByText(/Small Money/i)).toBeInTheDocument();
   });

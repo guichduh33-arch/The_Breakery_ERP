@@ -107,7 +107,7 @@ n'existent pas dans l'enum :
 
 | Méthode | Mapping key | Compte |
 |---|---|---|
-| `cash` | `SALE_PAYMENT_CASH` | 1110 Cash on Hand |
+| `cash` | `SALE_PAYMENT_CASH` | 1110 Cash to deposit |
 | `qris`, `gopay`, `ovo`, `dana` | `SALE_PAYMENT_QRIS` | 1115 QRIS Clearing |
 | `card`, `edc` | `SALE_PAYMENT_DEBIT` (clé `SALE_PAYMENT_CREDIT_CARD` pointe aussi 1116) | 1116 Card Clearing |
 | `transfer` | `SALE_PAYMENT_TRANSFER` | 1112 Bank Mandiri |
@@ -139,8 +139,8 @@ SELECT code, name, account_class, is_active, is_postable, cash_flow_section
 
 | Code | Nom | Classe | Notes |
 |------|-----|--------|-------|
-| **1110** | Cash on Hand | 1 asset | Caisse shift ; `CASH_WALLET_UNDEPOSITED` |
-| **11101** | Undeposited Funds – Safe | 1 asset | Coffre physique (décision de Mamat du 2026-11-30) ; `CASH_WALLET_SAFE`, alimenté et vidé par les seuls mouvements de coffre ; code à 5 chiffres parce que 1110 à 1119 sont pris, le préfixe `111` le garde en trésorerie |
+| **1110** | Cash to deposit | 1 asset | Caisse shift ; `CASH_WALLET_UNDEPOSITED`. Nommé « Cash on Hand » jusqu'à la migration `20261130000004_finance_wording_account_names.sql` (décision de Mamat du 2026-11-30) |
+| **11101** | Safe | 1 asset | Coffre physique (décision de Mamat du 2026-11-30) ; nommé « Undeposited Funds – Safe » jusqu'à la même migration ; `CASH_WALLET_SAFE`, alimenté et vidé par les seuls mouvements de coffre ; code à 5 chiffres parce que 1110 à 1119 sont pris, le préfixe `111` le garde en trésorerie |
 | **1111** | Petty Cash | 1 asset | `CASH_WALLET_PETTY`, `EXPENSE_CASH_OUT` |
 | **1112** | Bank Mandiri (current account) | 1 asset | `CASH_MOVEMENT_BANK`, `SALE_PAYMENT_TRANSFER` (vente et règlement B2B par virement) ; `B2B_PAYMENT_BANK` n'est plus lue par aucun émetteur |
 | **1115** | Cash - QRIS Clearing | 1 asset | `SALE_PAYMENT_QRIS` |

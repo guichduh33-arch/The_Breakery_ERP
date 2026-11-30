@@ -92,7 +92,7 @@ beforeEach(() => {
 describe('Pb1ReportPage (smoke)', () => {
   it('renders the page heading and names the month', async () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: /PB1 Report/i, level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'PB1 (restaurant tax)', level: 1 })).toBeInTheDocument();
     expect(await screen.findByTestId('period-control')).toHaveTextContent('May 2026');
   });
 

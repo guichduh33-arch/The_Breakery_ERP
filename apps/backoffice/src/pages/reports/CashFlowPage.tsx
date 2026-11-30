@@ -199,7 +199,7 @@ export default function CashFlowPage(): JSX.Element {
 
   return (
     <ReportShell
-      title="Cash Flow Statement"
+      title="Cash flow"
       subtitle={meta}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}

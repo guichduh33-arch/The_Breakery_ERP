@@ -32,6 +32,7 @@ import { SignZReportModal } from '../../features/cash-register/components/SignZR
 import { VoidZReportModal } from '../../features/cash-register/components/VoidZReportModal.js';
 import { DateRangePicker } from '../../features/reports/components/DateRangePicker.js';
 import { useAuthStore } from '@/stores/authStore.js';
+import { zReportStatusLabel } from '@/features/accounting/utils/financeLabels.js';
 
 function formatDateTime(iso: string | null | undefined): string {
   if (iso === null || iso === undefined || iso === '') return '—';
@@ -170,7 +171,7 @@ export default function ZReportsListPage(): JSX.Element {
     {
       id: 'status',
       header: 'Status',
-      render: (r) => <Badge variant={statusBadgeVariant(r.status)}>{r.status}</Badge>,
+      render: (r) => <Badge variant={statusBadgeVariant(r.status)}>{zReportStatusLabel(r.status)}</Badge>,
     },
     {
       id: 'signed',
@@ -232,7 +233,7 @@ export default function ZReportsListPage(): JSX.Element {
   return (
     <div className="flex flex-col gap-[13px]">
       <PageHeader
-        title="Z-Reports"
+        title="Z-reports"
         subtitle="End-of-shift archives. Signing is irreversible — check the variance first. Retention: 7 years (Indonesia compliance)."
         actions={
           <>
@@ -252,13 +253,13 @@ export default function ZReportsListPage(): JSX.Element {
       <ListCounterStrip
         counters={counters}
         activeId={status}
-        ariaLabel="Z-Report status filters"
+        ariaLabel="Z-report status filters"
         data-testid="zreports-counters"
       />
 
       {error !== null && error !== undefined ? (
         <p className="text-sm text-danger" role="alert">
-          {error.message === '' ? 'Failed to load Z-Reports.' : error.message}
+          {error.message === '' ? 'Failed to load Z-reports.' : error.message}
         </p>
       ) : (
         <DataTable<ZReportListRow>
@@ -268,17 +269,17 @@ export default function ZReportsListPage(): JSX.Element {
           getRowKey={(r) => r.id}
           isLoading={isLoading}
           density="compact"
-          emptyTitle="No Z-Reports found"
+          emptyTitle="No Z-reports found"
           emptyDescription={
             status === 'all'
-              ? 'Z-Reports appear here once a shift is closed.'
-              : `No report in the “${status}” state for this period.`
+              ? 'Z-reports appear here once a shift is closed.'
+              : `No report in the “${zReportStatusLabel(status)}” state for this period.`
           }
           data-testid="zreports-table"
           footer={
             <span className="font-data text-xs text-text-muted tabular-nums">
               {rows.length} of {allRows.length}
-              {status !== 'all' && ` · ${status}`}
+              {status !== 'all' && ` · ${zReportStatusLabel(status)}`}
             </span>
           }
         />

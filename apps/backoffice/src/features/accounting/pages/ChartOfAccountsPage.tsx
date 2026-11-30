@@ -17,6 +17,8 @@ import { useUpdateAccountActive } from '@/features/accounting/hooks/useUpdateAcc
 import { useAuthStore } from '@/stores/authStore.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { AccountLedgerLink } from '@/features/accounting/components/AccountLedgerLink.js';
+import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
+import { ACCOUNT_TOGGLE_ERRORS, rpcErrorCopy } from '@/features/accounting/utils/rpcErrorCopy.js';
 
 const CLASS_LABELS: Record<number, string> = {
   1: 'Asset',
@@ -72,7 +74,8 @@ export default function ChartOfAccountsPage(): JSX.Element {
       { accountId: row.id, isActive: !row.is_active },
       {
         onSuccess: () => setConfirming(null),
-        onError: (err) => { setConfirming(null); setToggleError(err.message); },
+        // Lot F3 : le refus de la RPC se dit en phrase, jamais en code brut.
+        onError: (err) => { setConfirming(null); setToggleError(rpcErrorCopy(err.message, ACCOUNT_TOGGLE_ERRORS)); },
       },
     );
   }
@@ -139,7 +142,7 @@ export default function ChartOfAccountsPage(): JSX.Element {
           role="alert"
           className="rounded border border-red bg-red-soft px-3 py-2 text-sm text-red"
         >
-          Toggle failed: {toggleError}
+          The account could not be changed. {toggleError}
         </div>
       )}
 
@@ -186,7 +189,10 @@ export default function ChartOfAccountsPage(): JSX.Element {
                   </td>
                   <td className="px-3 py-2">{row.name}</td>
                   <td className="px-3 py-2 text-xs text-text-secondary">
-                    {CLASS_LABELS[row.account_class] ?? row.account_class}
+                    {/* Lot F3 : « COGS » est le seul sigle de la colonne ; il porte son glossaire. */}
+                    {row.account_class === 5
+                      ? <GlossaryTerm term="cogs" />
+                      : (CLASS_LABELS[row.account_class] ?? row.account_class)}
                   </td>
                   <td className="px-3 py-2 text-xs uppercase tracking-widest text-text-secondary">
                     {row.balance_type}

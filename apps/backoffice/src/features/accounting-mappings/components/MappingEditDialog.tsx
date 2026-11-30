@@ -88,9 +88,9 @@ export function MappingEditDialog({ open, initial, onClose }: MappingEditDialogP
       <DialogContent className="max-w-lg">
         <DialogTitle>Edit mapping: {initial.mapping_key}</DialogTitle>
         <DialogDescription>
-          Rewire this symbolic mapping key to a different posting account, or
-          deactivate it. Only postable + active accounts are listed. Every
-          change is logged in <code>audit_logs</code>.
+          Send this kind of operation to a different account, or turn the rule
+          off. Only active accounts that accept entries are listed. Every
+          change is kept in the audit log.
         </DialogDescription>
 
         <form onSubmit={onSubmit} className="space-y-4 mt-2">
@@ -130,7 +130,7 @@ export function MappingEditDialog({ open, initial, onClose }: MappingEditDialogP
               className={`h-4 w-4 ${FOCUS_RING}`}
             />
             <label htmlFor="is_active" className="text-sm">
-              Active (mapping is consulted by JE triggers)
+              Active (new journal entries use this account)
             </label>
           </div>
 

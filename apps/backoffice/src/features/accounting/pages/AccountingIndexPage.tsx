@@ -131,7 +131,7 @@ const TILES: Tile[] = [
   {
     to: '/backoffice/accounting/journal-entries',
     label: 'Journal entries',
-    description: 'Browse all JE history + post manual journal entries.',
+    description: 'Browse every journal entry and post manual ones.',
     icon: ClipboardList,
     permission: 'accounting.gl.read',
     Value: JournalValue,

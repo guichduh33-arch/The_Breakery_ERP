@@ -3,6 +3,7 @@
 import { Check, Circle, CircleDot } from 'lucide-react';
 import { formatDateTime } from '@breakery/utils';
 import { useExpenseApprovals } from '../hooks/useExpenseApprovals.js';
+import { roleLabel } from '@/features/accounting/utils/financeLabels.js';
 import type { ApprovalStep } from '../../settings/expense-thresholds/hooks/useExpenseThresholds.js';
 
 interface Props {
@@ -51,7 +52,8 @@ export function ApprovalTimeline({ expenseId, snapshot, autoApproved, currentSte
                 <div className="text-sm text-text-primary">
                   Step {idx + 1}: {step.label}
                 </div>
-                <div className="text-xs text-text-muted">{step.role_codes.join(', ')}</div>
+                {/* Lot F3 : le rôle se lit « Super admin », jamais `SUPER_ADMIN`. */}
+                <div className="text-xs text-text-muted">{step.role_codes.map((c) => roleLabel(c)).join(', ')}</div>
                 {approval && (
                   <div className="text-xs text-text-muted" data-testid={`timeline-approver-${idx}`}>
                     Approved by {approval.approver_name ?? 'unknown'} on{' '}

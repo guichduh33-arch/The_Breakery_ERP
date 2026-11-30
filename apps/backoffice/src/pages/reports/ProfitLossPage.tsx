@@ -222,7 +222,7 @@ export default function ProfitLossPage(): JSX.Element {
 
   return (
     <ReportShell
-      title="Profit & Loss"
+      title="Profit & loss"
       subtitle={meta}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Financial' }]}
       toolbar={toolbar}

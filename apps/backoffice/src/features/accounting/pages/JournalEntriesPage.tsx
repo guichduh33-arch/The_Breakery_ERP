@@ -1,6 +1,6 @@
 // apps/backoffice/src/features/accounting/pages/JournalEntriesPage.tsx
 // Session 26b / Wave 2.B — Journal entries cockpit page.
-// Gate route : accounting.gl.read ; "+ New manual JE" gated par accounting.je.create_manual.
+// Gate route : accounting.gl.read ; « New journal entry » gated par accounting.je.create_manual.
 
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Input, Select, useDebouncedValue } from '@breakery/ui';
@@ -16,7 +16,10 @@ import { isJournalEntryRef, useJournalEntry } from '@/features/accounting/hooks/
 import { useEntityNames } from '@/features/accounting/hooks/useEntityNames.js';
 import { usePostableAccounts } from '@/features/accounting/hooks/usePostableAccounts.js';
 import { collectUuids } from '@/features/accounting/utils/journalDescription.js';
-import { JOURNAL_SOURCE_OPTIONS, journalSourceLabel } from '@/features/accounting/utils/journalSources.js';
+import { JOURNAL_SOURCE_OPTIONS } from '@/features/accounting/utils/journalSources.js';
+import { formatAccountLabel, journalSourceLabel } from '@/features/accounting/utils/financeLabels.js';
+import type { GlossaryKey } from '@/features/accounting/utils/glossary.js';
+import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { ResolvedDescription } from '@/features/accounting/components/ResolvedDescription.js';
 import { JournalEntryDetailDrawer } from '@/features/accounting/components/JournalEntryDetailDrawer.js';
 import { CreateManualJEModal } from '@/features/accounting/components/CreateManualJEModal.js';
@@ -31,12 +34,12 @@ import { TOOLBAR_BTN_PRIMARY } from '@/components/toolbarButton.js';
 const fmt = formatCurrency;
 const num = (n: number): string => n.toLocaleString('id-ID');
 
-const JE_HEAD: readonly { label: string; right: boolean }[] = [
+const JE_HEAD: readonly { label: string; right: boolean; glossary?: GlossaryKey }[] = [
   { label: 'Date',        right: false },
   { label: 'Entry #',     right: false },
   { label: 'Description', right: false },
-  { label: 'Debit',       right: true  },
-  { label: 'Credit',      right: true  },
+  { label: 'Debit',       right: true, glossary: 'debit' },
+  { label: 'Credit',      right: true, glossary: 'credit' },
   { label: 'Source',      right: false },
 ];
 
@@ -223,7 +226,7 @@ export default function JournalEntriesPage(): JSX.Element {
               data-testid="je-new-btn"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden />
-              New manual JE
+              New journal entry
             </button>
             {!canCreate && <span id="je-create-reason" className="sr-only">{CREATE_JE_REASON}</span>}
           </>
@@ -274,7 +277,7 @@ export default function JournalEntriesPage(): JSX.Element {
             {JOURNAL_SOURCE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-            {sourceUnknown && <option value={sourceFilter}>{sourceFilter}</option>}
+            {sourceUnknown && <option value={sourceFilter}>{journalSourceLabel(sourceFilter)}</option>}
           </Select>
         </label>
         <label className="font-data font-semibold flex flex-col text-xs uppercase tracking-widest text-text-secondary">
@@ -287,7 +290,7 @@ export default function JournalEntriesPage(): JSX.Element {
           >
             <option value="">All accounts</option>
             {(accounts.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>{a.code} {a.name}</option>
+              <option key={a.id} value={a.id}>{formatAccountLabel(a.code, a.name)}</option>
             ))}
             {accountUnknown && <option value={accountFilter}>{accountFilter}</option>}
           </Select>
@@ -357,7 +360,13 @@ export default function JournalEntriesPage(): JSX.Element {
                       scope="col"
                       className={`px-3 py-2.5 font-data ${h.right ? 'text-right' : ''}`}
                     >
-                      <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                      {h.glossary === undefined
+                        ? <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                        : (
+                          <GlossaryTerm term={h.glossary}>
+                            <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                          </GlossaryTerm>
+                        )}
                     </th>
                   ))}
                 </tr>

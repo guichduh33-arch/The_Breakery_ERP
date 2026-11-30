@@ -113,7 +113,7 @@ beforeEach(() => {
 describe('ProfitLossPage (smoke)', () => {
   it('renders the heading and the Reports › Financial breadcrumb', () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: 'Profit & Loss', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Profit & loss', level: 1 })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(nav).toHaveTextContent('Reports');
     expect(nav).toHaveTextContent('Financial');

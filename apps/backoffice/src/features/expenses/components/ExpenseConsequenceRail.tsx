@@ -379,7 +379,7 @@ export function ExpenseConsequenceRail({
               Recent in this category
             </SectionLabel>
             <p className="text-xs text-text-muted" data-testid="expense-history-nocategory">
-              Pick a category to compare this amount with earlier expenses.
+              Pick an expense term to compare this amount with earlier expenses.
             </p>
           </div>
         ) : (

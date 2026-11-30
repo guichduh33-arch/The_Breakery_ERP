@@ -8,6 +8,7 @@ import { formatDateTimeShortWita } from '@breakery/utils';
 import { Lock, ChevronRight, CalendarCheck } from 'lucide-react';
 import { useFiscalPeriods, type FiscalPeriodRow } from '../hooks/useFiscalPeriods.js';
 import { fiscalPeriodLabel } from '../utils/fiscalPeriodLabel.js';
+import { fiscalPeriodStatusLabel } from '../utils/financeLabels.js';
 import { FiscalPeriodModal } from '../components/FiscalPeriodModal.js';
 import { AnnualCloseModal } from '../components/AnnualCloseModal.js';
 import { ReopenFiscalPeriodModal } from '../components/ReopenFiscalPeriodModal.js';
@@ -52,11 +53,12 @@ export default function SettingsAccountingPage(): JSX.Element {
       <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-text-muted">
         <span>Admin</span>
         <ChevronRight className="h-3 w-3 text-text-inert" aria-hidden />
-        <span className="text-text-secondary">Fiscal periods</span>
+        <span className="text-text-secondary">Period close</span>
       </nav>
 
       <PageHeader
-        title="Accounting settings"
+        // Lot F3 : titre = libellé du menu (« Period close »), comme le hub des réglages.
+        title="Period close"
         // `italic` retiré : l'italique n'est pas un rôle typographique de ce
         // thème (DESIGN.md § Typographie).
         subtitle="Manage fiscal periods (close, reopen, or lock for backdating prevention)"
@@ -123,7 +125,7 @@ export default function SettingsAccountingPage(): JSX.Element {
                     <span
                       className={`inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-semibold ${statusBadgeClass(row.status)}`}
                     >
-                      {row.status}
+                      {fiscalPeriodStatusLabel(row.status)}
                     </span>
                   </td>
                   {/* Le cran « ligne de table » du récapitulatif de dates.ts —

@@ -6,7 +6,7 @@ import { Sheet, SheetDescription } from '@breakery/ui';
 import { SheetContent, SheetHeader, SheetTitle } from '@/components/BackofficeUi.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
 import { formatCurrency, formatDate } from '@breakery/utils';
-import { journalSourceLabel } from '../utils/journalSources.js';
+import { humanizeCode, journalSourceLabel } from '../utils/financeLabels.js';
 import { useJournalEntryLines } from '../hooks/useJournalEntryLines.js';
 import type { JournalEntryRow } from '../hooks/useJournalEntries.js';
 import { useEntityNames } from '../hooks/useEntityNames.js';
@@ -28,7 +28,8 @@ const fmt = formatCurrency;
 
 // Lot F2 (audit Finance) — le tiroir rendait le statut brut (« posted »).
 // Valeurs de la contrainte CHECK de `journal_entries.status`, relue le
-// 2026-11-30 : draft, posted, locked. Une valeur inconnue s'affiche telle quelle.
+// 2026-11-30 : draft, posted, locked. Une valeur inconnue reçoit le repli
+// lisible du dictionnaire (lot F3), jamais le code brut.
 const STATUS_LABEL: Readonly<Record<string, string>> = {
   draft:  'Draft',
   posted: 'Posted',
@@ -93,7 +94,7 @@ export function JournalEntryDetailDrawer({
           ) : (
             <span>{entry.reference_type === null ? '—' : journalSourceLabel(entry.reference_type)}</span>
           )}
-          {' · '}Status: <span data-testid="je-drawer-status">{STATUS_LABEL[entry.status] ?? entry.status}</span>
+          {' · '}Status: <span data-testid="je-drawer-status">{STATUS_LABEL[entry.status] ?? humanizeCode(entry.status)}</span>
         </div>
 
         <div className="mt-6">

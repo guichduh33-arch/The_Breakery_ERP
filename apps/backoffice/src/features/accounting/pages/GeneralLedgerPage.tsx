@@ -21,7 +21,9 @@ import { JournalEntryLink } from '@/features/accounting/components/JournalEntryL
 import { ResolvedDescription } from '@/features/accounting/components/ResolvedDescription.js';
 import { useEntityNames } from '@/features/accounting/hooks/useEntityNames.js';
 import { collectUuids } from '@/features/accounting/utils/journalDescription.js';
-import { journalSourceLabel } from '@/features/accounting/utils/journalSources.js';
+import { formatAccountLabel, journalSourceLabel } from '@/features/accounting/utils/financeLabels.js';
+import type { GlossaryKey } from '@/features/accounting/utils/glossary.js';
+import { GlossaryTerm } from '@/features/accounting/components/GlossaryTerm.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { useAuthStore } from '@/stores/authStore.js';
@@ -35,13 +37,13 @@ const fmt = formatCurrency;
 // `toISOString()`, donc par l'UTC : entre minuit et 08 h WITA, la période
 // s'ouvrait la veille, et le premier du mois métier tombait au mois précédent.
 
-const GL_HEAD: readonly { label: string; right: boolean }[] = [
+const GL_HEAD: readonly { label: string; right: boolean; glossary?: GlossaryKey }[] = [
   { label: 'Date',            right: false },
   { label: 'Entry #',         right: false },
   { label: 'Description',     right: false },
   { label: 'Source',          right: false },
-  { label: 'Debit',           right: true  },
-  { label: 'Credit',          right: true  },
+  { label: 'Debit',           right: true, glossary: 'debit' },
+  { label: 'Credit',          right: true, glossary: 'credit' },
   { label: 'Running balance', right: true  },
 ];
 
@@ -149,7 +151,7 @@ export default function GeneralLedgerPage(): JSX.Element {
               .filter((a) => a.is_postable && a.is_active && (owner || !a.code.startsWith('114')))
               .map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.code} — {a.name}
+                  {formatAccountLabel(a.code, a.name)}
                 </option>
               ))}
           </select>
@@ -209,7 +211,13 @@ export default function GeneralLedgerPage(): JSX.Element {
                     scope="col"
                     className={`px-3 py-2.5 font-data ${h.right ? 'text-right' : ''}`}
                   >
-                    <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                    {h.glossary === undefined
+                      ? <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                      : (
+                        <GlossaryTerm term={h.glossary}>
+                          <SectionLabel as="span" size="xs">{h.label}</SectionLabel>
+                        </GlossaryTerm>
+                      )}
                   </th>
                 ))}
               </tr>
@@ -222,7 +230,7 @@ export default function GeneralLedgerPage(): JSX.Element {
                 {/* `font-semibold` REDIT le poids de la ligne : le style UA
                     d'un `<th>` est `bold` (700) et l'emporte sur le 600 hérité
                     du `<tr>` — la ligne serait sortie plus grasse qu'avant. */}
-                <th scope="row" colSpan={6} className="px-3 py-2 text-right font-semibold">Opening balance</th>
+                <th scope="row" colSpan={6} className="px-3 py-2 text-right font-semibold"><GlossaryTerm term="opening_balance" /></th>
                 <td className="whitespace-nowrap px-3 py-2 text-right font-data tabular-nums">{fmt(openingBalance)}</td>
               </tr>
               {accumulated.map((line, idx) => {

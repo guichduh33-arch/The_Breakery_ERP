@@ -1,7 +1,9 @@
 // apps/backoffice/src/features/accounting/components/CreateManualJEModal.tsx
-// Session 26b / Wave 2.C — Manual JE saisie OD modal (2-step stepper).
-//   Step 1 : header (description + entry_date)
-//   Step 2 : lines table (account picker + debit/credit + balance check + PIN)
+// Session 26b / Wave 2.C — saisie d'une écriture manuelle (OD), en deux étapes.
+//   Step 1 : en-tête (description + date)
+//   Step 2 : lignes (compte + débit/crédit + équilibre + PIN)
+// Lot F3 : l'écran ne dit plus « OD », « JE » ni `entry_date`, et les refus
+// de la RPC passent par `rpcErrorCopy` au lieu de s'afficher en code brut.
 
 import { useMemo, useState, type JSX } from 'react';
 import { Input, Dialog, DialogDescription } from '@breakery/ui';
@@ -11,6 +13,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { usePostableAccounts } from '../hooks/usePostableAccounts.js';
 import { useCreateManualJournalEntry, type ManualJELine } from '../hooks/useCreateManualJournalEntry.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { formatAccountLabel } from '../utils/financeLabels.js';
+import { MANUAL_ENTRY_ERRORS, rpcErrorCopy } from '../utils/rpcErrorCopy.js';
 
 interface DraftLine {
   key:         string;
@@ -87,7 +91,7 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
       return;
     }
     if (!entryDate) {
-      setError('Entry date is required.');
+      setError('Pick the date of the entry.');
       return;
     }
     setStep(2);
@@ -113,11 +117,7 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
       { description: description.trim(), entry_date: entryDate, lines: rpcLines, manager_pin: pin },
       {
         onSuccess: () => onClose(),
-        onError:   (e) => setError(
-          e.message.includes('period_undefined')
-            ? 'No fiscal period covers this date — run the annual close to seed the next year.'
-            : e.message,
-        ),
+        onError:   (e) => setError(rpcErrorCopy(e.message, MANUAL_ENTRY_ERRORS)),
       },
     );
   }
@@ -128,7 +128,7 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
         <DialogHeader>
           <DialogTitle>New manual journal entry</DialogTitle>
           <DialogDescription>
-            Step {step} of 2 — {step === 1 ? 'header' : 'lines + PIN'}
+            Step {step} of 2 — {step === 1 ? 'what and when' : 'accounts, amounts and PIN'}
           </DialogDescription>
         </DialogHeader>
 
@@ -188,7 +188,7 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                           <option value="">— select —</option>
                           {(accounts.data ?? []).map((a) => (
                             <option key={a.id} value={a.id}>
-                              {a.code} — {a.name}
+                              {formatAccountLabel(a.code, a.name)}
                             </option>
                           ))}
                         </select>
