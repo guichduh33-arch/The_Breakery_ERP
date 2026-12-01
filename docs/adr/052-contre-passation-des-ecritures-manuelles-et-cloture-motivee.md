@@ -114,3 +114,11 @@ appliquées en dev. Tests pgTAP exécutés sur dev : `reverse_manual_je.test.sql
 `reopen_fiscal_period.test.sql` 20 sur 20. Suite back-office : 3 119 tests
 passés. Aucun parcours fait dans un navigateur. Rien n'est publié en
 production à cette date.
+
+Relevé du 2026-12-01, de 17 h 00 à 18 h 35 (UTC+8), en production. Code
+fusionné par la PR #810 (`7da06b2d`). Partie additive appliquée : les trois
+nouvelles fonctions ont le même `md5` et les mêmes droits qu'en dev. Back-office
+`7da06b2d` publié ; le bundle servi appelle les nouvelles versions et plus les
+anciennes. `close_fiscal_period_v2` et `reopen_fiscal_period_v1` retirées
+ensuite. Aucune contre-passation, aucun verrouillage et aucune réouverture faits
+en production. Preuves datées : `docs/runbooks/etat-environnements.md`.

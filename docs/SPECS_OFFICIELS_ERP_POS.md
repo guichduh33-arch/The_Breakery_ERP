@@ -922,6 +922,8 @@ ADR-052).
 **FAIT** — Développé en dev le 2026-12-01 (ADR-052) : motif exigé au
 verrouillage et à la réouverture, auteurs et motif affichés sur l'écran des
 périodes. Non publié en production à cette date.
+**FAIT** — Livré en production le 2026-12-01 (back-office `7da06b2d`). Les
+anciennes versions sans motif obligatoire sont retirées de la base.
 
 **RÈGLE** — Une écriture de type manuel se contre-passe : datée du jour en
 période ouverte, sous le droit de création des écritures manuelles, le PIN et
@@ -933,6 +935,8 @@ Mamat du 2026-12-01, ADR-052).
 **FAIT** — Développée en dev le 2026-12-01 (ADR-052) : action « Reverse entry »
 du détail d'une écriture, sous PIN et motif, liens entre l'originale et sa
 contre-passation. Non publiée en production à cette date.
+**FAIT** — Livrée en production le 2026-12-01 (back-office `7da06b2d`). Aucune
+contre-passation n'y a encore été faite à cette date.
 
 ### 11.6 Dépenses
 
