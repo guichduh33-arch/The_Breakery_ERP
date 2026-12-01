@@ -106,3 +106,11 @@ lecture seule sur la production :
 ## Bilan factuel
 
 Relevé du 2026-12-01 : décision prise, rien n'est développé.
+
+Relevé du 2026-12-01, sur la base de développement seulement. Migrations
+`20261201000001_reverse_manual_je.sql` et `20261201000002_fiscal_period_reasons.sql`
+appliquées en dev. Tests pgTAP exécutés sur dev : `reverse_manual_je.test.sql`
+28 sur 28, `fiscal_period_lock_reason.test.sql` 11 sur 11,
+`reopen_fiscal_period.test.sql` 20 sur 20. Suite back-office : 3 119 tests
+passés. Aucun parcours fait dans un navigateur. Rien n'est publié en
+production à cette date.

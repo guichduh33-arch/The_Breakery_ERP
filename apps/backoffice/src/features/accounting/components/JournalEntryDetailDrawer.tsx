@@ -13,6 +13,7 @@ import { useEntityNames } from '../hooks/useEntityNames.js';
 import { useJeSourceTarget } from '../hooks/useJeSourceTarget.js';
 import { collectUuids } from '../utils/journalDescription.js';
 import { ResolvedDescription } from './ResolvedDescription.js';
+import { JournalEntryReversalSection } from './JournalEntryReversalSection.js';
 import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
 import { canOpenDrilldown } from '@/features/reports/utils/drilldownPermission.js';
 import { useAuthStore } from '@/stores/authStore.js';
@@ -97,6 +98,14 @@ export function JournalEntryDetailDrawer({
           )}
           {' · '}Status: <span data-testid="je-drawer-status">{STATUS_LABEL[entry.status] ?? humanizeCode(entry.status)}</span>
         </div>
+
+        {/* ADR-052 : lien de contre-passation dans les deux sens, et le geste
+            « Reverse entry » sur une écriture manuelle qui l'admet. */}
+        <JournalEntryReversalSection
+          key={entry.id}
+          entry={entry}
+          lines={lines.isSuccess ? lines.data : undefined}
+        />
 
         <div className="mt-6">
           {lines.isLoading && <p className="text-sm text-text-secondary">Loading lines…</p>}

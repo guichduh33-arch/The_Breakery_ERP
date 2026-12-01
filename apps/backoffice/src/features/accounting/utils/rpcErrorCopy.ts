@@ -13,6 +13,9 @@
 // période `check_fiscal_period_open` (`fiscal_guard_fail_closed`), la
 // vérification de PIN `_verify_pin_with_lockout` (`pin_login_atomic`) et
 // `update_account_active_v1` (`guard_account_1151_reactivation…`).
+// ADR-052 (2026-12-01) : codes de la contre-passation manuelle et des motifs de
+// période, relus dans les migrations `reverse_manual_je` et
+// `fiscal_period_reasons`.
 
 export type ErrorCopyTable = Readonly<Record<string, string>>;
 
@@ -47,6 +50,39 @@ export const PERIOD_CLOSE_ERRORS: ErrorCopyTable = {
   period_not_found:      'This period no longer exists. Refresh the page.',
   period_already_closed: 'This period is already closed. Refresh the page.',
   period_already_locked: 'This period is already locked. Refresh the page.',
+  reason_required:       'Give a reason for locking the period, between 3 and 500 characters.',
+};
+
+/** Réouverture de période (famille `reopen_fiscal_period`) : propriétaire seul, motif obligatoire. */
+export const PERIOD_REOPEN_ERRORS: ErrorCopyTable = {
+  ...COMMON,
+  pin_required:               'PIN must be exactly 6 digits.',
+  forbidden:                  'Only the business owner can reopen a period.',
+  period_id_required:         'Pick a period.',
+  period_not_found:           'This period no longer exists. Refresh the page.',
+  period_locked_irreversible: 'This period is locked. A locked period cannot be reopened.',
+  period_not_closed:          'This period is not closed. Refresh the page.',
+  fiscal_year_already_closed: 'The fiscal year of this period is already closed. It cannot be reopened.',
+  reason_required:            'Give a reason for reopening, between 3 and 500 characters.',
+};
+
+/**
+ * Contre-passation d'une écriture manuelle (famille `reverse_manual_je`). Elle
+ * est datée du jour : un refus de période parle du jour, pas d'une date choisie.
+ */
+export const REVERSAL_ERRORS: ErrorCopyTable = {
+  ...COMMON,
+  period_undefined:               'No fiscal period covers today, so the reversal cannot be dated. Run the annual close to prepare the year.',
+  period_locked:                  'Today falls in a closed or locked period, so the reversal cannot be dated today. Ask the owner to reopen the current period.',
+  invalid_request:                'This entry could not be identified. Refresh the page.',
+  invalid_response:               'The server answer could not be read. Refresh the page to check whether the entry was reversed.',
+  reason_required:                'Give a reason for the reversal, between 3 and 500 characters.',
+  journal_entry_not_found:        'This entry no longer exists. Refresh the page.',
+  not_manual_entry:               'Only manual entries can be reversed here. Correct this entry from the screen that posted it.',
+  journal_entry_not_posted:       'Only posted entries can be reversed.',
+  reversal_not_reversible:        'This entry is itself a reversal. It cannot be reversed.',
+  journal_entry_already_reversed: 'This entry has already been reversed. Refresh the page.',
+  bank_period_finalized:          'The bank reconciliation covering today is finalized for an account of this entry. The reversal would change it.',
 };
 
 export const ACCOUNT_TOGGLE_ERRORS: ErrorCopyTable = {

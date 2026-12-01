@@ -14,6 +14,11 @@ import { formatCurrency } from '@breakery/utils';
 import { accountRefLabel, type AccountRef } from '../utils/accountRefs.js';
 
 export interface ConsequenceRow {
+  /**
+   * Clé de rendu quand rôle et compte ne suffisent pas à distinguer deux lignes
+   * (ADR-052 : une écriture manuelle peut porter deux lignes du même compte).
+   */
+  id?: string;
   /** Rôle du compte dans le geste : « From », « To », « Charged to », « Paid from »… */
   role: string;
   account: AccountRef;
@@ -45,7 +50,7 @@ export function ConsequencePanel({ rows, footnote = DEFAULT_FOOTNOTE, testId = '
             ? null
             : row.balanceBefore + signed;
           return (
-            <div key={`${row.role}-${row.account.code ?? row.account.name}`} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3">
+            <div key={row.id ?? `${row.role}-${row.account.code ?? row.account.name}`} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3">
               <dt className="font-data text-xs font-semibold uppercase tracking-widest text-text-secondary">{row.role}</dt>
               <dd className="min-w-0 text-text-primary">{accountRefLabel(row.account)}</dd>
               <dd className="text-right font-data tabular-nums text-text-primary">

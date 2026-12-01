@@ -2777,6 +2777,7 @@ export type Database = {
           closed_by: string | null
           created_at: string
           id: string
+          lock_reason: string | null
           locked_at: string | null
           locked_by: string | null
           notes: string | null
@@ -2790,6 +2791,7 @@ export type Database = {
           closed_by?: string | null
           created_at?: string
           id?: string
+          lock_reason?: string | null
           locked_at?: string | null
           locked_by?: string | null
           notes?: string | null
@@ -2803,6 +2805,7 @@ export type Database = {
           closed_by?: string | null
           created_at?: string
           id?: string
+          lock_reason?: string | null
           locked_at?: string | null
           locked_by?: string | null
           notes?: string | null
@@ -8878,6 +8881,15 @@ export type Database = {
         }
         Returns: Json
       }
+      reverse_manual_je_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_je_id: string
+          p_manager_pin: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       revert_production_v5: {
         Args: { p_production_id: string; p_reason: string }
         Returns: Json
@@ -9675,8 +9687,13 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      close_fiscal_period_v2: {
-        Args: { p_lock?: boolean; p_manager_pin: string; p_period_id: string }
+      close_fiscal_period_v3: {
+        Args: {
+          p_lock?: boolean
+          p_manager_pin: string
+          p_period_id: string
+          p_reason?: string
+        }
         Returns: Json
       }
       close_fiscal_year_v3: {
@@ -11076,8 +11093,8 @@ export type Database = {
         Args: { p_product_id: string }
         Returns: string
       }
-      reopen_fiscal_period_v1: {
-        Args: { p_manager_pin: string; p_period_id: string; p_reason?: string }
+      reopen_fiscal_period_v2: {
+        Args: { p_manager_pin: string; p_period_id: string; p_reason: string }
         Returns: Json
       }
       reorder_categories_v2: {

@@ -44,6 +44,14 @@ export interface JournalEntryRow {
    * de la liste. Absent sur la lecture unitaire (`useJournalEntry`).
    */
   accounts?: JournalAccountSummary;
+  /**
+   * ADR-052 — lien de contre-passation, lu dans `metadata` : `reverses` sur
+   * une contre-passation (id de l'originale), `reversed_by` sur l'originale
+   * (id de sa contre-passation). `null` = lu et absent ; `undefined` = non lu
+   * (ligne construite ailleurs) — l'écran ne propose alors aucun geste.
+   */
+  reverses?:    string | null;
+  reversed_by?: string | null;
 }
 
 /** Codes des comptes débités et crédités d'une écriture, sans doublon, triés. */
@@ -106,8 +114,11 @@ export const JOURNAL_ENTRIES_KEY = ['accounting', 'journal-entries'] as const;
 export const JOURNAL_ENTRIES_PAGE_SIZE = 100;
 
 /** Colonnes d'une écriture — partagées avec la lecture unitaire (`useJournalEntry`). */
+// ADR-052 : les deux clés de lien sont extraites du JSON côté serveur (`->>`),
+// pas la colonne `metadata` entière — une écriture d'import peut y porter un
+// contexte volumineux, et la liste en charge cent par page.
 export const JOURNAL_ENTRY_COLUMNS =
-  'id, entry_number, entry_date, description, reference_type, reference_id, status, total_debit, total_credit, created_at';
+  'id, entry_number, entry_date, description, reference_type, reference_id, status, total_debit, total_credit, created_at, reverses:metadata->>reverses, reversed_by:metadata->>reversed_by';
 
 // Le curseur part dans une expression `or=` de PostgREST, qui est du TEXTE :
 // une valeur porteuse de `,` `.` `(` `)` en changerait le sens. Les deux

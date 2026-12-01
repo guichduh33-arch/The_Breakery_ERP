@@ -2,7 +2,10 @@
 //
 // Session 26b / Wave 5 — smoke for FiscalPeriodModal.
 //   T1 — Modal requires PIN (6 digits) before RPC fires.
-//   T2 — Submit calls close_fiscal_period_v2 with p_lock=true when checkbox is ticked.
+//   T2 — Submit calls close_fiscal_period_v3 with p_lock=true and the reason.
+//   T3 — Opened from Lock on a closed period, it starts in lock mode.
+//   T4 — ADR-052 : locking without a reason keeps Next disabled and says why.
+//   T5 — ADR-052 : a plain close sends no reason.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -83,7 +86,7 @@ describe('FiscalPeriodModal (S26b Wave 5)', () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it('T2 — submit calls close_fiscal_period_v2 with p_lock=true when checkbox ticked', async () => {
+  it('T2 — submit calls close_fiscal_period_v3 with p_lock=true and the trimmed reason', async () => {
     renderModal();
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: /April 2026/i })).not.toBeNull();
@@ -92,21 +95,23 @@ describe('FiscalPeriodModal (S26b Wave 5)', () => {
     fireEvent.change(screen.getByTestId('fp-modal-period-select'),
       { target: { value: 'p1' } });
     fireEvent.click(screen.getByTestId('fp-modal-lock-checkbox'));
+    fireEvent.change(screen.getByTestId('fp-modal-reason'), { target: { value: '  Audit filed ' } });
     fireEvent.click(screen.getByTestId('fp-modal-next'));
 
     await waitFor(() => {
       expect(screen.queryByTestId('fp-modal-pin')).not.toBeNull();
     });
+    expect(screen.getByTestId('fp-modal-reason-recap')).toHaveTextContent('Reason: Audit filed');
     fireEvent.change(screen.getByTestId('fp-modal-pin'), { target: { value: '123456' } });
     fireEvent.click(screen.getByTestId('fp-modal-submit'));
 
     await waitFor(() => {
-      expect(mockRpc).toHaveBeenCalledWith('close_fiscal_period_v2',
-        expect.objectContaining({
-          p_period_id: 'p1',
-          p_manager_pin: '123456',
-          p_lock: true,
-        }));
+      expect(mockRpc).toHaveBeenCalledWith('close_fiscal_period_v3', {
+        p_period_id: 'p1',
+        p_manager_pin: '123456',
+        p_lock: true,
+        p_reason: 'Audit filed',
+      });
     });
   });
 
@@ -123,7 +128,48 @@ describe('FiscalPeriodModal (S26b Wave 5)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: /March 2026/i })).not.toBeNull();
     });
+    fireEvent.change(screen.getByTestId('fp-modal-reason'), { target: { value: 'Year audited' } });
     fireEvent.click(screen.getByTestId('fp-modal-next'));
     await waitFor(() => expect(screen.queryByTestId('fp-modal-pin')).not.toBeNull());
+  });
+
+  it('T4 — locking without a reason keeps Next disabled and says why', () => {
+    render(
+      <QueryClientProvider client={newClient()}>
+        <FiscalPeriodModal onClose={() => undefined} initialPeriodId="p2" initialLock />
+      </QueryClientProvider>,
+    );
+    const next = screen.getByTestId('fp-modal-next');
+    expect(next).toBeDisabled();
+    expect(screen.getByTestId('fp-modal-reason-hint')).toHaveTextContent(/reason of 3 to 500 characters/i);
+    expect(next).toHaveAttribute('aria-describedby', 'fp-modal-reason-hint');
+
+    // Deux caractères utiles ne suffisent pas : le serveur en exige 3 après trim.
+    fireEvent.change(screen.getByTestId('fp-modal-reason'), { target: { value: '  ab  ' } });
+    expect(next).toBeDisabled();
+    fireEvent.click(next);
+    expect(screen.queryByTestId('fp-modal-pin')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('fp-modal-reason'), { target: { value: 'abc' } });
+    expect(next).toBeEnabled();
+    expect(screen.queryByTestId('fp-modal-reason-hint')).toBeNull();
+  });
+
+  it('T5 — a plain close asks for no reason and sends none', async () => {
+    renderModal();
+    await waitFor(() => {
+      expect(screen.queryByRole('option', { name: /April 2026/i })).not.toBeNull();
+    });
+    fireEvent.change(screen.getByTestId('fp-modal-period-select'), { target: { value: 'p1' } });
+    expect(screen.queryByTestId('fp-modal-reason')).toBeNull();
+    fireEvent.click(screen.getByTestId('fp-modal-next'));
+    await waitFor(() => expect(screen.queryByTestId('fp-modal-pin')).not.toBeNull());
+    fireEvent.change(screen.getByTestId('fp-modal-pin'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByTestId('fp-modal-submit'));
+    await waitFor(() => {
+      expect(mockRpc).toHaveBeenCalledWith('close_fiscal_period_v3', {
+        p_period_id: 'p1', p_manager_pin: '123456', p_lock: false,
+      });
+    });
   });
 });

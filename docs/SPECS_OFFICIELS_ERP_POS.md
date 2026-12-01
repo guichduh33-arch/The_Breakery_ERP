@@ -919,6 +919,9 @@ simple du mois n'en exige pas. L'écran des périodes montre qui a clôturé ou
 verrouillé chaque période, et quand (décisions de Mamat du 2026-12-01,
 ADR-052).
 **À LIVRER** — Le motif obligatoire et l'affichage des auteurs.
+**FAIT** — Développé en dev le 2026-12-01 (ADR-052) : motif exigé au
+verrouillage et à la réouverture, auteurs et motif affichés sur l'écran des
+périodes. Non publié en production à cette date.
 
 **RÈGLE** — Une écriture de type manuel se contre-passe : datée du jour en
 période ouverte, sous le droit de création des écritures manuelles, le PIN et
@@ -927,6 +930,9 @@ contre-passe qu'une fois ; une contre-passation ne se contre-passe pas. Une
 écriture d'un flux métier se corrige par le geste de ce flux (décisions de
 Mamat du 2026-12-01, ADR-052).
 **À LIVRER** — La contre-passation des écritures manuelles.
+**FAIT** — Développée en dev le 2026-12-01 (ADR-052) : action « Reverse entry »
+du détail d'une écriture, sous PIN et motif, liens entre l'originale et sa
+contre-passation. Non publiée en production à cette date.
 
 ### 11.6 Dépenses
 
