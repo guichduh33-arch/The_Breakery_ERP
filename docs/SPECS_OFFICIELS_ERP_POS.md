@@ -905,12 +905,28 @@ postés avant lui restent crédités au `1110`.
 **FAIT** — Statuts `draft`, `open`, `closed`, `locked`. Il n'existe pas de
 `pending_closure`. Le contrôle de période est appelé par **tous** les émetteurs,
 **y compris l'écriture de vente** : clôturer le mois en cours **arrête la
-caisse**, et aucune fonction ne peut rouvrir une période. 24 périodes, **toutes
-ouvertes**, jusqu'au 2027-12-31.
+caisse**. 24 périodes, **toutes ouvertes**, jusqu'au 2027-12-31 (relevé de
+production du 2026-12-01).
 
 **RÈGLE** — Une réouverture de période doit exister, réservée au propriétaire,
 sous PIN et tracée.
-**À LIVRER** — Cette réouverture, **avant** toute première clôture.
+**FAIT** — Livrée par le lot `S1-03` (famille `reopen_fiscal_period`), présente
+en production au 2026-12-01 : propriétaire seul, sous PIN, tracée. Une période
+verrouillée, ou d'un exercice clôturé, ne se rouvre pas.
+
+**RÈGLE** — Verrouiller une période et la rouvrir exigent un motif ; la clôture
+simple du mois n'en exige pas. L'écran des périodes montre qui a clôturé ou
+verrouillé chaque période, et quand (décisions de Mamat du 2026-12-01,
+ADR-052).
+**À LIVRER** — Le motif obligatoire et l'affichage des auteurs.
+
+**RÈGLE** — Une écriture de type manuel se contre-passe : datée du jour en
+période ouverte, sous le droit de création des écritures manuelles, le PIN et
+un motif. Une écriture ne se
+contre-passe qu'une fois ; une contre-passation ne se contre-passe pas. Une
+écriture d'un flux métier se corrige par le geste de ce flux (décisions de
+Mamat du 2026-12-01, ADR-052).
+**À LIVRER** — La contre-passation des écritures manuelles.
 
 ### 11.6 Dépenses
 
