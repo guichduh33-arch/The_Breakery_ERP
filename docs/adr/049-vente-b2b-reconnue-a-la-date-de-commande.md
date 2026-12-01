@@ -3,7 +3,8 @@
 Date : 2026-11-26
 
 Statut : décision de Mamat du 2026-11-26, prise pendant la vérification d'une
-critique du journal de caisse.
+critique du journal de caisse. Décision 1 remplacée par ADR-053 le 2026-12-02
+(vente B2B à la date de livraison) ; décisions 2 et 3 toujours en vigueur.
 
 ## Contexte
 
