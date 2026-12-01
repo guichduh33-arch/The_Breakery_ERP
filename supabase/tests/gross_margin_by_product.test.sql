@@ -235,12 +235,12 @@ BEGIN
   VALUES ('GM Test Product B2B', 'GM-TEST-B2B', v_cat, 5000, 'pcs', 2000)
   RETURNING id INTO v_prod;
 
-  -- ADR-049 : une vente B2B compte au jour de sa commande (`created_at`),
-  -- soldée ou non. La commande est passée et soldée le même jour de la fenêtre.
+  -- ADR-053 : une vente B2B compte au jour de sa livraison (`b2b_delivered_at`),
+  -- soldée ou non. La commande est passée, livrée et soldée le même jour de la fenêtre.
   INSERT INTO orders (order_number, order_type, status, customer_id, subtotal, tax_amount, total,
-                       created_via, created_at, paid_at)
+                       created_via, created_at, paid_at, b2b_delivered_at)
   VALUES ('GM-TEST-ORD-B2B', 'b2b', 'paid', v_cust, 10000, 0, 10000, 'pos',
-          '2031-03-18 09:00:00+00', '2031-03-18 10:00:00+00')
+          '2031-03-18 09:00:00+00', '2031-03-18 10:00:00+00', '2031-03-18 09:30:00+00')
   RETURNING id INTO v_ord;
   INSERT INTO order_items (order_id, product_id, name_snapshot, unit_price, quantity, line_total)
   VALUES (v_ord, v_prod, 'GM Test Product B2B', 5000, 2, 10000);

@@ -104,10 +104,10 @@ BEGIN
             now(), v_profile, 'S63 test void')
     RETURNING id INTO v_o3;
 
-  -- o4 : b2b_pending, 88 000, commandée maintenant, pas de paid_at -> comptée
-  --      AUJOURD'HUI, au jour de sa commande (ADR-049), sans ligne ni client
-  INSERT INTO orders (order_number, order_type, status, subtotal, tax_amount, total, created_via)
-    VALUES ('#S63O4', 'b2b', 'b2b_pending', 88000, 0, 88000, 'pos')
+  -- o4 : b2b_pending, 88 000, commandée et livrée maintenant, pas de paid_at ->
+  --      comptée AUJOURD'HUI, au jour de sa livraison (ADR-053), sans ligne ni client
+  INSERT INTO orders (order_number, order_type, status, subtotal, tax_amount, total, created_via, b2b_delivered_at)
+    VALUES ('#S63O4', 'b2b', 'b2b_pending', 88000, 0, 88000, 'pos', now())
     RETURNING id INTO v_o4;
 
   -- o5 : payée il y a 2 jours, 40 000 -> visible dans revenue_30d[day-2], pas dans les KPIs du jour
@@ -139,7 +139,7 @@ BEGIN
 
   -- ── Assertions (delta) ────────────────────────────────────────────────
   -- T1 : net du jour = +50k +30k (o2 compte AUJOURD'HUI malgré le bord UTC)
-  --      +88k (o4 B2B impayée, au jour de sa commande — ADR-049) -10k refund ;
+  --      +88k (o4 B2B impayée, au jour de sa livraison — ADR-053) -10k refund ;
   --      o3 voided (99k) invisible.
   INSERT INTO _r SELECT 'T01_revenue_today_net_delta_158k',
     (v_after->'kpis'->'net_revenue'->>'value')::numeric
@@ -156,15 +156,19 @@ BEGIN
     (v_after->'kpis'->'customers'->>'value')::int
       - (v_before->'kpis'->'customers'->>'value')::int = 1;
   -- T5 : avg_basket = recalcul indépendant brut/commandes sur la table orders,
-  --      avec la date de vente de l'ADR-049 (B2B à la commande, ardoise à
-  --      outstanding_at, sinon au paiement).
+  --      avec la date de vente de l'ADR-053 (B2B à la livraison, importée sans
+  --      livraison à la commande, non livrée absente ; ardoise à outstanding_at,
+  --      sinon au paiement).
   INSERT INTO _r SELECT 'T05_avg_basket_matches_orders_table',
     (v_after->'kpis'->'avg_basket'->>'value')::numeric = (
       SELECT ROUND(SUM(o.total) / COUNT(*), 2) FROM orders o
        WHERE o.voided_at IS NULL AND o.status <> 'voided'
-         AND (o.outstanding_at IS NOT NULL OR o.status IN ('paid','completed')
-              OR (o.order_type = 'b2b' AND o.status = 'b2b_pending'))
-         AND (((CASE WHEN o.order_type = 'b2b' THEN o.created_at
+         AND ((o.order_type = 'b2b'
+               AND (o.b2b_delivered_at IS NOT NULL OR o.created_via = 'import')
+               AND (o.outstanding_at IS NOT NULL OR o.status IN ('paid','completed','b2b_pending')))
+              OR (o.order_type <> 'b2b'
+               AND (o.outstanding_at IS NOT NULL OR o.status IN ('paid','completed'))))
+         AND (((CASE WHEN o.order_type = 'b2b' THEN COALESCE(o.b2b_delivered_at, o.created_at)
                      WHEN o.outstanding_at IS NOT NULL THEN o.outstanding_at
                      ELSE COALESCE(o.paid_at, o.created_at) END) AT TIME ZONE v_tz))::date = v_today);
   -- T6/T7 : série 30 j continue, bornée à aujourd'hui
@@ -184,14 +188,14 @@ BEGIN
   --   passerait à 13:00 et échouerait au nightly (20:16 UTC = 04:16 à Makassar).
   SELECT MIN((e->>'hour')::int), MAX((e->>'hour')::int) INTO v_h_min, v_h_max
     FROM jsonb_array_elements(v_after->'hourly_sales') e;
-  --   o4 (B2B impayée) entre aussi dans la série, à l'heure de sa commande
-  --   (ADR-049) : seedée à `now()`, elle tombe dans la fenêtre en journée. L'heure
+  --   o4 (B2B impayée) entre aussi dans la série, à l'heure de sa livraison
+  --   (ADR-053) : livrée à `now()`, elle tombe dans la fenêtre en journée. L'heure
   --   de chaque commande suit donc la même date de vente que T05.
   INSERT INTO _r SELECT 'T11_hourly_covers_business_window_only',
     v_hour_a - v_hour_b = (
       SELECT COALESCE(SUM(o.total), 0) FROM orders o
        WHERE o.order_number IN ('#S63O1', '#S63O2', '#S63O4')
-         AND EXTRACT(HOUR FROM ((CASE WHEN o.order_type = 'b2b' THEN o.created_at
+         AND EXTRACT(HOUR FROM ((CASE WHEN o.order_type = 'b2b' THEN o.b2b_delivered_at
                                       ELSE o.paid_at END) AT TIME ZONE v_tz))::int
              BETWEEN v_h_min AND v_h_max);
   -- T11b : et la fenêtre exclut bien quelque chose, sinon T11 se vérifierait
