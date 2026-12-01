@@ -1151,11 +1151,17 @@ depuis le 2026-11-18, en dev et en production.
 
 **RÈGLE** — Une vente entre dans les rapports de ventes à une seule date :
 l'ardoise de caisse au jour de l'ardoise, la vente de caisse payée au jour du
-paiement, la vente B2B au jour de la commande, qu'elle soit impayée ou soldée.
-Le rapport PB1 garde la règle antérieure pour le B2B, hors PB1
-([ADR-049](adr/049-vente-b2b-reconnue-a-la-date-de-commande.md)).
-**FAIT** — Livré en production le 2026-11-27 (PR #781). Preuves datées dans le
+paiement, la vente B2B au jour de sa livraison, qu'elle soit impayée ou soldée.
+Une vente B2B pas encore livrée n'y entre pas ; une commande B2B importée sans
+suivi de livraison garde sa date de commande. L'écriture comptable B2B garde sa
+date de commande. Le rapport PB1 garde la règle antérieure pour le B2B, hors PB1
+([ADR-049](adr/049-vente-b2b-reconnue-a-la-date-de-commande.md),
+[ADR-053](adr/053-vente-b2b-reconnue-a-la-date-de-livraison.md)).
+**FAIT** — La règle de l'ADR-049 (B2B à la date de commande) est en production
+depuis le 2026-11-27 (PR #781). Preuves datées dans le
 [runbook des environnements](runbooks/etat-environnements.md).
+**À LIVRER** — La date de livraison de l'ADR-053 (migration
+`20261202000001_b2b_sales_recognized_at_delivery_date.sql`).
 **OUVERT** — La base taxable du rapport PB1 inclut le sous-total des commandes
 B2B soldées, alors que l'ADR-040 les met hors PB1 : décision fiscale à prendre.
 

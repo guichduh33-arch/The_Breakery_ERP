@@ -24,6 +24,11 @@
 --   T11 : get_pb1_report_v8 lit la copie figée, jamais la projection partagée
 --   T12 : get_pb1_report_v8 rend la base taxable de la copie figée (B2B impayée exclue)
 --
+-- ADR-053 remplace la règle B2B de l'ADR-049 : la vente B2B compte à sa date de
+-- livraison. Les commandes B2B de cette fixture sont livrées le jour de leur
+-- commande, donc T1 et T2 restent vrais ; la nouvelle règle est prouvée par
+-- `b2b_sales_recognized_at_delivery_date.test.sql`.
+--
 -- Lancé via mcp execute_sql : le verdict sort par RAISE EXCEPTION si un test échoue,
 -- et le ROLLBACK final nettoie la fixture.
 
@@ -50,12 +55,12 @@ DO $$ BEGIN
   END IF;
 END $$;
 
-INSERT INTO public.orders(id,order_number,order_type,status,subtotal,tax_amount,total,created_at,paid_at,voided_at,voided_by,void_reason,outstanding_at,customer_id,session_id,served_by)
-SELECT b2b_pending,'PGTAP-B2R-1','b2b'::order_type,'b2b_pending'::order_status,1000,0,1000,d_order,NULL::timestamptz,NULL::timestamptz,NULL::uuid,NULL::text,NULL::timestamptz,customer_id,NULL::uuid,owner_id FROM b2r_ctx UNION ALL
-SELECT b2b_paid,  'PGTAP-B2R-2','b2b','paid',       2000,0,2000,d_order,d_paid,NULL,NULL,NULL,NULL,customer_id,NULL::uuid,owner_id FROM b2r_ctx UNION ALL
-SELECT b2b_voided,'PGTAP-B2R-3','b2b','voided',     3000,0,3000,d_order,NULL,d_paid,owner_id,'pgtap void',NULL,customer_id,NULL::uuid,owner_id FROM b2r_ctx UNION ALL
-SELECT tab,       'PGTAP-B2R-4','take_out','pending_payment',4000,0,4000,d_order,NULL,NULL,NULL,NULL,d_tab,customer_id,session_id,owner_id FROM b2r_ctx UNION ALL
-SELECT counter,   'PGTAP-B2R-5','take_out','paid',  5000,0,5000,d_order,d_paid,NULL,NULL,NULL,NULL,NULL,session_id,owner_id FROM b2r_ctx;
+INSERT INTO public.orders(id,order_number,order_type,status,subtotal,tax_amount,total,created_at,paid_at,voided_at,voided_by,void_reason,outstanding_at,customer_id,session_id,served_by,b2b_delivered_at)
+SELECT b2b_pending,'PGTAP-B2R-1','b2b'::order_type,'b2b_pending'::order_status,1000,0,1000,d_order,NULL::timestamptz,NULL::timestamptz,NULL::uuid,NULL::text,NULL::timestamptz,customer_id,NULL::uuid,owner_id,d_order FROM b2r_ctx UNION ALL
+SELECT b2b_paid,  'PGTAP-B2R-2','b2b','paid',       2000,0,2000,d_order,d_paid,NULL,NULL,NULL,NULL,customer_id,NULL::uuid,owner_id,d_order FROM b2r_ctx UNION ALL
+SELECT b2b_voided,'PGTAP-B2R-3','b2b','voided',     3000,0,3000,d_order,NULL,d_paid,owner_id,'pgtap void',NULL,customer_id,NULL::uuid,owner_id,d_order FROM b2r_ctx UNION ALL
+SELECT tab,       'PGTAP-B2R-4','take_out','pending_payment',4000,0,4000,d_order,NULL,NULL,NULL,NULL,d_tab,customer_id,session_id,owner_id,NULL::timestamptz FROM b2r_ctx UNION ALL
+SELECT counter,   'PGTAP-B2R-5','take_out','paid',  5000,0,5000,d_order,d_paid,NULL,NULL,NULL,NULL,NULL,session_id,owner_id,NULL FROM b2r_ctx;
 
 -- Le propriétaire voit toutes les journées : la projection n'est pas filtrée.
 SELECT set_config('request.jwt.claim.sub',owner_uid::text,true),
