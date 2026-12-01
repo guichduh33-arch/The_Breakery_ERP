@@ -38,8 +38,7 @@ export function useDeleteCategory() {
 
   return useMutation<DeleteCategoryResult, Error, DeleteCategoryArgs>({
     mutationFn: async ({ categoryId }) => {
-      const rpc = supabase.rpc.bind(supabase);
-      const { data, error } = await rpc('delete_category_v2', {
+      const { data, error } = await supabase.rpc('delete_category_v2', {
         p_category_id:     categoryId,
         p_idempotency_key: idempotencyKeyRef.current,
       });

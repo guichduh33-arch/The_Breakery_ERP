@@ -35,13 +35,34 @@ function statusTone(status: string): StatusTone {
 }
 
 // Lot F8-06 : en-tête au canon des tables Finance (papier inerte, label mono).
+// ADR-052, décision 5 : chaque fin de période dit QUAND et PAR QUI ; le
+// verrouillage dit aussi POURQUOI.
 const FP_HEAD: readonly { label: string; right: boolean }[] = [
-  { label: 'Period',    right: false },
-  { label: 'Status',    right: false },
-  { label: 'Closed at', right: false },
-  { label: 'Locked at', right: false },
-  { label: 'Action',    right: true  },
+  { label: 'Period',      right: false },
+  { label: 'Status',      right: false },
+  { label: 'Closed',      right: false },
+  { label: 'Locked',      right: false },
+  { label: 'Lock reason', right: false },
+  { label: 'Action',      right: true  },
 ];
+
+/**
+ * Date et auteur d'une fin de période. Sans date, un tiret seul ; avec une
+ * date mais un auteur illisible (profil supprimé, embed vide), « by — » :
+ * on ne prête jamais un geste à quelqu'un.
+ */
+function StampCell({ at, by, testId }: { at: string | null; by: string | null | undefined; testId: string }): JSX.Element {
+  return (
+    <td className="whitespace-nowrap px-3 py-2 text-xs text-text-secondary">
+      {at === null ? '—' : (
+        <>
+          <span className="block font-data tabular-nums">{formatDateTimeShortWita(at)}</span>
+          <span className="block text-text-muted" data-testid={testId}>by {by ?? '—'}</span>
+        </>
+      )}
+    </td>
+  );
+}
 
 export default function SettingsAccountingPage(): JSX.Element {
   const periods = useFiscalPeriods();
@@ -140,7 +161,7 @@ export default function SettingsAccountingPage(): JSX.Element {
           ) : (
           <div className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="fp-table">
-            <caption className="sr-only">Period, status, closing date and locking date per fiscal period</caption>
+            <caption className="sr-only">Period, status, who closed and locked it and when, and the reason for locking, per fiscal period</caption>
             <thead>
               <tr className="border-b border-border-subtle bg-surface-inert text-left">
                 {FP_HEAD.map((h) => (
@@ -171,11 +192,11 @@ export default function SettingsAccountingPage(): JSX.Element {
                   </td>
                   {/* Le cran « ligne de table » du récapitulatif de dates.ts —
                       l'ISO à microsecondes reste dans l'audit-log, pas ici. */}
-                  <td className="whitespace-nowrap px-3 py-2 font-data text-xs tabular-nums text-text-secondary">
-                    {row.closed_at === null ? '—' : formatDateTimeShortWita(row.closed_at)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 font-data text-xs tabular-nums text-text-secondary">
-                    {row.locked_at === null ? '—' : formatDateTimeShortWita(row.locked_at)}
+                  <StampCell at={row.closed_at} by={row.closed_by_name} testId={`fp-closed-by-${row.period_start}`} />
+                  <StampCell at={row.locked_at} by={row.locked_by_name} testId={`fp-locked-by-${row.period_start}`} />
+                  {/* Un verrouillage antérieur à l'ADR-052 n'a pas de motif. */}
+                  <td className="max-w-xs break-words px-3 py-2 text-xs text-text-secondary" data-testid={`fp-lock-reason-${row.period_start}`}>
+                    {row.lock_reason == null || row.lock_reason === '' ? '—' : row.lock_reason}
                   </td>
                   <td className="px-3 py-2 text-right">
                     {isOwner && row.status === 'closed' && (

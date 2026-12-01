@@ -2,6 +2,8 @@
 //   F8-04 : un échec de lecture est un bandeau, jamais une table vide.
 //   F8-03 : « closed » et « locked » sont des fins normales, en ton neutre.
 //   F8-06 : le pied du tableau est toujours rendu, avec son décompte.
+//   ADR-052 : qui a clôturé, qui a verrouillé, et le motif du verrouillage ;
+//             un nom illisible s'écrit en tiret.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -82,5 +84,33 @@ describe('SettingsAccountingPage states (lot F8)', () => {
     }
     expect(open.className).toContain('text-success');
     expect(screen.getByTestId('fp-count')).toHaveTextContent('3 periods');
+  });
+
+  it('says who closed and locked each period, and why it was locked (ADR-052)', async () => {
+    state.rows = [
+      // Embeds sous les deux formes que PostgREST peut rendre : objet et tableau.
+      { ...period('01', 'locked'), lock_reason: 'Tax return filed',
+        closer: { full_name: 'Ana Putri' }, locker: [{ full_name: 'Budi Santoso' }] },
+      // Profil supprimé : l'embed revient vide, on n'invente pas de nom.
+      { ...period('02', 'locked'), lock_reason: null, closer: null, locker: null },
+      { ...period('03', 'closed'), closer: { full_name: 'Ana Putri' }, locker: null },
+      { ...period('04', 'open') },
+    ];
+    renderPage();
+    expect(await screen.findByTestId('fp-closed-by-2026-01-01')).toHaveTextContent('by Ana Putri');
+    expect(screen.getByTestId('fp-locked-by-2026-01-01')).toHaveTextContent('by Budi Santoso');
+    expect(screen.getByTestId('fp-lock-reason-2026-01-01')).toHaveTextContent('Tax return filed');
+
+    expect(screen.getByTestId('fp-closed-by-2026-02-01')).toHaveTextContent('by —');
+    expect(screen.getByTestId('fp-locked-by-2026-02-01')).toHaveTextContent('by —');
+    expect(screen.getByTestId('fp-lock-reason-2026-02-01')).toHaveTextContent('—');
+
+    expect(screen.getByTestId('fp-closed-by-2026-03-01')).toHaveTextContent('by Ana Putri');
+    expect(screen.queryByTestId('fp-locked-by-2026-03-01')).toBeNull();
+    expect(screen.queryByTestId('fp-closed-by-2026-04-01')).toBeNull();
+
+    for (const label of ['Closed', 'Locked', 'Lock reason']) {
+      expect(screen.getByRole('columnheader', { name: label })).toBeInTheDocument();
+    }
   });
 });

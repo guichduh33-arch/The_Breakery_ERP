@@ -1,6 +1,7 @@
 // apps/backoffice/src/features/accounting/components/FiscalPeriodModal.tsx
 // Session 26b / Wave 5 — Close (or lock) a fiscal period.
 //   Step 1 : period selector + "lock backdating" checkbox + summary
+//            (+ motif obligatoire au verrouillage, ADR-052 décision 4)
 //   Step 2 : PIN entry + confirm.
 //   Gate : permission accounting.period.close (enforced by RPC).
 
@@ -8,7 +9,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { Select, Dialog, DialogDescription } from '@breakery/ui';
 import { Button, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/BackofficeUi.js';
 import { useFiscalPeriods, type FiscalPeriodRow } from '../hooks/useFiscalPeriods.js';
-import { useCloseFiscalPeriod } from '../hooks/useCloseFiscalPeriod.js';
+import { isPeriodReasonValid, useCloseFiscalPeriod } from '../hooks/useCloseFiscalPeriod.js';
 import { fiscalPeriodLabel } from '../utils/fiscalPeriodLabel.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { PinField } from '@/components/PinField.js';
@@ -34,6 +35,7 @@ export function FiscalPeriodModal({
   const [periodId, setPeriodId]   = useState<string>(initialPeriodId ?? '');
   const [lock, setLock]           = useState(initialLock === true);
   const [pin, setPin]             = useState('');
+  const [reason, setReason]       = useState('');
   const [error, setError]         = useState<string | null>(null);
 
   // « Next → » remplace tout le corps du dialogue, mais Radix laisse le focus
@@ -59,8 +61,13 @@ export function FiscalPeriodModal({
     && selectedPeriod.period_start <= today
     && today <= selectedPeriod.period_end;
 
+  // ADR-052 : verrouiller exige un motif ; tant qu'il manque, « Next » reste
+  // verrouillé et le dit. La clôture simple n'en demande pas.
+  const reasonMissing = lock && !isPeriodReasonValid(reason);
+
   function handleNext() {
     setError(null);
+    if (reasonMissing) return;
     if (periodId === '') {
       setError('Pick a period.');
       return;
@@ -82,8 +89,12 @@ export function FiscalPeriodModal({
       setError('PIN must be exactly 6 digits.');
       return;
     }
+    if (reasonMissing) {
+      setError('Give a reason for locking the period, between 3 and 500 characters.');
+      return;
+    }
     closePeriod.mutate(
-      { periodId, managerPin: pin, lock },
+      { periodId, managerPin: pin, lock, ...(lock ? { reason } : {}) },
       {
         onSuccess: () => onClose(),
         // Lot F3 : le refus de la RPC se dit en phrase, jamais en code brut.
@@ -152,6 +163,24 @@ export function FiscalPeriodModal({
               </div>
             </div>
 
+            {lock && (
+              <div>
+                <label htmlFor="fp-modal-reason" className="block text-sm font-semibold">
+                  Reason for locking
+                </label>
+                <textarea
+                  id="fp-modal-reason"
+                  value={reason}
+                  maxLength={500}
+                  rows={2}
+                  onChange={(e) => setReason(e.target.value)}
+                  className={`mt-1 w-full rounded border border-border-strong p-2 text-sm placeholder:text-text-muted ${FOCUS_RING}`}
+                  placeholder="Why this period is sealed for good"
+                  data-testid="fp-modal-reason"
+                />
+              </div>
+            )}
+
             {selectedPeriod && (
               <div className="rounded border border-border-subtle bg-bg-overlay px-3 py-2 text-xs">
                 <div>Period: {fiscalPeriodLabel(selectedPeriod.period_start, selectedPeriod.period_end)}</div>
@@ -182,6 +211,11 @@ export function FiscalPeriodModal({
               {lock
                 ? 'This action is audit-logged. A locked period can never be reopened.'
                 : 'This action is audit-logged. Only the business owner can reopen a closed period.'}
+              {lock && (
+                <span className="mt-1 block" data-testid="fp-modal-reason-recap">
+                  Reason: {reason.trim()}
+                </span>
+              )}
             </div>
             {closesCurrentPeriod && (
               <div
@@ -215,12 +249,25 @@ export function FiscalPeriodModal({
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="items-center">
+          {step === 1 && reasonMissing && (
+            <p id="fp-modal-reason-hint" className="mr-auto text-xs text-text-muted" data-testid="fp-modal-reason-hint">
+              Give a reason of 3 to 500 characters to lock this period.
+            </p>
+          )}
           <Button variant="secondary" onClick={onClose} disabled={closePeriod.isPending}>
             Cancel
           </Button>
           {step === 1 && (
-            <Button variant="ink" onClick={handleNext} data-testid="fp-modal-next">Next →</Button>
+            <Button
+              variant="ink"
+              onClick={handleNext}
+              disabled={reasonMissing}
+              aria-describedby={reasonMissing ? 'fp-modal-reason-hint' : undefined}
+              data-testid="fp-modal-next"
+            >
+              Next →
+            </Button>
           )}
           {step === 2 && (
             <>

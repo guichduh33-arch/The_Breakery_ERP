@@ -7,6 +7,8 @@
 //   T4 — ouvrir une ligne écrit `entry=` ; fermer le retire.
 //   T5 — le tiroir rend un statut lisible, la date formatée, et chaque compte
 //        ouvre son grand livre borné au jour de l'écriture.
+//   T8 — ADR-052 : le tiroir d'une écriture manuelle lue avec ses liens porte
+//        « Reverse entry » ; une écriture dont les liens ne sont pas lus, non.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { JSX } from 'react';
@@ -25,6 +27,11 @@ const OUTSIDE = {
   ...LISTED, id: '22222222-2222-4222-8222-222222222222', entry_number: 'JE-20250105-0007',
   entry_date: '2025-01-05', description: 'Old rent', reference_type: 'manual', reference_id: null,
   status: 'locked',
+};
+// ADR-052 : une écriture manuelle lue AVEC ses liens de contre-passation.
+const MANUAL = {
+  ...OUTSIDE, id: '77777777-7777-4777-8777-777777777777', entry_number: 'JE-20261125-0002',
+  entry_date: '2026-11-25', status: 'posted', reverses: null, reversed_by: null,
 };
 const LINES = [
   { id: 'l1', account_id: 'acc-cash', debit: 50000, credit: 0, description: null, accounts: { code: '1110', name: 'Cash' } },
@@ -64,7 +71,7 @@ vi.mock('@/lib/supabase.js', () => {
           return Promise.resolve({ data: { order_id: 'ord-9' }, error: null });
         }
         state.singles.push({ column: eqCol, value: eqVal });
-        const all = [LISTED, OUTSIDE, REFUND_OK, REFUND_DENIED];
+        const all = [LISTED, OUTSIDE, REFUND_OK, REFUND_DENIED, MANUAL];
         const hit = all.find((e) => (eqCol === 'id' ? e.id : e.entry_number) === eqVal) ?? null;
         return Promise.resolve({ data: hit, error: null });
       },
@@ -167,5 +174,18 @@ describe('JournalEntriesPage — entry in the URL (lot F2)', () => {
     expect(within(dialog).getByText('Sale refund')).toBeInTheDocument();
     expect(within(dialog).queryByRole('link', { name: 'Sale refund' })).toBeNull();
     expect(within(dialog).queryByRole('link', { name: /rf-denied/ })).toBeNull();
+  });
+
+  it('T8 — a manual entry read with its links offers "Reverse entry"; one without, not', async () => {
+    renderAt('/?entry=JE-20261125-0002');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByTestId('je-reverse-open')).toHaveTextContent('Reverse entry');
+  });
+
+  it('T8b — links not read (undefined) close the gesture', async () => {
+    renderAt('/?entry=JE-20250105-0007');
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByTestId('je-lines-table');
+    expect(within(dialog).queryByTestId('je-reverse-open')).toBeNull();
   });
 });

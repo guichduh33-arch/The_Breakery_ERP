@@ -1,7 +1,8 @@
 -- S1-03 — réouverture d'une période fiscale : propriétaire, PIN, closed -> open.
+-- ADR-052 (décision 4) : le motif devient obligatoire (famille reopen_fiscal_period v2).
 BEGIN;
 \ir helpers/pin_session.sql
-SELECT plan(18);
+SELECT plan(20);
 
 DO $$
 DECLARE
@@ -38,23 +39,27 @@ BEGIN
   INSERT INTO public.business_config DEFAULT VALUES ON CONFLICT DO NOTHING;
 END $$;
 
-SELECT ok(NOT has_function_privilege('anon','public.reopen_fiscal_period_v1(uuid,text,text)','EXECUTE'),
+SELECT ok(NOT has_function_privilege('anon','public.reopen_fiscal_period_v2(uuid,text,text)','EXECUTE'),
   'anon cannot execute, inherited PUBLIC grant included');
-SELECT ok(has_function_privilege('authenticated','public.reopen_fiscal_period_v1(uuid,text,text)','EXECUTE'),
+SELECT ok(has_function_privilege('authenticated','public.reopen_fiscal_period_v2(uuid,text,text)','EXECUTE'),
   'authenticated keeps execute');
 
 -- Non-propriétaire : refus, même avec le bon PIN.
 SELECT pg_temp.authenticate_pin(current_setting('rfp.manager_auth')::uuid);
-SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v1(current_setting('rfp.closed')::uuid,'285741') $q$,
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.closed')::uuid,'285741','Late supplier invoice') $q$,
   'P0003','forbidden','a non-owner is refused');
 SELECT is((SELECT status FROM public.fiscal_periods WHERE id=current_setting('rfp.closed')::uuid),
   'closed','the refused call leaves the period closed');
 
 -- Propriétaire.
 SELECT pg_temp.authenticate_pin(current_setting('rfp.owner_auth')::uuid);
-SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v1(current_setting('rfp.closed')::uuid,NULL) $q$,
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.closed')::uuid,NULL,'Late supplier invoice') $q$,
   'P0001','pin_required','a missing PIN is refused');
-SELECT is(public.reopen_fiscal_period_v1(current_setting('rfp.closed')::uuid,'999999')->>'error',
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.closed')::uuid,'285741',NULL) $q$,
+  '22023','reason_required','a missing reason is refused');
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.closed')::uuid,'285741','  ab ') $q$,
+  '22023','reason_required','a reason under three characters is refused');
+SELECT is(public.reopen_fiscal_period_v2(current_setting('rfp.closed')::uuid,'999999','Late supplier invoice')->>'error',
   'invalid_pin','a wrong PIN returns a refusal');
 SELECT is((SELECT failed_login_attempts FROM public.user_profiles WHERE id=current_setting('rfp.owner')::uuid),
   1,'the wrong PIN is counted');
@@ -63,16 +68,16 @@ SELECT is((SELECT status FROM public.fiscal_periods WHERE id=current_setting('rf
 SELECT throws_ok($q$ SELECT public.check_fiscal_period_open('2090-03-15'::date) $q$,
   'P0004',NULL,'writes are refused while the period is closed');
 
-SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v1(current_setting('rfp.locked')::uuid,'285741') $q$,
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.locked')::uuid,'285741','Late supplier invoice') $q$,
   'P0003','period_locked_irreversible','a locked period stays locked');
-SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v1(current_setting('rfp.open')::uuid,'285741') $q$,
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.open')::uuid,'285741','Late supplier invoice') $q$,
   'P0003','period_not_closed','an open period cannot be reopened');
-SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v1(current_setting('rfp.yc')::uuid,'285741') $q$,
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.yc')::uuid,'285741','Late supplier invoice') $q$,
   'P0003','fiscal_year_already_closed','a period of a year-closed exercise is refused');
-SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v1(gen_random_uuid(),'285741') $q$,
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(gen_random_uuid(),'285741','Late supplier invoice') $q$,
   'P0002','period_not_found','an unknown period is refused');
 
-SELECT is(public.reopen_fiscal_period_v1(current_setting('rfp.closed')::uuid,'285741','  Late supplier invoice ')->>'new_status',
+SELECT is(public.reopen_fiscal_period_v2(current_setting('rfp.closed')::uuid,'285741','  Late supplier invoice ')->>'new_status',
   'open','the owner reopens a closed period with a valid PIN');
 SELECT ok((SELECT status='open' AND closed_by IS NULL AND closed_at IS NULL
   FROM public.fiscal_periods WHERE id=current_setting('rfp.closed')::uuid),
@@ -89,7 +94,7 @@ SELECT is((SELECT count(*)::int FROM public.audit_logs
 -- Compte verrouillé : le refus précède toute lecture de période.
 UPDATE public.user_profiles SET locked_until = now() + interval '5 minutes'
   WHERE id=current_setting('rfp.owner')::uuid;
-SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v1(current_setting('rfp.yc')::uuid,'285741') $q$,
+SELECT throws_ok($q$ SELECT public.reopen_fiscal_period_v2(current_setting('rfp.yc')::uuid,'285741','Late supplier invoice') $q$,
   'P0004','account_locked','a locked account is refused even with the right PIN');
 
 SELECT * FROM finish();

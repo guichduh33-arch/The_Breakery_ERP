@@ -29,7 +29,7 @@ export function useRecipeDirectCost(productId: string) {
     enabled:  productId !== '',
     staleTime: 30_000,
     queryFn: async () => {
-      const rpc = supabase.rpc.bind(supabase) as unknown as RpcFn;
+      const rpc = (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
       const { data, error } = await rpc('recipe_direct_cost_v4', {
         p_product_id: productId,
       });

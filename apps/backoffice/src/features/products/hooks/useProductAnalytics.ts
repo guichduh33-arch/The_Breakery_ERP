@@ -139,7 +139,7 @@ export function useProductAnalytics(productId: string | null, days = 30) {
     staleTime: 60_000,
     queryFn: async () => {
       if (productId === null) return null;
-      const rpc = supabase.rpc.bind(supabase) as unknown as RpcFn;
+      const rpc = (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
       const { data, error } = await rpc('get_product_analytics_v5', {
         p_product_id: productId, p_days: days,
       });

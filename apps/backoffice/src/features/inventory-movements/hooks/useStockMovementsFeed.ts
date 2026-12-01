@@ -48,7 +48,7 @@ type RpcFn = (
 ) => Promise<{ data: MovementRow[] | null; error: { message: string } | null }>;
 
 function rpc(): RpcFn {
-  return supabase.rpc.bind(supabase) as unknown as RpcFn;
+  return (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
 }
 
 export const STOCK_MOVEMENTS_FEED_KEY = ['stock-movements-feed'] as const;

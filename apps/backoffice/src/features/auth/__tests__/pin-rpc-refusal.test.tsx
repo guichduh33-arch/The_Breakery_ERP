@@ -8,6 +8,7 @@ import { useCloseFiscalPeriod } from '../../accounting/hooks/useCloseFiscalPerio
 import { useReopenFiscalPeriod } from '../../accounting/hooks/useReopenFiscalPeriod.js';
 import { useCreateManualJournalEntry } from '../../accounting/hooks/useCreateManualJournalEntry.js';
 import { useCloseFiscalYear } from '../../accounting/hooks/useCloseFiscalYear.js';
+import { useReverseManualJournalEntry } from '../../accounting/hooks/useReverseManualJournalEntry.js';
 import { useApproveExpense } from '../../expenses/hooks/useExpenseActions.js';
 import { useAdjustB2bBalance } from '../../btob/hooks/useAdjustB2bBalance.js';
 
@@ -27,15 +28,19 @@ const attempts: [string, () => () => Promise<unknown>][] = [
   }],
   ['period', function usePeriodAttempt() {
     const mutation = useCloseFiscalPeriod();
-    return () => mutation.mutateAsync({ periodId: 'period', managerPin: '999999', lock: true });
+    return () => mutation.mutateAsync({ periodId: 'period', managerPin: '999999', lock: true, reason: 'Fixture reason' });
   }],
   ['reopen', function useReopenAttempt() {
     const mutation = useReopenFiscalPeriod();
-    return () => mutation.mutateAsync({ periodId: 'period', managerPin: '999999' });
+    return () => mutation.mutateAsync({ periodId: 'period', managerPin: '999999', reason: 'Fixture reason' });
   }],
   ['journal', function useJournalAttempt() {
     const mutation = useCreateManualJournalEntry();
     return () => mutation.mutateAsync({ description: 'Fixture', entry_date: '2026-10-25', lines: [], manager_pin: '999999' });
+  }],
+  ['reverse', function useReverseAttempt() {
+    const mutation = useReverseManualJournalEntry();
+    return () => mutation.mutateAsync({ entryId: 'entry', reason: 'Fixture reason', managerPin: '999999' });
   }],
   ['year', function useYearAttempt() {
     const mutation = useCloseFiscalYear();

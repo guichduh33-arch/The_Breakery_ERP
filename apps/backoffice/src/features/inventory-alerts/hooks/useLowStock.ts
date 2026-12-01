@@ -17,14 +17,6 @@ export interface LowStockRow {
   shortfall:           number;
 }
 
-type RpcFn = (
-  fn: string, args?: Record<string, unknown>
-) => Promise<{ data: LowStockRow[] | null; error: { message: string } | null }>;
-
-function rpc(): RpcFn {
-  return supabase.rpc.bind(supabase) as unknown as RpcFn;
-}
-
 export const LOW_STOCK_KEY = ['low-stock-v2'] as const;
 
 export function useLowStock() {
@@ -32,7 +24,11 @@ export function useLowStock() {
     queryKey: LOW_STOCK_KEY,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await rpc()('get_low_stock_v5');
+      // Appel typé direct : `get_low_stock_v5` figure dans les types générés.
+      // L'ancien `supabase.rpc.bind(supabase)` faisait instancier toute l'union
+      // des RPC, et tsc a fini par lever TS2589 (« excessively deep ») quand
+      // l'union a grandi (régénération des types de l'ADR-052, 2026-12-01).
+      const { data, error } = await supabase.rpc('get_low_stock_v5');
       if (error !== null) throw new Error(error.message);
       return data ?? [];
     },

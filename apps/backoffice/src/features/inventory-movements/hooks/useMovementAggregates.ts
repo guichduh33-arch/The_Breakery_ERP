@@ -35,7 +35,7 @@ type RpcFn = (
 ) => Promise<{ data: MovementAggregate[] | null; error: { message: string } | null }>;
 
 function rpc(): RpcFn {
-  return supabase.rpc.bind(supabase) as unknown as RpcFn;
+  return (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
 }
 
 export function useMovementAggregates(filters: AggregateFilters = {}) {

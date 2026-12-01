@@ -64,7 +64,7 @@ export function useProductionSuggestions() {
     staleTime: 60_000,
     retry: false,
     queryFn: async () => {
-      const rpc = supabase.rpc.bind(supabase) as unknown as RpcFn;
+      const rpc = (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
       const { data, error } = await rpc('get_production_suggestions_v5', {});
       if (error !== null) {
         if (/does not exist|undefined function|could not find the function/i.test(error.message)) return [];
@@ -89,7 +89,7 @@ export function useSetProductionRoundingStep() {
   const qc = useQueryClient();
   return useMutation<void, Error, SetRoundingStepArgs>({
     mutationFn: async ({ productId, step }) => {
-      const rpc = supabase.rpc.bind(supabase) as unknown as RpcFn;
+      const rpc = (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
       const { error } = await rpc('set_production_rounding_step_v1', {
         p_product_id: productId,
         p_step:       step,
