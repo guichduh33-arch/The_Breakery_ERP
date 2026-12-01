@@ -117,7 +117,7 @@ export function useRecordDirectPurchase() {
         setProgress({});
       }
       const args = frozen.current;
-      const rpc = supabase.rpc.bind(supabase) as unknown as Rpc;
+      const rpc = (supabase as unknown as { rpc: Rpc }).rpc.bind(supabase);
 
       // ── 1. Create the 1-line PO (credit terms → we control the payment) ──────
       const createRes = await rpc('create_purchase_order_v3', {

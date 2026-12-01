@@ -32,7 +32,7 @@ type RpcFn = (
 ) => Promise<{ data: StockConfigIssueRow[] | null; error: { message: string } | null }>;
 
 function rpc(): RpcFn {
-  return supabase.rpc.bind(supabase) as unknown as RpcFn;
+  return (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
 }
 
 export const STOCK_CONFIG_ISSUES_KEY = ['stock-config-issues-v2'] as const;

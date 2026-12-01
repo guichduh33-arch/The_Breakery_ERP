@@ -26,9 +26,10 @@ export interface ExpenseCategoryFields {
   is_active: boolean;
 }
 type CategoryRpc = 'get_expense_categories_admin_v1' | 'create_expense_category_v1' | 'update_expense_category_v1';
-const rpc = supabase.rpc.bind(supabase) as unknown as (
+type CategoryRpcFn = (
   name: CategoryRpc, args?: Record<string, string | boolean | null>,
 ) => Promise<{ data: unknown; error: { message: string } | null }>;
+const rpc = (supabase as unknown as { rpc: CategoryRpcFn }).rpc.bind(supabase);
 export const EXPENSE_CATEGORIES_ADMIN_KEY = ['expense-categories-admin'] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

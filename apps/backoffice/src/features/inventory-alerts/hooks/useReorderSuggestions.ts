@@ -23,8 +23,12 @@ type RpcFn = (
   fn: string, args?: Record<string, unknown>
 ) => Promise<{ data: ReorderSuggestion[] | null; error: { message: string } | null }>;
 
+// Le client est converti AVANT `bind` : lier la méthode générique faisait
+// instancier toute l'union des RPC, et `tsc -b` levait TS2589 (« excessively
+// deep ») quand l'union a grandi (régénération des types de l'ADR-052).
 function rpc(): RpcFn {
-  return supabase.rpc.bind(supabase) as unknown as RpcFn;
+  const client = supabase as unknown as { rpc: RpcFn };
+  return client.rpc.bind(supabase);
 }
 
 export const REORDER_SUGGESTIONS_KEY = ['reorder-suggestions-v1'] as const;

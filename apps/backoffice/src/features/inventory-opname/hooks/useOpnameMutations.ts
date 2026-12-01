@@ -22,7 +22,7 @@ type RpcFn = (
 ) => Promise<{ data: unknown; error: { message: string } | null }>;
 
 function rpc(): RpcFn {
-  return supabase.rpc.bind(supabase) as unknown as RpcFn;
+  return (supabase as unknown as { rpc: RpcFn }).rpc.bind(supabase);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

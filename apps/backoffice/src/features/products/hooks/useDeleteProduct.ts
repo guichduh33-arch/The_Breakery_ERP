@@ -45,9 +45,9 @@ export function useDeleteProduct() {
 
   const mutation = useMutation<DeleteProductResult, Error, DeleteProductArgs>({
     mutationFn: async ({ productId }) => {
-      // Bind supabase.rpc to supabase — critical: unbound call throws at runtime.
-      const rpc = supabase.rpc.bind(supabase);
-      const { data, error } = await rpc('delete_product_v2', {
+      // Appel direct sur le client : pas de méthode détachée (un appel non lié
+      // lève à l'exécution), et pas de `bind` générique (TS2589 sous `tsc -b`).
+      const { data, error } = await supabase.rpc('delete_product_v2', {
         p_product_id:       productId,
         p_idempotency_key: idempotencyKeyRef.current,
       });
