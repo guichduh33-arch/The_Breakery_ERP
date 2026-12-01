@@ -26,6 +26,35 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 1er décembre 2026, 12 h 35 — domaine Finance (lots F1 à F8 et F5), back-office `3385fd10`
+
+Relevé du 1er décembre 2026, de 10 h 40 à 12 h 35, UTC+8. Base de production et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK. Observé
+directement, sauf les lignes rapportées par GitHub.
+
+Motif : livrer les lots de l'audit Finance du 30 novembre, fusionnés par les
+PR #800 à #807 : gestes d'argent, traçabilité, langage, système commun,
+navigation à cinq colonnes, lisibilité des livres, listes et tableau de bord
+« Finance overview ». Le code est front seul, plus une migration de données.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `3385fd10` | `ci.yml` run `46544349101` (push) vert. `pgtap-pr.yml` run `46549496295` (`workflow_dispatch`) vert | Rapporté par GitHub |
+| Base de production | Avant : 1110 « Cash on Hand », 11101 « Undeposited Funds – Safe », trois descriptions de mappings en français. Migration de données `20261130000004_finance_wording_account_names` appliquée sur accord de Mamat, sous la version `20261201104743`. Après : 1110 « Cash to deposit », 11101 « Safe », descriptions de `CASH_WALLET_UNDEPOSITED`, `SALE_PAYMENT_STORE_CREDIT`, `STORE_CREDIT_GRANT_EXPENSE` et `STORE_CREDIT_EXPIRY_INCOME` en anglais. `POS_RECEIVABLE` était déjà en anglais : la garde l'a laissée | Codes de compte inchangés ; aucun DDL |
+| Publication, tentative 1 | `production-backoffice.yml`, run `46554742488`, approuvé par Mamat. Preflight et manifeste (419 fichiers) réussis, envoi à Vercel terminé, puis `Error: fetch failed` après cinq minutes. Aucun déploiement Vercel créé ; le domaine servait encore `8dbfdd18` (`index-DiGdNSm3.js`) | Coupure réseau, sans cause relevée |
+| Publication, tentative 2 | Même run relancé sans changement, approuvé de nouveau par Mamat, terminé en succès. Déploiement Vercel de production `dpl_2FTemj9xpQXivCNWLw7kqT7rYjkX` sur `3385fd10` | Rapporté par GitHub et Vercel |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-1hC1vsaZ.js`. Sur 359 fichiers JS parcourus, seule la référence Supabase de production apparaît ; les textes du tableau de bord Finance, du pied de liste des dépenses, de la facture à la création et du bandeau de plafond des Z-reports sont présents | Aucun parcours fait dans l'interface de production ; chronométrage de bout en bout de la liste des dépenses non fait |
+
+Effet attendu : le menu Finance a cinq colonnes, et les anciennes adresses
+redirigent. Le hub « Finance overview » affiche quinze tuiles à valeur. La
+liste des dépenses se charge par 50, les dépenses à approuver et à payer en
+premier. Les pages Cash & safe et Chart of accounts affichent « Cash to
+deposit » et « Safe ».
+
+Retour : republier `8dbfdd18` par le même workflow ne demande aucun geste en
+base. Les noms de comptes se rétablissent par une migration de données
+inverse ; ce geste n'a pas été essayé.
+
 ## Complément du 30 novembre 2026, 4 h 05 — coffre physique 11101 et reclassement des Boss withdrawal, back-office `8dbfdd18`
 
 Relevé du 30 novembre 2026, de 3 h 00 à 4 h 10, UTC+8. Base de production et
