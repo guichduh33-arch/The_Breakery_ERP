@@ -13,12 +13,12 @@ export function useBankList(account: string) {
   return useInfiniteQuery({ queryKey: ['bank-reconciliation','list',profile,account], initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => readBankList(account,pageParam), getNextPageParam: (page) => page.next ?? undefined, enabled });
 }
-export function useBankDetail(reconciliationId: string) {
+export function useBankDetail(reconciliationId: string, outsideDays = 0) {
   const profile = useAuthStore((s) => s.user?.id);
   const allowed = useAuthStore((s) => s.hasPermission('accounting.bank.read'));
-  return useInfiniteQuery({ queryKey: ['bank-reconciliation','detail',profile,reconciliationId],
+  return useInfiniteQuery({ queryKey: ['bank-reconciliation','detail',profile,reconciliationId,outsideDays],
     initialPageParam: { bank: 0, gl: null as string | null },
-    queryFn: ({ pageParam }) => readBankDetail(reconciliationId,pageParam.bank,pageParam.gl),
+    queryFn: ({ pageParam }) => readBankDetail(reconciliationId,pageParam.bank,pageParam.gl,outsideDays),
     getNextPageParam: (page, _pages, previous) => {
       if (page.next_bank_after === null && page.next_gl_after === null) return undefined;
       return { bank: page.next_bank_after ?? page.bank_lines.at(-1)?.ordinal ?? previous.bank,

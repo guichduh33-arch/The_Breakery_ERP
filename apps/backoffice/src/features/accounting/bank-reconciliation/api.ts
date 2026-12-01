@@ -17,8 +17,9 @@ export const readBankCatalog = () => read(supabase.rpc('bank_reconciliation_cata
 export const readBankList = (account: string, before: string | null) => read(supabase.rpc('bank_reconciliation_list_v1', {
   ...(account ? { p_account_id: account } : {}), ...(before ? { p_before: before } : {}), p_limit: 50,
 }), (data) => { const v = record(data); return { items: rows(v.items).map(parseReconciliation), next: v.next_before == null ? null : id(v.next_before) }; });
-export const readBankDetail = (reconciliationId: string, bankAfter: number, glAfter: string | null) => read(supabase.rpc('bank_reconciliation_detail_v2', {
-  p_reconciliation_id: reconciliationId, p_bank_after: bankAfter, ...(glAfter ? { p_gl_after: glAfter } : {}), p_limit: 100,
+/** `outsideDays` (ADR-053) : jours autour de la période pour lister les écritures libres hors période. */
+export const readBankDetail = (reconciliationId: string, bankAfter: number, glAfter: string | null, outsideDays = 0) => read(supabase.rpc('bank_reconciliation_detail_v3', {
+  p_reconciliation_id: reconciliationId, p_bank_after: bankAfter, ...(glAfter ? { p_gl_after: glAfter } : {}), p_limit: 100, p_outside_days: outsideDays,
 }),parseDetail);
 export const readBankClearing = (reconciliationId: string, after: string | null) => read(supabase.rpc('bank_reconciliation_clearing_v3', {
   p_reconciliation_id: reconciliationId, ...(after ? { p_after: after } : {}), p_limit: 100,
@@ -59,7 +60,7 @@ export async function sendBankManage(payload: BankManageSnapshot, key: string, c
   switch (payload.kind) {
     case 'import': return send(supabase.rpc('bank_reconciliation_import_v2', { p_payload: payload.statement as unknown as Json, p_idempotency_key, p_confirm: true }),current,
       (v) => bankUuid(v.reconciliation_id) && bankUuid(v.import_id) && Number(v.row_count) === payload.statement.rows.length);
-    case 'match': return send(supabase.rpc('bank_reconciliation_match_v2', { p_reconciliation_id: payload.reconciliationId, p_bank_line_ids: payload.bankIds, p_gl_line_ids: payload.glIds, p_idempotency_key }),current,(v) => bankUuid(v.match_id) && typeof amount(v.amount) === 'string');
+    case 'match': return send(supabase.rpc('bank_reconciliation_match_v3', { p_reconciliation_id: payload.reconciliationId, p_bank_line_ids: payload.bankIds, p_gl_line_ids: payload.glIds, p_idempotency_key }),current,(v) => bankUuid(v.match_id) && typeof amount(v.amount) === 'string');
     case 'unmatch': return send(supabase.rpc('bank_reconciliation_unmatch_v1', { p_match_id: payload.matchId, p_reason: payload.reason, p_idempotency_key }),current,(v) => v.match_id === payload.matchId && v.removed === true);
     case 'balances': return send(supabase.rpc('bank_reconciliation_balances_v2', {
       p_reconciliation_id: payload.reconciliationId, p_opening_balance: payload.opening === null ? null! : Number(payload.opening),
@@ -69,7 +70,7 @@ export async function sendBankManage(payload: BankManageSnapshot, key: string, c
 }
 export async function sendBankPost(payload: BankPostSnapshot, key: string, pin: string, current: () => boolean) {
   assertCurrent(current);
-  return send(supabase.rpc('bank_reconciliation_post_v7', { p_reconciliation_id: payload.reconciliationId,
+  return send(supabase.rpc('bank_reconciliation_post_v8', { p_reconciliation_id: payload.reconciliationId,
     p_kind: payload.kind, p_bank_line_ids: payload.bankIds, p_clearing_line_ids: payload.clearingIds, p_bank_gl_line_ids: payload.bankGlIds,
     p_counter_account_id: payload.counterAccountId ?? null!, p_fee_amount: Number(payload.fee), p_entry_date: payload.date,
     p_description: payload.description, p_manager_pin: pin, p_idempotency_key: key,
@@ -77,7 +78,7 @@ export async function sendBankPost(payload: BankPostSnapshot, key: string, pin: 
 }
 export async function sendBankFinalize(payload: BankFinalizeSnapshot, key: string, current: () => boolean) {
   assertCurrent(current);
-  return send(supabase.rpc('bank_reconciliation_finalize_v3', { p_reconciliation_id: payload.reconciliationId,
+  return send(supabase.rpc('bank_reconciliation_finalize_v4', { p_reconciliation_id: payload.reconciliationId,
     p_transit: payload.transit as unknown as Json, p_idempotency_key: key,
   }),current,(v) => v.reconciliation_id === payload.reconciliationId && v.status === 'finalized'
     && typeof v.snapshot_sha256 === 'string' && /^[a-f\d]{64}$/.test(v.snapshot_sha256));

@@ -4,7 +4,7 @@ import type { BankPostSnapshot } from '@/lib/bankAttemptSchema.js';
 const mockRpc = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ data: unknown; error: { code: string; message: string } | null }>>());
 vi.mock('@/lib/supabase.js',() => ({ supabase: { rpc: (...args: unknown[]) => mockRpc(...args) } }));
 vi.mock('@/stores/authStore.js',async () => ({ useAuthStore: (await import('@/lib/__tests__/financialAttemptTestUtils.js')).financialTestAuth }));
-import { readBankCatalog, readBankClearing, sendBankManage, sendBankPost } from '../api.js';
+import { readBankCatalog, readBankClearing, readBankDetail, sendBankManage, sendBankPost } from '../api.js';
 import { parseDetail } from '../contracts.js';
 const rec = '11111111-1111-4111-8111-111111111111';
 const line = '22222222-2222-4222-8222-222222222222';
@@ -19,10 +19,19 @@ describe('bank RPC boundary',() => {
       p_reconciliation_id: rec,p_after: match,p_limit: 100,
     });
   });
+  it('reads ledger lines with the outside-period window and keeps the outside flag (ADR-053)',async () => {
+    mockRpc.mockResolvedValue({ data: { reconciliation: { id: rec,account_id: line,period_start: '2026-10-01',period_end: '2026-10-31',status: 'draft',opening_balance: null,closing_balance: null },
+      bank_lines: [],gl_lines: [{ id: match,entry_date: '2026-11-04',entry_number: 'JE-2',amount: -2980000,match_id: null,outside_period: true }],
+      matches: [],imports: [],entries: [],balances: { bank_opening: null,bank_closing: null,gl_opening: 0,gl_closing: 0,bank_total: 0 },
+      next_bank_after: null,next_gl_after: null,match_history_truncated: false },error: null });
+    const detail = await readBankDetail(rec,0,null,31);
+    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_detail_v3',{ p_reconciliation_id: rec,p_bank_after: 0,p_limit: 100,p_outside_days: 31 });
+    expect(detail.gl_lines[0]).toMatchObject({ entry_date: '2026-11-04',outside_period: true });
+  });
   it('posts only the requested fees and passes PIN as an RPC argument, outside the durable payload',async () => {
     mockRpc.mockResolvedValue({ data: { ok: true,entry_id: line,je_id: rec,bank_gl_line_id: match,match_id: match },error: null });
     await sendBankPost(post,rec,'654321',() => true);
-    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_post_v7',expect.objectContaining({ p_kind: 'net_fee',p_bank_gl_line_ids: [match],p_clearing_line_ids: [],p_fee_amount: 2000.29,p_manager_pin: '654321',p_idempotency_key: rec }));
+    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_post_v8',expect.objectContaining({ p_kind: 'net_fee',p_bank_gl_line_ids: [match],p_clearing_line_ids: [],p_fee_amount: 2000.29,p_manager_pin: '654321',p_idempotency_key: rec }));
     expect(post).not.toHaveProperty('pin');
   });
   it('treats committed invalid PIN refusals as failures, and never invents success from a malformed response',async () => {

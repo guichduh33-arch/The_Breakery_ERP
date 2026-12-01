@@ -34,7 +34,7 @@ DO $$ DECLARE a uuid:=gen_random_uuid();p uuid:=gen_random_uuid();b uuid;exp uui
 END $$;
 CREATE FUNCTION pg_temp.rnd_post(p_bank_index integer,p_gl uuid[],p_fee numeric,p_counter uuid DEFAULT NULL,
  p_key uuid DEFAULT gen_random_uuid(),p_pin text DEFAULT '285741') RETURNS jsonb LANGUAGE sql AS $$
- SELECT public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[p_bank_index]],'{}',p_counter,p_fee,'2096-03-15',
+ SELECT public.bank_reconciliation_post_v8(rec,ARRAY[bank_ids[p_bank_index]],'{}',p_counter,p_fee,'2096-03-15',
   'Rounding difference',p_pin,p_key,'rounding',p_gl) FROM rnd_fixture;
 $$;
 
@@ -42,9 +42,9 @@ SELECT ok(EXISTS(SELECT 1 FROM public.accounts WHERE code='4960' AND name='Round
  AND is_postable AND is_active),'account 4960 Rounding differences exists and is postable');
 SELECT ok(to_regprocedure('public.bank_reconciliation_post_v6(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])') IS NULL,
  'post v6 dropped');
-SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_post_v7(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE')
- AND NOT has_function_privilege('public','public.bank_reconciliation_post_v7(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE'),
- 'post v7 denies anon and PUBLIC');
+SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_post_v8(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE')
+ AND NOT has_function_privilege('public','public.bank_reconciliation_post_v8(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE'),
+ 'post v8 denies anon and PUBLIC');
 SELECT throws_ok($q$SELECT pg_temp.rnd_post(1,(SELECT gl_out FROM rnd_fixture),0.58)$q$,'22023','rounding_amount_mismatch',
  'declared rounding must equal the exact gap');
 SELECT throws_ok($q$SELECT pg_temp.rnd_post(1,'{}',0.59)$q$,'22023','net_fee_sources_required','rounding needs ledger sources');
@@ -80,7 +80,7 @@ SELECT is((SELECT sum(l.debit-l.credit) FROM public.journal_entry_lines l,rnd_fi
 SELECT is((SELECT sum(l.credit-l.debit) FROM public.journal_entry_lines l,rnd_fixture f
  WHERE l.journal_entry_id=(f.in_result->>'je_id')::uuid AND l.account_id=f.rounding),0.40::numeric,
  'inflow gap is also credited to 4960');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[1]],'{}',NULL,1,'2096-03-15','Too big',
+SELECT throws_ok($q$SELECT public.bank_reconciliation_post_v8(rec,ARRAY[bank_ids[1]],'{}',NULL,1,'2096-03-15','Too big',
  '285741',gen_random_uuid(),'rounding',gl_out) FROM rnd_fixture$q$,'22023','bank_line_unavailable_for_posting',
  'a used bank row stays unavailable whatever the declared gap');
 SELECT * FROM finish();

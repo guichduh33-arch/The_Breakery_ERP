@@ -9,7 +9,8 @@ export interface BankReconciliation {
   account_name: string; account_code: string; row_count: number | null; matched_count: number | null;
 }
 export interface BankLine { id: string; ordinal: number; transaction_date: string; amount: string; description: string; reference: string; match_id: string | null }
-export interface GlLine { id: string; entry_date: string; entry_number: string; amount: string; description: string; reference_type: string; match_id: string | null; account_code: string }
+/** `outside_period` (ADR-053) : ligne datée hors du relevé, affichée par la fenêtre ou déjà reliée ici. */
+export interface GlLine { id: string; entry_date: string; entry_number: string; amount: string; description: string; reference_type: string; match_id: string | null; account_code: string; outside_period?: boolean }
 export interface BankMatch { id: string; bank_line_ids: string[]; gl_line_ids: string[]; amount: string; removed_at: string | null; removal_reason: string }
 export interface BankDetail {
   reconciliation: BankReconciliation; bank_lines: BankLine[]; gl_lines: GlLine[]; matches: BankMatch[];
@@ -54,6 +55,7 @@ export function parseGlLine(value: unknown, matches: BankMatch[] = []): GlLine {
   const lineAmount = v.amount == null ? decimalText(decimalCents(v.debit) - decimalCents(v.credit)) : amount(v.amount);
   return { id: lineId, entry_date: string(v.entry_date), entry_number: string(v.entry_number), amount: lineAmount,
     description: optionalText(v.description), reference_type: optionalText(v.reference_type), account_code: optionalText(v.account_code),
+    outside_period: v.outside_period === true,
     match_id: v.match_id == null ? matches.find((m) => !m.removed_at && m.gl_line_ids.includes(lineId))?.id ?? null : id(v.match_id) };
 }
 export function parseDetail(value: unknown): BankDetail {

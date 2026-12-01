@@ -2,7 +2,8 @@ import { Button } from '@/components/BackofficeUi.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { BANK_LABEL, BANK_TH } from './bankUi.js';
 import { bankMoney, decimalCents } from './money.js';
-export interface BankDisplayLine { id: string; date: string; label: string; reference: string; amount: string; matchId: string | null }
+/** `outsidePeriod` (ADR-053) : écriture datée hors du relevé, signalée sous sa date. */
+export interface BankDisplayLine { id: string; date: string; label: string; reference: string; amount: string; matchId: string | null; outsidePeriod?: boolean }
 /** Un relevé exporte souvent ses libellés entre guillemets : on les retire à l'affichage, jamais à la donnée. */
 const clean = (text: string) => text.replace(/^"+|"+$/g, '').trim();
 export function BankLinesTable({ title, lines, selected, editable, onToggle, onUnmatch }: {
@@ -21,7 +22,8 @@ export function BankLinesTable({ title, lines, selected, editable, onToggle, onU
         return <tr key={line.id} className={`border-t border-border-row ${checked ? 'bg-surface-4' : line.matchId ? 'text-text-muted' : 'hover:bg-surface-inert'}`}>
           <td className="px-3.5 py-2.5 align-top"><input className={FOCUS_RING} type="checkbox" aria-label={`Select ${title} ${line.date} ${line.id.slice(0,8)}`} checked={checked}
             disabled={!editable || Boolean(line.matchId)} onChange={(e) => onToggle(line.id,e.target.checked)} /></td>
-          <td className="whitespace-nowrap px-1 py-2.5 align-top font-data text-xs tabular-nums">{line.date}</td>
+          <td className="whitespace-nowrap px-1 py-2.5 align-top font-data text-xs tabular-nums">{line.date}
+            {line.outsidePeriod && <p className="font-sans text-xs text-warning">Outside period</p>}</td>
           <td className="break-words px-3.5 py-2.5 align-top"><p className={line.matchId ? '' : 'text-text-primary'}>{clean(line.label) || 'No description'}</p>
             {line.reference && <p className="font-data text-xs text-text-muted">{line.reference}</p>}</td>
           <td className="px-3.5 py-2.5 text-right align-top"><span className={`whitespace-nowrap font-data tabular-nums ${line.matchId ? '' : negative ? 'text-text-primary' : 'text-success'}`}>{bankMoney(line.amount)}</span>

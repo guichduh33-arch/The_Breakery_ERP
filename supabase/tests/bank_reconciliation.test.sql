@@ -149,12 +149,12 @@ DECLARE f record;v jsonb;none_found boolean;BEGIN
 END $$;
 SELECT ok(pg_temp.suggestion_ambiguity(),'GL ambiguity outside page suppresses unsafe suggestion globally');
 UPDATE public.journal_entries SET status='locked' WHERE id=(SELECT je_id FROM bank_gl WHERE label='bank25');
-SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v2(rec,0,NULL,100)->'gl_lines') x
+SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'gl_lines') x
  WHERE x->>'id'=(SELECT id::text FROM bank_gl WHERE label='bank25')) FROM bank_fixture),'locked posted journals remain effective bank GL sources');
 SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_list_v1(bank,NULL,1)->'items') FROM bank_fixture),1,'list supports bounded keyset page');
 SELECT throws_ok('SELECT public.bank_reconciliation_list_v1(NULL,NULL,101)','22023','invalid_page_size','unbounded list size refused');
-SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_detail_v2(rec,0,NULL,2)->'bank_lines') FROM bank_fixture),2,'bank detail paginates source rows');
-SELECT ok((SELECT public.bank_reconciliation_detail_v2(rec,0,NULL,2)->>'next_bank_after' IS NOT NULL FROM bank_fixture),'bank keyset cursor returned');
+SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_detail_v3(rec,0,NULL,2)->'bank_lines') FROM bank_fixture),2,'bank detail paginates source rows');
+SELECT ok((SELECT public.bank_reconciliation_detail_v3(rec,0,NULL,2)->>'next_bank_after' IS NOT NULL FROM bank_fixture),'bank keyset cursor returned');
 CREATE FUNCTION pg_temp.clearing_has(p_rec uuid,p_target uuid) RETURNS boolean LANGUAGE plpgsql AS $$
 DECLARE page jsonb;cursor_id uuid;
 BEGIN
@@ -167,24 +167,24 @@ BEGIN
 END $$;
 SELECT ok((SELECT pg_temp.clearing_has(rec,(SELECT id FROM bank_gl WHERE label='card_refund10')) FROM bank_fixture),
  'clearing candidates preserve negative refund source across all pages');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_match_v2(rec,ARRAY[bank_ids[1]],ARRAY[(SELECT id FROM bank_gl WHERE label='bank25')],gen_random_uuid()) FROM bank_fixture$q$,
+SELECT throws_ok($q$SELECT public.bank_reconciliation_match_v3(rec,ARRAY[bank_ids[1]],ARRAY[(SELECT id FROM bank_gl WHERE label='bank25')],gen_random_uuid()) FROM bank_fixture$q$,
  '22023','match_amount_mismatch','no implicit amount tolerance');
-UPDATE bank_fixture SET match_result=public.bank_reconciliation_match_v2(rec,bank_ids[1:2],
+UPDATE bank_fixture SET match_result=public.bank_reconciliation_match_v3(rec,bank_ids[1:2],
  ARRAY[(SELECT id FROM bank_gl WHERE label='bank25'),(SELECT id FROM bank_gl WHERE label='bank15')],
  'ba020000-0000-4000-a000-000000000001');
 SELECT is((SELECT (match_result->>'amount')::numeric FROM bank_fixture),40::numeric,'group match N bank to M GL exact sum');
-SELECT ok((SELECT (public.bank_reconciliation_match_v2(rec,bank_ids[1:2],
+SELECT ok((SELECT (public.bank_reconciliation_match_v3(rec,bank_ids[1:2],
  ARRAY[(SELECT id FROM bank_gl WHERE label='bank25'),(SELECT id FROM bank_gl WHERE label='bank15')],
  'ba020000-0000-4000-a000-000000000001')->>'idempotent_replay')::boolean FROM bank_fixture),'match retry returns original result');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_match_v2(rec,bank_ids[1:2],
+SELECT throws_ok($q$SELECT public.bank_reconciliation_match_v3(rec,bank_ids[1:2],
  ARRAY[(SELECT id FROM bank_gl WHERE label='bank25'),(SELECT id FROM bank_gl WHERE label='bank15')],gen_random_uuid()) FROM bank_fixture$q$,
  '22023','bank_line_unavailable','bank line cannot be allocated twice');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_match_v2(rec,bank_ids[1:2],
+SELECT throws_ok($q$SELECT public.bank_reconciliation_match_v3(rec,bank_ids[1:2],
  ARRAY[(SELECT id FROM bank_gl WHERE label='bank25'),(SELECT id FROM bank_gl WHERE label='bank25')],gen_random_uuid()) FROM bank_fixture$q$,
  '22023','unique_match_lines_required','duplicate GL identifiers rejected');
 
 CREATE FUNCTION pg_temp.bank_post(p_fee numeric DEFAULT 3,p_pin text DEFAULT '285741') RETURNS jsonb LANGUAGE sql AS $$
- SELECT public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[3]],
+ SELECT public.bank_reconciliation_post_v8(rec,ARRAY[bank_ids[3]],
   ARRAY[(SELECT id FROM bank_gl WHERE label='card100'),(SELECT id FROM bank_gl WHERE label='card_refund10')],
   expense,p_fee,'2096-01-04','Actual card settlement',p_pin,'ba030000-0000-4000-a000-000000000001') FROM bank_fixture;
 $$;
@@ -219,30 +219,30 @@ SELECT public.bank_reconciliation_unmatch_v1((post_result->>'match_id')::uuid,'C
 SELECT is((SELECT count(*)::int FROM public.journal_entries j,bank_fixture f WHERE j.id=(f.post_result->>'je_id')::uuid),1,'unmatch never removes journal');
 SELECT is((SELECT count(*)::int FROM public.bank_reconciliation_clearing_claims WHERE gl_line_id IN(SELECT id FROM bank_gl)),2,'unmatch never releases clearing reservations');
 SELECT ok((pg_temp.bank_post()->>'idempotent_replay')::boolean,'replay after unmatch does not create a new journal');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[3]],
+SELECT throws_ok($q$SELECT public.bank_reconciliation_post_v8(rec,ARRAY[bank_ids[3]],
  ARRAY[(SELECT id FROM bank_gl WHERE label='card100'),(SELECT id FROM bank_gl WHERE label='card_refund10')],
  expense,3,'2096-01-04','Actual card settlement','285741',gen_random_uuid()) FROM bank_fixture$q$,
  '22023','bank_line_unavailable_for_posting','source bank line cannot emit second journal after unmatch');
-SELECT public.bank_reconciliation_match_v2(rec,ARRAY[bank_ids[3]],ARRAY[(post_result->>'bank_gl_line_id')::uuid],gen_random_uuid()) FROM bank_fixture;
-INSERT INTO bank_results SELECT 'fee',public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[4]],'{}',expense,0,
+SELECT public.bank_reconciliation_match_v3(rec,ARRAY[bank_ids[3]],ARRAY[(post_result->>'bank_gl_line_id')::uuid],gen_random_uuid()) FROM bank_fixture;
+INSERT INTO bank_results SELECT 'fee',public.bank_reconciliation_post_v8(rec,ARRAY[bank_ids[4]],'{}',expense,0,
  '2096-01-05','Isolated actual bank fee','285741',gen_random_uuid(),'fee') FROM bank_fixture;
-INSERT INTO bank_results SELECT 'interest',public.bank_reconciliation_post_v7(rec,ARRAY[bank_ids[5]],'{}',income,0,
+INSERT INTO bank_results SELECT 'interest',public.bank_reconciliation_post_v8(rec,ARRAY[bank_ids[5]],'{}',income,0,
  '2096-01-06','Actual bank interest','285741',gen_random_uuid(),'interest') FROM bank_fixture;
 SELECT ok((SELECT (result->>'ok')::boolean FROM bank_results WHERE label='fee'),'isolated outgoing fee posts against explicit expense');
 SELECT ok((SELECT (result->>'ok')::boolean FROM bank_results WHERE label='interest'),'incoming interest posts against explicit income');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v3(rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
+SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v4(rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
  '22023','unmatched_bank_lines','unknown bank transaction blocks finalization');
-SELECT public.bank_reconciliation_match_v2(rec,ARRAY[bank_ids[6]],ARRAY[(SELECT id FROM bank_gl WHERE label='bank9')],gen_random_uuid()) FROM bank_fixture;
-SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v3(rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
+SELECT public.bank_reconciliation_match_v3(rec,ARRAY[bank_ids[6]],ARRAY[(SELECT id FROM bank_gl WHERE label='bank9')],gen_random_uuid()) FROM bank_fixture;
+SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v4(rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
  '22023','every_unmatched_gl_requires_transit_reason','unexplained accounting transit blocks finalization');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v3(rec,jsonb_build_array(jsonb_build_object('gl_line_id',
+SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v4(rec,jsonb_build_array(jsonb_build_object('gl_line_id',
  (SELECT id FROM bank_gl WHERE label='transit7'),'reason','')),gen_random_uuid()) FROM bank_fixture$q$,
  '22023','transit_reason_required','every carried accounting line needs written reason');
 SELECT public.bank_reconciliation_balances_v2(rec,NULL,NULL,gen_random_uuid()) FROM bank_fixture;
-SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v3(rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
+SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v4(rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
  '22023','statement_balances_required','missing balances remain unavailable and block finalization');
 SELECT public.bank_reconciliation_balances_v2(rec,opening,opening+133,gen_random_uuid()) FROM bank_fixture;
-UPDATE bank_fixture SET final_result=public.bank_reconciliation_finalize_v3(rec,jsonb_build_array(jsonb_build_object(
+UPDATE bank_fixture SET final_result=public.bank_reconciliation_finalize_v4(rec,jsonb_build_array(jsonb_build_object(
  'gl_line_id',(SELECT id FROM bank_gl WHERE label='transit7'),'reason','Transfer reaches bank next month')),
  'ba040000-0000-4000-a000-000000000001');
 SELECT is((SELECT final_result->>'status' FROM bank_fixture),'finalized','exact balances and justified accounting transit finalize');
@@ -253,7 +253,7 @@ SELECT throws_ok($q$SELECT public.bank_reconciliation_unmatch_v1((match_result->
  '22023','reconciliation_finalized','finalized reconciliation cannot unmatch');
 SELECT throws_ok($q$SELECT public.bank_reconciliation_balances_v2(rec,opening,opening+133,gen_random_uuid()) FROM bank_fixture$q$,
  '22023','reconciliation_finalized','finalized balances cannot change');
-SELECT ok((SELECT (public.bank_reconciliation_finalize_v3(rec,jsonb_build_array(jsonb_build_object(
+SELECT ok((SELECT (public.bank_reconciliation_finalize_v4(rec,jsonb_build_array(jsonb_build_object(
  'gl_line_id',(SELECT id FROM bank_gl WHERE label='transit7'),'reason','Transfer reaches bank next month')),
  'ba040000-0000-4000-a000-000000000001')->>'idempotent_replay')::boolean FROM bank_fixture),'finalization replay works after state changed');
 
@@ -262,24 +262,24 @@ UPDATE bank_fixture SET payload=jsonb_build_object('account_id',bank,'period_sta
  'sheet_name','Transactions','file_name','next.csv','rows',jsonb_build_array(jsonb_build_object('source_row',2,
  'date','2096-02-02','amount',7,'description','Prior month transit now banked')));
 UPDATE bank_fixture SET next_rec=(public.bank_reconciliation_import_v2(payload,gen_random_uuid(),true)->>'reconciliation_id')::uuid;
-SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v2(next_rec,0,NULL,100)->'gl_lines') x
+SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v3(next_rec,0,NULL,100)->'gl_lines') x
  WHERE x->>'id'=(SELECT id::text FROM bank_gl WHERE label='transit7')) FROM bank_fixture),'next reconciliation includes unresolved prior transit by original line ID');
 UPDATE public.journal_entry_lines SET debit=8 WHERE id=(SELECT id FROM bank_gl WHERE label='transit7');
-SELECT is((SELECT public.bank_reconciliation_detail_v2(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
+SELECT is((SELECT public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
  'changed','final detail explicitly identifies live GL drift from frozen snapshot');
-SELECT is((SELECT (public.bank_reconciliation_detail_v2(rec,0,NULL,100)->'balances'->>'gl_closing')::numeric FROM bank_fixture),
+SELECT is((SELECT (public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'balances'->>'gl_closing')::numeric FROM bank_fixture),
  (SELECT opening+140 FROM bank_fixture),'final detail keeps frozen GL balance after later source change');
 UPDATE public.journal_entry_lines SET debit=7 WHERE id=(SELECT id FROM bank_gl WHERE label='transit7');
-SELECT is((SELECT public.bank_reconciliation_detail_v2(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
+SELECT is((SELECT public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
  'consistent','restored identical source hash is consistent');
 UPDATE public.journal_entry_lines SET debit=8 WHERE id=(SELECT id FROM bank_gl WHERE label='transit7');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v3(next_rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
+SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v4(next_rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,
  '22023','previous_reconciliation_source_changed','next finalization refuses a changed prior GL source');
 UPDATE public.journal_entry_lines SET debit=7 WHERE id=(SELECT id FROM bank_gl WHERE label='transit7');
-SELECT public.bank_reconciliation_match_v2(next_rec,
+SELECT public.bank_reconciliation_match_v3(next_rec,
  ARRAY[(SELECT id FROM public.bank_statement_lines WHERE reconciliation_id=f.next_rec)],
  ARRAY[(SELECT id FROM bank_gl WHERE label='transit7')],gen_random_uuid()) FROM bank_fixture f;
-SELECT is((SELECT public.bank_reconciliation_finalize_v3(next_rec,'[]',gen_random_uuid())->>'status' FROM bank_fixture),
+SELECT is((SELECT public.bank_reconciliation_finalize_v4(next_rec,'[]',gen_random_uuid())->>'status' FROM bank_fixture),
  'finalized','carried line settles once in next period with coherent opening and closing balances');
 SELECT is((SELECT count(*)::int FROM public.audit_logs a,bank_fixture f WHERE a.actor_id=f.actor AND a.action='accounting.bank.finalized'),
  2,'each finalization writes profile-linked audit');
