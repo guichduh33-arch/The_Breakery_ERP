@@ -26,6 +26,36 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 1er décembre 2026, 18 h 35 — contre-passation des écritures manuelles et clôture motivée (ADR-052), back-office `7da06b2d`
+
+Relevé du 1er décembre 2026, de 17 h 00 à 18 h 35, UTC+8. Base de production et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK. Observé
+directement, sauf les lignes rapportées par GitHub.
+
+Motif : livrer la PR #810 (ADR-052, évolutions F9-01 et F9-04 de l'audit
+Finance) : contre-passation d'une écriture manuelle sous PIN et motif, motif
+obligatoire au verrouillage et à la réouverture d'une période, auteurs affichés
+sur l'écran des périodes.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `7da06b2d` | `ci.yml` run `46611079973` (push) vert. `pgtap-pr.yml` run `46612648153` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub |
+| Base de production, avant publication | Corps live de `close_fiscal_period_v2` et `reopen_fiscal_period_v1` égaux aux corps de départ des nouvelles versions, retours chariot retirés. `20261201000001_reverse_manual_je` appliqué tel quel sous la version `20261201170410`. `20261201000002_fiscal_period_reasons` appliqué sans ses deux `DROP FUNCTION` sous `20261201170500` (`fiscal_period_reasons_additive`). Après : `md5` et droits de `reverse_manual_je_v1`, `close_fiscal_period_v3` et `reopen_fiscal_period_v2` égaux au dev ; index `journal_entries_reverses_idx`, colonne `fiscal_periods.lock_reason` et sa contrainte présents ; clés `fiscal_periods_closed_by_fkey` et `fiscal_periods_locked_by_fkey` présentes | Appliquées sans `lock_timeout` |
+| Publication | `production-backoffice.yml`, run `46617583594`, approuvé par Mamat, terminé en succès à 18 h 27 ; alias `backoffice.the-breakery.com` posé | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-R7TYr80A.js`. Sur 361 fichiers JS parcourus : `reverse_manual_je_v1` et « Reverse entry » cités par la page du journal, `close_fiscal_period_v3` et `reopen_fiscal_period_v2` par la page des réglages comptables, l'embed `fiscal_periods_locked_by_fkey` par le hook des périodes. Aucune ancienne version citée. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production ; sélections PostgREST non appelées en production |
+| Retrait | Aucune fonction de la base ne citait les anciennes versions. Retrait appliqué sous `20261201183200` (`fiscal_period_reasons_retire`) ; après, seules `close_fiscal_period_v3`, `reopen_fiscal_period_v2` et `reverse_manual_je_v1` restent dans ces familles | — |
+
+Effet attendu : le détail d'une écriture manuelle propose « Reverse entry ». Le
+verrouillage et la réouverture d'une période demandent un motif. L'écran des
+périodes montre qui a clôturé ou verrouillé. Un onglet ouvert avant la
+publication appelle les anciennes versions, supprimées, jusqu'à son
+rechargement.
+
+Retour : republier `3385fd10` exige d'abord de recréer `close_fiscal_period_v2`
+et `reopen_fiscal_period_v1` depuis leurs migrations d'origine ; ce geste n'a
+pas été essayé. Une contre-passation faite en production se corrige par une
+nouvelle écriture, jamais par suppression.
+
 ## Complément du 1er décembre 2026, 12 h 35 — domaine Finance (lots F1 à F8 et F5), back-office `3385fd10`
 
 Relevé du 1er décembre 2026, de 10 h 40 à 12 h 35, UTC+8. Base de production et
