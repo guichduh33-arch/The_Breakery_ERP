@@ -147,6 +147,7 @@ const B2BDashboardPage = lazy(() => import('@/pages/btob/B2BDashboardPage.js'));
 const B2BOrdersPage = lazy(() => import('@/pages/btob/B2BOrdersPage.js'));
 const B2BOrderDetailPage = lazy(() => import('@/pages/btob/B2BOrderDetailPage.js'));
 const B2BPaymentsPage = lazy(() => import('@/pages/btob/B2BPaymentsPage.js'));
+const B2BStatementPage = lazy(() => import('@/pages/btob/B2BStatementPage.js'));
 const B2BSettingsPage = lazy(() => import('@/pages/btob/B2BSettingsPage.js'));
 
 function ComboBuilderNewPage() { return <ComboBuilderPageBase mode="create" />; }
@@ -626,6 +627,14 @@ export function AppRoutes() {
           element={
             <PermissionGate required="b2b.read">
               <B2BPaymentsPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="b2b/statement"
+          element={
+            <PermissionGate required="b2b.read">
+              <B2BStatementPage />
             </PermissionGate>
           }
         />
