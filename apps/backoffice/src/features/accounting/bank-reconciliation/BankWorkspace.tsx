@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Lock, RefreshCw } from 'lucide-react';
-import { Input } from '@breakery/ui';
+import { Input, Select } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { TOOLBAR_BTN_PRIMARY, TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
@@ -30,7 +30,9 @@ import { formatAccountLabel } from '../utils/financeLabels.js';
 
 type Action = { operation: 'bank_manage'; payload: BankManageSnapshot } | { operation: 'bank_post'; payload: BankPostSnapshot } | { operation: 'bank_finalize'; payload: BankFinalizeSnapshot };
 export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconciliationId: string; catalog: BankCatalog; onBack?: () => void }) {
-  const query = useBankDetail(reconciliationId);
+  // ADR-053 : fenêtre de dates du grand livre autour de la période du relevé.
+  const [outsideDays,setOutsideDays] = useState(0);
+  const query = useBankDetail(reconciliationId,outsideDays);
   const canManage = useAuthStore((s) => s.hasPermission('accounting.bank.manage'));
   const canValidate = useAuthStore((s) => s.hasPermission('accounting.bank.validate'));
   const canReadLedger = useAuthStore((s) => s.hasPermission('accounting.gl.read'));
@@ -74,7 +76,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
     && rec.opening_balance !== null && rec.closing_balance !== null && data.source_integrity?.state !== 'changed';
   const draft = rec.status === 'draft';
   const clearSelection = () => { setBankIds([]); setGlIds([]); };
-  const verdictText = verdict.kind === 'exact' ? 'Exact match.' : verdict.kind === 'rounding' ? 'Less than Rp 1 apart: a rounding difference.'
+  const verdictText = verdict.kind === 'exact' ? 'Exact match.'
+    : verdict.kind === 'rounding' ? (verdict.fee ? 'Up to Rp 2,000 apart: a rounding difference or a bank fee.' : 'Up to Rp 2,000 apart: a rounding difference.')
     : verdict.kind === 'fee' ? `The bank kept ${bankMoney(verdict.fee)} as a fee.`
     : verdict.kind === 'mismatch' ? 'Amounts do not fit as a match or a fee.' : 'Select lines on both sides, or bank lines only for a bank entry.';
   return <div className="min-w-0 space-y-5">
@@ -98,10 +101,15 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
           <div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-medium tracking-tight">Manual matching</h2>
             <Input className="h-9 max-w-xs" aria-label="Filter loaded bank and ledger lines" placeholder="Description, reference, date or amount" value={search} onChange={(e) => setSearch(e.target.value)} />
             <label className="flex items-center gap-2 text-sm"><input className={FOCUS_RING} type="checkbox" checked={unmatchedOnly} onChange={(e) => setUnmatchedOnly(e.target.checked)} />Unmatched only</label>
+            {draft && <label className="flex items-center gap-2 text-sm">Ledger dates
+              <Select className="h-9 w-44" value={outsideDays} onChange={(e) => { clearSelection(); setOutsideDays(Number(e.target.value)); }}>
+                <option value={0}>Statement period</option><option value={7}>± 7 days</option>
+                <option value={31}>± 31 days</option><option value={92}>± 92 days</option>
+              </Select></label>}
             <span className="text-xs text-text-muted">{allLoaded ? 'All lines loaded.' : 'Filters apply to loaded lines.'}</span></div>
           <div className="grid min-w-0 gap-4 2xl:grid-cols-2">
             <BankLinesTable title="Bank statement" lines={displayBank.map((l) => ({ id: l.id,date: l.transaction_date,label: l.description,reference: l.reference,amount: l.amount,matchId: l.match_id }))} selected={bankIds} editable={editable} onToggle={toggle(setBankIds)} onUnmatch={setUnmatch} />
-            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${l.reference_type}`,amount: l.amount,matchId: l.match_id }))} selected={glIds} editable={editable} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
+            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${l.reference_type}`,amount: l.amount,matchId: l.match_id,outsidePeriod: l.outside_period === true }))} selected={glIds} editable={editable} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
           </div>
           {query.hasNextPage && <Button variant="secondary" disabled={query.isFetchingNextPage} onClick={() => { void query.fetchNextPage(); }}>{query.isFetchingNextPage ? 'Loading…' : 'Load more statement and ledger lines'}</Button>}
         </section>
@@ -110,8 +118,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
             <p className={verdict.kind === 'exact' ? 'text-success' : verdict.kind === 'mismatch' ? 'text-danger' : 'text-text-secondary'}>Difference <span className="font-data">{bankMoney(decimalText(bankSum-glSum))}</span>. {verdictText}</p></div>
           <div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={clearSelection}>Clear selection</Button>
             {canPost && <Button variant="secondary" disabled={!editable || selectedBank.length === 0} onClick={() => setPost({ bankLines: selectedBank,glLines: selectedGl,preset: { kind: selectedGl.length > 0 ? 'net_fee' : 'settlement' } })}>Settlement / fees</Button>}
-            {canPost && verdict.kind === 'fee' && <Button variant="secondary" disabled={!editable || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => setPost({ bankLines: selectedBank,glLines: selectedGl,
-              preset: { kind: 'net_fee',description: `Bank fee on ${selectedGl.map((l) => l.entry_number).slice(0,3).join(', ')}` } })}>Match with fee {bankMoney(verdict.fee)}</Button>}
+            {canPost && (verdict.kind === 'fee' || (verdict.kind === 'rounding' && verdict.fee)) && <Button variant="secondary" disabled={!editable || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => setPost({ bankLines: selectedBank,glLines: selectedGl,
+              preset: { kind: 'net_fee',description: `Bank fee on ${selectedGl.map((l) => l.entry_number).slice(0,3).join(', ')}` } })}>Match with fee {bankMoney(verdict.fee!)}</Button>}
             {canPost && verdict.kind === 'rounding' && <Button variant="secondary" disabled={!editable || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => setPost({ bankLines: selectedBank,glLines: selectedGl,
               preset: { kind: 'rounding',description: `Rounding on ${selectedGl.map((l) => l.entry_number).slice(0,3).join(', ')}` } })}>Match with rounding {bankMoney(verdict.difference)}</Button>}
             {canManage && <Button variant="secondary" disabled={!editable || verdict.kind !== 'exact' || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => manage({ kind: 'match',reconciliationId: rec.id,bankIds: selectedBank.map((l) => l.id).sort(),glIds: selectedGl.map((l) => l.id).sort() })}>Review match</Button>}</div>
@@ -131,7 +139,7 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
     {form === 'balances' && <BankBalanceDialog reconciliation={rec} onClose={() => setForm(null)} onReady={manage} />}
     {post && <BankPostDialog key={`${post.preset.kind}:${post.bankLines.map((l) => l.id).join(',')}`} reconciliation={rec} bankLines={post.bankLines} glLines={post.glLines} preset={post.preset}
       accounts={catalog.counter_accounts} clearingAccounts={catalog.clearing_accounts} onClose={() => setPost(null)} onReady={(payload) => { setPost(null); setAction({ operation: 'bank_post',payload }); }} />}
-    {form === 'finalize' && <BankFinalizeDialog reconciliationId={rec.id} unmatched={gl.filter((l) => !l.match_id)} onClose={() => setForm(null)} onReady={(payload) => { setForm(null); setAction({ operation: 'bank_finalize',payload }); }} />}
+    {form === 'finalize' && <BankFinalizeDialog reconciliationId={rec.id} unmatched={gl.filter((l) => !l.match_id && !l.outside_period)} onClose={() => setForm(null)} onReady={(payload) => { setForm(null); setAction({ operation: 'bank_finalize',payload }); }} />}
     {unmatch && <BankUnmatchDialog reconciliationId={rec.id} matchId={unmatch} onClose={() => setUnmatch(null)} onReady={manage} />}
     {action && <BankAttemptDialog operation={action.operation} target={rec.id} payload={action.payload} onClose={() => setAction(null)} onSuccess={clearSelection} />}
   </div>;

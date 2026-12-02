@@ -18,7 +18,7 @@ export const BANK_CHARGES_CODE = '6122';
 const KIND_LABEL: Record<Kind, string> = {
   settlement: 'Card / QRIS clearing settlement', net_fee: 'Fees on an existing bank movement (receipt or transfer)',
   fee: 'Bank fee without a ledger entry', interest: 'Bank interest without a ledger entry',
-  rounding: 'Rounding difference under Rp 1 (account 4960)',
+  rounding: 'Rounding difference up to Rp 2,000 (account 4960)',
 };
 const sameSet = (a: string[], b: string[]) => a.length === b.length && b.every((x) => a.includes(x));
 const lineCount = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
@@ -92,7 +92,7 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
   // Le frais n'est jamais saisi : c'est l'écart exact source − banque, que le
   // serveur recalcule au centime.
   const computedFee = kind === 'settlement' || kind === 'net_fee' ? sourceTotal - bankTotal : 0n;
-  // Arrondi : l'écart signé banque − grand livre, strictement sous 1 Rp ; le
+  // Arrondi : l'écart signé banque − grand livre, jusqu'à 2 000 IDR (ADR-054) ; le
   // serveur le porte au compte 4960, sans compte à choisir.
   const roundingGap = kind === 'rounding' ? bankTotal - sourceTotal : 0n;
   const roundingAbs = roundingGap < 0n ? -roundingGap : roundingGap;
@@ -104,7 +104,7 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
   const sameDirection = (bankTotal > 0n && sourceTotal > 0n) || (bankTotal < 0n && sourceTotal < 0n);
   const relation = kind === 'fee' ? bankTotal < 0n : kind === 'interest' ? bankTotal > 0n
     : kind === 'settlement' ? computedFee >= 0n && bankTotal > 0n
-    : kind === 'rounding' ? sameDirection && roundingAbs > 0n && roundingAbs < MAX_ROUNDING_CENTS
+    : kind === 'rounding' ? sameDirection && roundingAbs > 0n && roundingAbs <= MAX_ROUNDING_CENTS
     : computedFee > 0n && sameDirection;
   const selectionOkay = kind !== 'settlement' || (selected.length > 0 && selected.length <= 1000 && (presetActive || chosen.length === selected.length));
   const okay = bankLines.length > 0 && bankLines.length <= 1000 && bankTotal !== 0n && relation && selectionOkay
@@ -122,7 +122,7 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
   const relationText = relation ? 'Amounts check out'
     : kind === 'settlement' ? 'The bank amount must be positive and not exceed the selected sales'
     : kind === 'net_fee' ? 'The bank movement must go the same way as the ledger lines and include a fee'
-    : kind === 'rounding' ? 'The bank and the ledger lines must go the same way and differ by less than Rp 1'
+    : kind === 'rounding' ? 'The bank and the ledger lines must go the same way and differ by at most Rp 2,000'
     : kind === 'fee' ? 'Select money going out of the bank' : 'Select money coming into the bank';
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
     <DialogTitle>Prepare bank entry</DialogTitle><DialogDescription>The bank fee is computed from the selected lines. Confirmation requires a manager PIN.</DialogDescription>
@@ -144,7 +144,7 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
       <p aria-live="polite" className={`sm:col-span-3 ${relation ? 'text-success' : 'text-danger'}`}>{relationText}</p>
     </dl>
     {kind === 'net_fee' && <p className="text-sm text-text-secondary">The existing ledger lines stay as they are. Only the fee is posted, then everything is matched together.</p>}
-    {kind === 'rounding' && <p className="text-sm text-text-secondary">The bank pays whole rupiah; the ledger kept cents. The existing ledger lines stay as they are. Only the difference is posted to 4960 Rounding differences, then everything is matched together.</p>}
+    {kind === 'rounding' && <p className="text-sm text-text-secondary">The bank and the ledger differ by a small amount (up to Rp 2,000). The existing ledger lines stay as they are. Only the difference is posted to 4960 Rounding differences, then everything is matched together.</p>}
     {kind === 'settlement' && presetActive && <p className="text-sm">Sales to settle: <strong>{preset?.clearingLabel}</strong> · {lineCount(selected.length)}.
       <Button variant="ghost" size="sm" onClick={() => setSelected([])}>Choose other sales</Button></p>}
     {kind === 'settlement' && !presetActive && <section aria-label="Available clearing lines" className="space-y-2">

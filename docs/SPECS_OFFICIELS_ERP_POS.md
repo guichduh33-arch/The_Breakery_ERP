@@ -755,9 +755,11 @@ garde dans la liste. La production attend la publication.
 version précédente est retirée. Preuves datées dans le
 [runbook des environnements](runbooks/etat-environnements.md).
 
-**RÈGLE** — Les montants d'achat s'expriment en rupiah entières ; un écart de
-moins d'un rupiah entre la banque et le grand livre se solde au rapprochement
-sur le compte 4960 « Rounding differences » (ADR-051).
+**RÈGLE** — Les montants d'achat s'expriment en rupiah entières (ADR-051) ; un
+écart d'au plus 2 000 IDR entre la banque et le grand livre se solde au
+rapprochement sur le compte 4960 « Rounding differences » (ADR-054).
+**FAIT** — Le seuil de 2 000 IDR est développé en dev le 2026-12-02 ; la
+production garde le seuil d'un rupiah jusqu'à la publication.
 **FAIT** — Au relevé de production du 2026-11-28, 33 bons, 31 réceptions et 22
 paiements fournisseurs portent des centimes.
 **FAIT** — Le solde de l'écart au rapprochement est développé en dev le
@@ -855,6 +857,10 @@ Mamat du 2026-11-26).
 l'envoi d'une saisie neuve tant que cette date est vide ; une tentative en
 attente est rejouée telle qu'elle a été enregistrée. La famille `record_b2b_payment` garde
 côté serveur un défaut à l'instant courant lorsque l'argument est omis.
+
+**RÈGLE** — Une ligne de relevé bancaire peut être reliée à une écriture du
+compte banque datée hors de la période du relevé, avant comme après (ADR-053).
+**FAIT** — Développé en dev le 2026-12-02 ; la production attend la publication.
 
 **RÈGLE** — Les comptes d'attente doivent être soldés par le **rapprochement
 bancaire**, mois par mois depuis l'ouverture.

@@ -78,19 +78,23 @@ describe('payout ambiguity', () => {
 describe('manual selection verdict', () => {
   it('recognises exact matches, fees on receipts and on transfers, and mismatches', () => {
     expect(selectionVerdict(100n, 100n, 1, 1)).toEqual({ kind: 'exact' });
-    expect(selectionVerdict(9_800_000n, 10_000_000n, 1, 1)).toEqual({ kind: 'fee', fee: '2000.00' });
+    // ADR-054 : 2 000 IDR dans le sens d'un frais est un arrondi OU un frais.
+    expect(selectionVerdict(9_800_000n, 10_000_000n, 1, 1)).toEqual({ kind: 'rounding', difference: '-2000.00', fee: '2000.00' });
+    expect(selectionVerdict(9_799_900n, 10_000_000n, 1, 1)).toEqual({ kind: 'fee', fee: '2001.00' });
     expect(selectionVerdict(-33_150_000n, -32_900_000n, 2, 1)).toEqual({ kind: 'fee', fee: '2500.00' });
-    expect(selectionVerdict(10_000_100n, 10_000_000n, 1, 1)).toEqual({ kind: 'mismatch', difference: '1.00' });
+    expect(selectionVerdict(10_000_100n, 10_000_000n, 1, 1)).toEqual({ kind: 'rounding', difference: '1.00', fee: null });
+    expect(selectionVerdict(10_200_001n, 10_000_000n, 1, 1)).toEqual({ kind: 'mismatch', difference: '2000.01' });
     expect(selectionVerdict(-100n, 100n, 1, 1).kind).toBe('mismatch');
     expect(selectionVerdict(100n, 0n, 1, 0)).toEqual({ kind: 'empty' });
   });
-  it('treats a gap under Rp 1 as rounding, in both directions', () => {
+  it('treats a gap up to Rp 2,000 as rounding, in both directions', () => {
     // Paiement fournisseur saisi 948 603,59 ; la banque a payé 948 603.
-    expect(selectionVerdict(-94_860_300n, -94_860_359n, 1, 2)).toEqual({ kind: 'rounding', difference: '0.59' });
-    // La banque a payé un peu plus que le grand livre.
-    expect(selectionVerdict(-24_050_000n, -24_049_997n, 1, 1)).toEqual({ kind: 'rounding', difference: '-0.03' });
-    // 1 Rp pile n'est plus un arrondi.
-    expect(selectionVerdict(-24_050_000n, -24_049_900n, 1, 1).kind).not.toBe('rounding');
+    expect(selectionVerdict(-94_860_300n, -94_860_359n, 1, 2)).toEqual({ kind: 'rounding', difference: '0.59', fee: null });
+    // La banque a payé un peu plus que le grand livre : aussi un frais possible.
+    expect(selectionVerdict(-24_050_000n, -24_049_997n, 1, 1)).toEqual({ kind: 'rounding', difference: '-0.03', fee: '0.03' });
+    // 2 000 Rp pile reste un arrondi ; 2 000,01 ne l'est plus.
+    expect(selectionVerdict(-24_050_000n, -24_250_000n, 1, 1)).toEqual({ kind: 'rounding', difference: '2000.00', fee: null });
+    expect(selectionVerdict(-24_050_000n, -24_250_001n, 1, 1).kind).not.toBe('rounding');
     // Sens opposés : jamais un arrondi.
     expect(selectionVerdict(50n, -10n, 1, 1).kind).toBe('mismatch');
   });

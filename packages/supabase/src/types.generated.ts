@@ -9516,16 +9516,17 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_detail_v2: {
+      bank_reconciliation_detail_v3: {
         Args: {
           p_bank_after?: number
           p_gl_after?: string
           p_limit?: number
+          p_outside_days?: number
           p_reconciliation_id: string
         }
         Returns: Json
       }
-      bank_reconciliation_finalize_v3: {
+      bank_reconciliation_finalize_v4: {
         Args: {
           p_idempotency_key: string
           p_reconciliation_id: string
@@ -9545,7 +9546,7 @@ export type Database = {
         Args: { p_account_id?: string; p_before?: string; p_limit?: number }
         Returns: Json
       }
-      bank_reconciliation_match_v2: {
+      bank_reconciliation_match_v3: {
         Args: {
           p_bank_line_ids: string[]
           p_gl_line_ids: string[]
@@ -9554,7 +9555,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_post_v7: {
+      bank_reconciliation_post_v8: {
         Args: {
           p_bank_gl_line_ids?: string[]
           p_bank_line_ids: string[]

@@ -2,7 +2,8 @@
 
 Date : 2026-11-29
 
-Statut : décisions de Mamat du 2026-11-28. La section « Choix de méthode »
+Statut : décisions de Mamat du 2026-11-28 ; décision 2 remplacée par ADR-054
+(2026-12-02). La section « Choix de méthode »
 porte des choix techniques de l'agent, pris dans le mandat : ils ne sont pas
 des décisions de Mamat.
 
