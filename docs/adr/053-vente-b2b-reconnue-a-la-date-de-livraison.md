@@ -78,3 +78,20 @@ Revenir à la règle de l'ADR-049 demande un nouvel ADR, puis une migration qui
 redonne à la projection partagée la définition de la migration
 `20261126000020_b2b_sales_recognized_at_order_date.sql`. Aucune donnée n'est
 modifiée par cette décision : seules les lectures changent.
+
+## Bilan factuel
+
+Relevé du 2026-12-02, vers 14 h 10 (UTC+8), en production. Avant l'écriture,
+la projection de production portait encore la règle de l'ADR-049. Migration
+appliquée telle quelle sous la version `20261202140840`, après le pgTAP vert de
+`cd0051ef` (run `46809694174`). Après : définition et droits égaux au dev
+(`md5` de la définition `050bb02a…`). Ventes B2B lues dans la projection :
+octobre passe de 146 commandes pour 36 787 000 IDR à 143 pour 36 252 000 IDR,
+novembre de 111 pour 33 661 500 IDR à 114 pour 34 196 500 IDR, décembre
+inchangé. Aucun écran de rapport ouvert en production. Preuves datées :
+`docs/runbooks/etat-environnements.md`.
+
+Le même jour, le fichier de migration cité dans « Mise en œuvre » a été
+renommé `20261202000003_b2b_sales_recognized_at_delivery_date.sql` : son numéro
+était déjà porté par la migration du rapprochement bancaire hors période. Seul
+le nom du fichier change ; son contenu et les bases ne changent pas.

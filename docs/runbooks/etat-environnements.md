@@ -26,6 +26,27 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 2 décembre 2026, 14 h 10 — vente B2B reconnue à la date de livraison (ADR-053, PR #812)
+
+Relevé du 2 décembre 2026, vers 14 h 10, UTC+8. Base de production seule ;
+aucun back-office, aucune Edge Function, aucun paquet caisse, aucune APK : la
+PR #812 ne change que la projection `reporting_private.recognized_sales_v2`.
+Observé directement.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves | pgTAP de `cd0051ef`, qui contient la PR #812 : run `46809694174` vert | Rapporté par GitHub |
+| Base de production, avant écriture | Définition de la projection : règle de l'ADR-049 (B2B à la date de commande), soit le corps de départ de la migration. Ventes B2B de la projection : octobre 146 commandes pour 36 787 000 IDR, novembre 111 pour 33 661 500 IDR, décembre 7 pour 1 326 500 IDR | — |
+| Base de production, écriture | `20261202000001_b2b_sales_recognized_at_delivery_date` appliquée telle quelle sous `20261202140840`. Après : `md5` de la définition et droits égaux au dev. Octobre 143 commandes pour 36 252 000 IDR, novembre 114 pour 34 196 500 IDR, décembre inchangé | Aucun écran de rapport ouvert en production |
+
+Effet attendu : les rapports de ventes datent une vente B2B au jour de sa
+livraison ; une commande B2B pas encore livrée n'y entre pas. L'écriture
+comptable et le rapport PB1 ne changent pas.
+
+Retour : un nouvel ADR, puis la définition de
+`20261126000020_b2b_sales_recognized_at_order_date.sql`. Aucune donnée n'a été
+modifiée.
+
 ## Complément du 2 décembre 2026, 13 h 40 — rapprochement bancaire hors période et arrondi jusqu'à 2 000 IDR (ADR-053, ADR-054), back-office `cd0051ef`
 
 Relevé du 2 décembre 2026, de 12 h 10 à 13 h 40, UTC+8. Base de production et
