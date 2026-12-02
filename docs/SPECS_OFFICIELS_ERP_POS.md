@@ -1165,7 +1165,7 @@ date de commande. Le rapport PB1 garde la règle antérieure pour le B2B, hors P
 depuis le 2026-11-27 (PR #781). Preuves datées dans le
 [runbook des environnements](runbooks/etat-environnements.md).
 **FAIT** — La date de livraison de l'ADR-053 est en production depuis le
-2026-12-02 (migration `20261202000001_b2b_sales_recognized_at_delivery_date.sql`,
+2026-12-02 (migration `20261202000003_b2b_sales_recognized_at_delivery_date.sql`,
 PR #812).
 **OUVERT** — La base taxable du rapport PB1 inclut le sous-total des commandes
 B2B soldées, alors que l'ADR-040 les met hors PB1 : décision fiscale à prendre.

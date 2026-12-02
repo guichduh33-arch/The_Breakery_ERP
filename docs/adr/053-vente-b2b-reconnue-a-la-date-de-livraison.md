@@ -90,3 +90,8 @@ octobre passe de 146 commandes pour 36 787 000 IDR à 143 pour 36 252 000 IDR,
 novembre de 111 pour 33 661 500 IDR à 114 pour 34 196 500 IDR, décembre
 inchangé. Aucun écran de rapport ouvert en production. Preuves datées :
 `docs/runbooks/etat-environnements.md`.
+
+Le même jour, le fichier de migration cité dans « Mise en œuvre » a été
+renommé `20261202000003_b2b_sales_recognized_at_delivery_date.sql` : son numéro
+était déjà porté par la migration du rapprochement bancaire hors période. Seul
+le nom du fichier change ; son contenu et les bases ne changent pas.
