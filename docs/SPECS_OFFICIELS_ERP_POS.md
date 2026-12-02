@@ -760,6 +760,8 @@ version précédente est retirée. Preuves datées dans le
 rapprochement sur le compte 4960 « Rounding differences » (ADR-054).
 **FAIT** — Le seuil de 2 000 IDR est développé en dev le 2026-12-02 ; la
 production garde le seuil d'un rupiah jusqu'à la publication.
+**FAIT** — Livré en production le 2026-12-02 (back-office `cd0051ef`) ; la
+version au seuil d'un rupiah est retirée de la base.
 **FAIT** — Au relevé de production du 2026-11-28, 33 bons, 31 réceptions et 22
 paiements fournisseurs portent des centimes.
 **FAIT** — Le solde de l'écart au rapprochement est développé en dev le
@@ -861,6 +863,8 @@ côté serveur un défaut à l'instant courant lorsque l'argument est omis.
 **RÈGLE** — Une ligne de relevé bancaire peut être reliée à une écriture du
 compte banque datée hors de la période du relevé, avant comme après (ADR-053).
 **FAIT** — Développé en dev le 2026-12-02 ; la production attend la publication.
+**FAIT** — Livré en production le 2026-12-02 (back-office `cd0051ef`). Aucun
+lien hors période n'y a encore été fait à cette date.
 
 **RÈGLE** — Les comptes d'attente doivent être soldés par le **rapprochement
 bancaire**, mois par mois depuis l'ouverture.

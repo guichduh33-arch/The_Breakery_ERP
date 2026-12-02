@@ -45,3 +45,9 @@ Relevé du 2026-12-02, sur la base de développement seulement. Migration
 dev. Test pgTAP `bank_reconciliation_outside_period.test.sql` (section
 arrondi) exécuté sur dev : un écart de 2 000 IDR passe sur 4960, un écart de
 2 000,01 est refusé. Rien n'est publié en production à cette date.
+
+Relevé du 2026-12-02, de 12 h 10 à 13 h 40 (UTC+8), en production.
+`bank_reconciliation_post_v8` appliquée avec le même `md5` et les mêmes droits
+qu'en dev, back-office `cd0051ef` publié, `bank_reconciliation_post_v7`
+retirée ensuite. Aucun arrondi passé en production. Preuves datées :
+`docs/runbooks/etat-environnements.md`.
