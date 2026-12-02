@@ -99,6 +99,9 @@ export default function B2BDashboardPage(): JSX.Element {
             <Link to="/backoffice/b2b/payments" className={TOOLBAR_BTN_SECONDARY}>
               <CreditCard className={TOOLBAR_ICON} aria-hidden /> Payments
             </Link>
+            <Link to="/backoffice/b2b/statement" className={TOOLBAR_BTN_SECONDARY}>
+              <FileText className={TOOLBAR_ICON} aria-hidden /> Statement
+            </Link>
             <button
               type="button"
               className={TOOLBAR_BTN_PRIMARY}

@@ -13,7 +13,7 @@
 // (`location.search`) — le retour rend la liste qu'on regardait.
 
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Printer, XCircle } from 'lucide-react';
 import { formatCurrency, formatDate, formatDateTimeShortWita } from '@breakery/utils';
@@ -23,6 +23,7 @@ import { Button, Card } from '@/components/BackofficeUi.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { Breadcrumb } from '@/components/Breadcrumb.js';
 import { TOOLBAR_BTN_PRIMARY, TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
+import { FOCUS_RING } from '@/components/focusRing.js';
 import { useHasPendingFinancial } from '@/lib/useFinancialAttempt.js';
 import { B2bOrderActivity } from '@/features/btob/components/B2bOrderActivity.js';
 import { B2bOrderItemsPanel } from '@/features/btob/components/B2bOrderItemsPanel.js';
@@ -244,7 +245,18 @@ export default function B2BOrderDetailPage(): JSX.Element {
           <Card variant="default" padding="md" className="shadow-none">
             <h2 className={SECTION_LABEL}>Order</h2>
             <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
-              <MetaPair label="Customer">{order.b2b_company_name ?? order.customer_name ?? '—'}</MetaPair>
+              <MetaPair label="Customer">
+                {order.b2b_company_name ?? order.customer_name ?? '—'}
+                {/* Le relevé du client, ouvert sur le mois métier en cours. */}
+                {statementHref(order.customer_id) !== null && (
+                  <Link
+                    to={statementHref(order.customer_id) ?? ''}
+                    className={`ml-2 rounded-sm text-xs text-gold transition-colors duration-fast hover:text-gold-strong ${FOCUS_RING}`}
+                  >
+                    Statement
+                  </Link>
+                )}
+              </MetaPair>
               <MetaPair label="Created" mono>{instant(order.invoice_date)}</MetaPair>
               <MetaPair label="Pickup date" mono>{day(order.pickup_date)}</MetaPair>
               <MetaPair label="Collected" mono>{instant(order.b2b_delivered_at)}</MetaPair>
@@ -337,6 +349,13 @@ export default function B2BOrderDetailPage(): JSX.Element {
 }
 
 /* ---------------------------------------------------------------- helpers */
+
+// La colonne `customer_id` de la vue est nullable en base même si la ligne la
+// type `string` : sans client, pas de lien (jamais `?customer=null`).
+function statementHref(customerId: string | null | undefined): string | null {
+  if (customerId === null || customerId === undefined || customerId === '') return null;
+  return `/backoffice/b2b/statement?customer=${encodeURIComponent(customerId)}`;
+}
 
 function MetaPair({ label, mono, children }: { label: string; mono?: boolean; children: ReactNode }): JSX.Element {
   return (
