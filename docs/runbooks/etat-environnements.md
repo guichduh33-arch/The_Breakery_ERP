@@ -26,6 +26,36 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 2 décembre 2026, 13 h 40 — rapprochement bancaire hors période et arrondi jusqu'à 2 000 IDR (ADR-053, ADR-054), back-office `cd0051ef`
+
+Relevé du 2 décembre 2026, de 12 h 10 à 13 h 40, UTC+8. Base de production et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK. Observé
+directement, sauf les lignes rapportées par GitHub.
+
+Motif : livrer la PR #813 (ADR-053 pour le rapprochement, ADR-054) : relier une
+ligne de relevé à une écriture du compte banque datée hors de la période du
+relevé, et solder un écart d'arrondi jusqu'à 2 000 IDR inclus sur le compte
+4960.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `cd0051ef` | `ci.yml` run `46796728778` (push) vert. `pgtap-pr.yml` run `46809694174` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub |
+| Base de production, avant écriture | Fonctions d'aide de la famille (`_bank_actor`, `_bank_audit`, `_bank_gl_effective`, `_bank_money`, `_bank_remember`, `_bank_replay`), `create_manual_je_v2`, `has_permission` et colonnes des tables `bank_reconciliation*` et `bank_statement_*` : `md5` égaux au dev. Tables `accounts`, `fiscal_periods`, `journal_entries` et `journal_entry_lines` : mêmes colonnes, seul le défaut d'identifiant diffère par son préfixe de schéma | — |
+| Base de production, partie additive | `20261202000001_bank_reconciliation_outside_period` appliquée sans ses trois `DROP FUNCTION`, en trois morceaux : versions `20261202125159`, `20261202125219` et `20261202125312`. `20261202000002_bank_reconciliation_post_v8_rounding_2000` appliquée sans son `DROP FUNCTION` sous `20261202125400`. Après : `md5` et droits de `_bank_source_integrity`, `bank_reconciliation_detail_v3`, `bank_reconciliation_match_v3`, `bank_reconciliation_finalize_v4` et `bank_reconciliation_post_v8` égaux au dev | Appliquées sans `lock_timeout` |
+| Publication | `production-backoffice.yml`, run `46813201111`, approuvé par Mamat, terminé en succès à 13 h 33 | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-C6k4W8Gy.js`. Sur 335 fichiers JS parcourus : `bank_reconciliation_detail_v3`, `bank_reconciliation_match_v3`, `bank_reconciliation_finalize_v4` et `bank_reconciliation_post_v8` cités ; aucune des quatre anciennes versions citée. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Retrait | Aucune fonction de la base ne citait les anciennes versions. Retrait appliqué sous `20261202133716` (`bank_reconciliation_outside_period_retire`) : `bank_reconciliation_detail_v2`, `bank_reconciliation_match_v2`, `bank_reconciliation_finalize_v3` et `bank_reconciliation_post_v7` supprimées. Après : la famille `bank_reconciliation_*` de production porte les mêmes douze fonctions que le dev | — |
+
+Effet attendu : l'écran de rapprochement peut afficher et relier une écriture
+du compte banque datée avant ou après la période du relevé. Un écart d'arrondi
+jusqu'à 2 000 IDR se solde sur 4960. Un onglet ouvert avant la publication
+appelle les anciennes versions, supprimées, jusqu'à son rechargement.
+
+Retour : republier `7da06b2d` exige d'abord de recréer les quatre anciennes
+versions depuis leurs migrations d'origine ; ce geste n'a pas été essayé. Une
+écriture passée en production se corrige par une nouvelle écriture, jamais par
+suppression.
+
 ## Complément du 1er décembre 2026, 18 h 35 — contre-passation des écritures manuelles et clôture motivée (ADR-052), back-office `7da06b2d`
 
 Relevé du 1er décembre 2026, de 17 h 00 à 18 h 35, UTC+8. Base de production et

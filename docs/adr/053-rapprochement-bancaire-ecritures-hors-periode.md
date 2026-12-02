@@ -83,3 +83,12 @@ Relevé du 2026-12-02, sur la base de développement seulement. Migrations
 dev. Test pgTAP `bank_reconciliation_outside_period.test.sql` exécuté sur dev
 dans une transaction annulée : 26 sur 26. Rien n'est publié en production à
 cette date.
+
+Relevé du 2026-12-02, de 12 h 10 à 13 h 40 (UTC+8), en production. Code
+fusionné par la PR #813 (`cd0051ef`), pgTAP vert sur ce SHA. Partie additive
+appliquée : les nouvelles fonctions ont le même `md5` et les mêmes droits qu'en
+dev. Back-office `cd0051ef` publié ; le bundle servi appelle les nouvelles
+versions et plus les anciennes. `bank_reconciliation_detail_v2`,
+`bank_reconciliation_match_v2` et `bank_reconciliation_finalize_v3` retirées
+ensuite. Aucun lien hors période fait en production. Preuves datées :
+`docs/runbooks/etat-environnements.md`.
