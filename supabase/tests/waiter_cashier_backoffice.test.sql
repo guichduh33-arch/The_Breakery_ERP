@@ -2,7 +2,7 @@
 BEGIN;
 \ir helpers/pin_session.sql
 \ir helpers/released_report_days.sql
-SELECT plan(13);
+SELECT plan(14);
 -- Prix TTC pour un montant de règlement déterministe ; annulé au ROLLBACK.
 UPDATE business_config SET tax_inclusive=true;
 
@@ -59,8 +59,9 @@ SELECT is(create_tablet_order_v12(current_setting('wa.key')::uuid,current_settin
 SELECT set_config('request.jwt.claim.sub',current_setting('wa.cashier_auth'),true);
 SELECT set_config('request.jwt.claims',current_setting('wa.cashier_claims'),true);
 SELECT is((SELECT count(*)::int FROM orders WHERE id=current_setting('wa.order')::uuid AND created_via='tablet' AND status='pending_payment'),1,'commande visible avec les droits caisse');
-SELECT lives_ok(format('SELECT pickup_tablet_order(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'reprise caisse autorisée');
-SELECT throws_ok(format('SELECT pickup_tablet_order(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'P0012',NULL,'seconde reprise refusée');
+SELECT lives_ok(format('SELECT pickup_tablet_order_v2(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'reprise caisse autorisée');
+SELECT ok((SELECT status='pending_payment' AND session_id=current_setting('wa.session')::uuid FROM orders WHERE id=current_setting('wa.order')::uuid),'reprise : statut pending_payment conservé, session posée');
+SELECT throws_ok(format('SELECT pickup_tablet_order_v2(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'P0012',NULL,'seconde reprise refusée');
 
 SELECT set_config('request.jwt.claim.sub',current_setting('wa.waiter_auth'),true);
 SELECT set_config('request.jwt.claims',current_setting('wa.waiter_claims'),true);
@@ -71,7 +72,7 @@ SELECT lives_ok(format($q$SELECT create_tablet_order_v12(gen_random_uuid(),%L::u
 SELECT set_config('request.jwt.claim.sub',current_setting('wa.cashier_auth'),true);
 SELECT set_config('request.jwt.claims',current_setting('wa.cashier_claims'),true);
 SELECT is((SELECT count(*)::int FROM order_items WHERE order_id=current_setting('wa.order')::uuid),2,'caisse voit les deux tournées');
-SELECT lives_ok(format($q$SELECT pay_existing_order_v25(p_order_id:=%L::uuid,p_idempotency_key:=gen_random_uuid(),
+SELECT lives_ok(format($q$SELECT pay_existing_order_v26(p_order_id:=%L::uuid,p_idempotency_key:=gen_random_uuid(),
  p_payments:=jsonb_build_array(jsonb_build_object('method','cash','amount',(SELECT sum(line_total) FROM order_items WHERE order_id=%L::uuid),
  'cash_received',(SELECT sum(line_total) FROM order_items WHERE order_id=%L::uuid))))$q$,
  current_setting('wa.order'),current_setting('wa.order'),current_setting('wa.order')),'paiement autorisé en caisse');

@@ -12,7 +12,7 @@ export function useHoldFiredOrder() {
   return useMutation({
     mutationFn: async (orderId: string): Promise<void> => {
       const sessionId = useShiftStore.getState().current?.id;
-      const { error } = await supabase.rpc('hold_fired_order_v3', {
+      const { error } = await supabase.rpc('hold_fired_order_v5', {
         p_order_id: orderId,
         ...(sessionId ? { p_session_id: sessionId } : {}),
       });

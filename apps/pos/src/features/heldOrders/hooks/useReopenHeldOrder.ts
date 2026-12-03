@@ -8,6 +8,7 @@ import type { ReopenOrderPayload } from '@/stores/cartStore';
 import type { CustomerWithCategory } from '@/features/customers/hooks/useCustomerSearch';
 import { fetchOrderSnapshot } from '@/features/inbox/hooks/fetchOrderSnapshot';
 import type { HeldOrderRow } from './useHeldOrdersQuery';
+import { isAwaitingPickup } from '../isAwaitingPickup';
 
 /**
  * Reprend une commande envoyée en attente ou une commande caisse déjà ouverte.
@@ -19,23 +20,23 @@ export function useReopenHeldOrder() {
   return useMutation({
     // Un rejet de la garde panier ne doit jamais relancer la reprise avec un nouvel état.
     retry: false,
-    mutationFn: async (order: string | Pick<HeldOrderRow, 'id' | 'status' | 'created_via'>): Promise<string> => {
+    mutationFn: async (order: string | Pick<HeldOrderRow, 'id' | 'status' | 'created_via' | 'session_id'>): Promise<string> => {
       if (isCartPaymentLocked()) throw new Error('Resume the saved payment first');
       const before = useCartStore.getState();
       if (before.pickedUpOrderId) throw new Error('Finish the current order first');
       const orderId = typeof order === 'string' ? order : order.id;
-      const needsPickup = typeof order !== 'string' && order.created_via === 'tablet' && order.status === 'pending_payment';
+      const needsPickup = typeof order !== 'string' && isAwaitingPickup(order);
       const sessionId = useShiftStore.getState().current?.id;
       if (!sessionId) throw new Error('Open a shift before resuming an order');
       let payload: ReopenOrderPayload;
       if (needsPickup) {
-        const { error } = await supabase.rpc('pickup_tablet_order', {
+        const { error } = await supabase.rpc('pickup_tablet_order_v2', {
           p_order_id: orderId, p_session_id: sessionId,
         });
         if (error) throw error;
         payload = await fetchOrderSnapshot(orderId);
       } else {
-        const { data, error } = await supabase.rpc('reopen_held_order_v10', {
+        const { data, error } = await supabase.rpc('reopen_held_order_v11', {
           p_order_id: orderId,
           p_session_id: sessionId,
         });

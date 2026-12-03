@@ -44,11 +44,11 @@ BEGIN
   FOREACH path IN ARRAY ARRAY['complete','existing','b2b'] LOOP
    k:=gen_random_uuid(); expected:=CASE WHEN mode='legacy' THEN 2.002 ELSE 4 END;
    IF path='existing' THEN
-    result:=fire_counter_order_v12(p_client_uuid:=gen_random_uuid(),p_session_id:=f.session_id,p_items:=items,p_order_type:='dine_in',p_table_number:='COMPAT-'||left(k::text,8));
+    result:=fire_counter_order_v13(p_client_uuid:=gen_random_uuid(),p_session_id:=f.session_id,p_items:=items,p_order_type:='dine_in',p_table_number:='COMPAT-'||left(k::text,8));
     oid:=(result->>'order_id')::uuid;
     IF (SELECT recipe_consumption_revision FROM orders WHERE id=oid) IS NOT NULL THEN RAISE EXCEPTION 'fire marked sale prematurely'; END IF;
     IF mode='legacy' THEN result:=pg_temp.pay_order_before_units(p_order_id:=oid,p_payment:=pay,p_idempotency_key:=k);
-    ELSE result:=pay_existing_order_v25(p_order_id:=oid,p_payment:=pay,p_idempotency_key:=k); END IF;
+    ELSE result:=pay_existing_order_v26(p_order_id:=oid,p_payment:=pay,p_idempotency_key:=k); END IF;
    ELSIF path='b2b' THEN
     IF mode='legacy' THEN result:=pg_temp.create_b2b_before_units(f.customer_id,items,NULL,NULL,k);
     ELSE result:=create_b2b_order_v11(f.customer_id,items,NULL,NULL,k); END IF;
@@ -72,7 +72,7 @@ BEGIN
    INSERT INTO unit_compat_tap SELECT is(marker,CASE WHEN mode='legacy' THEN NULL::smallint ELSE 2::smallint END,mode||' '||path||' revision');
    INSERT INTO unit_compat_tap SELECT is((SELECT -sum(quantity) FROM stock_movements WHERE reference_id=oid AND movement_type='sale'),expected,mode||' '||path||' exact consumption');
    SELECT count(*) INTO count_before FROM stock_movements WHERE reference_id=oid;
-   IF path='existing' THEN replay:=pay_existing_order_v25(p_order_id:=oid,p_payment:=pay,p_idempotency_key:=k);
+   IF path='existing' THEN replay:=pay_existing_order_v26(p_order_id:=oid,p_payment:=pay,p_idempotency_key:=k);
    ELSIF path='b2b' THEN replay:=create_b2b_order_v11(f.customer_id,items,NULL,NULL,k);
    ELSE replay:=complete_order_with_payment_v33(p_session_id:=f.session_id,p_order_type:='take_out',p_items:=items,p_payment:=pay,p_idempotency_key:=k); END IF;
    INSERT INTO unit_compat_tap SELECT is((replay->>'order_id')::uuid,oid,mode||' '||path||' replay original order');

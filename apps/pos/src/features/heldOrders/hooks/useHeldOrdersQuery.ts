@@ -14,6 +14,7 @@ export interface HeldOrderRow {
   created_via?: string;
   active_items_count?: number;
   sent_to_kitchen_at: string | null;
+  session_id?: string | null;
 }
 
 /**
@@ -32,8 +33,8 @@ export function useHeldOrdersQuery() {
     queryFn: async (): Promise<HeldOrderRow[]> => {
       const { data, error } = await supabase
         .from('orders')
-        .select('id, order_number, table_number, notes, total, created_at, status, created_via, sent_to_kitchen_at, order_items(is_cancelled)')
-        .or('and(outstanding_at.is.null,status.eq.pending_payment,created_via.in.(pos,tablet)),and(outstanding_at.is.null,status.eq.draft,created_via.eq.tablet,sent_to_kitchen_at.not.is.null)')
+        .select('id, order_number, table_number, notes, total, created_at, status, created_via, sent_to_kitchen_at, session_id, order_items(is_cancelled)')
+        .or('and(outstanding_at.is.null,status.eq.pending_payment,created_via.in.(pos,tablet))')
         .order('created_at', { ascending: false })
         // Audit 2026-08-24 (perf P1) — sans borne, cette requête rapatriait
         // TOUTES les pending_payment jamais soldées depuis la mise en prod,

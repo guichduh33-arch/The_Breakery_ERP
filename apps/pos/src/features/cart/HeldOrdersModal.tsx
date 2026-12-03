@@ -30,6 +30,7 @@ import {
 } from '@breakery/ui';
 import { useCartStore } from '@/stores/cartStore';
 import { useHeldOrdersQuery, type HeldOrderRow } from '@/features/heldOrders/hooks/useHeldOrdersQuery';
+import { isAwaitingPickup } from '@/features/heldOrders/isAwaitingPickup';
 import { useReopenHeldOrder } from '@/features/heldOrders/hooks/useReopenHeldOrder';
 import { CancelUnpaidOrderModal } from './CancelUnpaidOrderModal';
 import { AttachTabCustomerButton } from '@/features/heldOrders/components/AttachTabCustomerButton';
@@ -59,8 +60,7 @@ function HeldOrderCard({
   restoring: boolean;
 }): JSX.Element {
   const closeCancelled = useCloseCancelledTabletOrder();
-  const allCancelled = row.created_via === 'tablet' && row.status === 'pending_payment'
-    && row.active_items_count === 0;
+  const allCancelled = isAwaitingPickup(row) && row.active_items_count === 0;
   return (
     <article
       className="rounded-xl border border-border-subtle bg-bg-elevated overflow-hidden"
@@ -188,7 +188,7 @@ export function HeldOrdersModal({ open, onClose }: HeldOrdersModalProps): JSX.El
     setRestoring(true);
     try {
       const orderId = await reopen.mutateAsync(
-        row.created_via === 'tablet' && row.status === 'pending_payment' ? row : row.id,
+        isAwaitingPickup(row) ? row : row.id,
       );
       if (cancelAfterRestore.current) {
         setCancelOrderId(orderId);
