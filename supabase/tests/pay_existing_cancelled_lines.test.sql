@@ -114,9 +114,9 @@ INSERT INTO _cap SELECT ok(
     'execute'),
   'T6: anon lacks EXECUTE on pay_existing_order_v26 (defense-in-depth REVOKE pair)');
 
-INSERT INTO _cap SELECT hasnt_function('public', 'pay_existing_order_v26',
+INSERT INTO _cap SELECT hasnt_function('public', 'pay_existing_order_v25',
   ARRAY['uuid','jsonb','uuid','integer','uuid','numeric','text','numeric','text','uuid','uuid','jsonb','jsonb','boolean'],
-  'T7: pay_existing_order_v26 no longer exists (dropped in the same migration as v19)');
+  'T7: pay_existing_order_v25 no longer exists (dropped in the same migration as v19)');
 
 SELECT count(*) FILTER (WHERE l LIKE 'not ok%') AS failures, count(*) AS total, string_agg(l,' | ') AS lines FROM _cap;
 ROLLBACK;
