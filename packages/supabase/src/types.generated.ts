@@ -8269,7 +8269,7 @@ export type Database = {
         Args: { p_count_id: string; p_idempotency_key?: string }
         Returns: Json
       }
-      fire_counter_order_v12: {
+      fire_counter_order_v13: {
         Args: {
           p_client_uuid: string
           p_customer_id?: string
@@ -8769,7 +8769,7 @@ export type Database = {
         }
         Returns: Json
       }
-      pay_existing_order_v25: {
+      pay_existing_order_v26: {
         Args: {
           p_customer_id?: string
           p_discount_amount?: number
@@ -8868,7 +8868,7 @@ export type Database = {
         Args: { p_count_id: string; p_day: string }
         Returns: Json
       }
-      reopen_held_order_v10: {
+      reopen_held_order_v11: {
         Args: { p_order_id: string; p_session_id?: string }
         Returns: Json
       }
@@ -10441,7 +10441,7 @@ export type Database = {
       }
       has_unique: { Args: { "": string }; Returns: string }
       hash_pin: { Args: { p_pin: string }; Returns: string }
-      hold_fired_order_v3: {
+      hold_fired_order_v5: {
         Args: { p_order_id: string; p_session_id?: string }
         Returns: undefined
       }
@@ -10753,7 +10753,7 @@ export type Database = {
           variables: Json
         }[]
       }
-      pickup_tablet_order: {
+      pickup_tablet_order_v2: {
         Args: { p_order_id: string; p_session_id: string }
         Returns: {
           b2b_delivered_at: string | null
@@ -11053,7 +11053,7 @@ export type Database = {
         Args: { p_session_id: string }
         Returns: Json
       }
-      defer_pos_order_v5: {
+      defer_pos_order_v6: {
         Args: {
           p_customer_id: string
           p_discount_amount?: number

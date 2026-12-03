@@ -35,9 +35,9 @@ describe('commandes waiter dans On hold', () => {
   it('attribue la commande a la caisse avant de charger les lignes verrouillees', async () => {
     const { result } = renderHook(() => useReopenHeldOrder(), { wrapper });
     await result.current.mutateAsync(incoming);
-    expect(rpc).toHaveBeenNthCalledWith(1, 'pickup_tablet_order', { p_order_id: incoming.id, p_session_id: 'shift-1' });
+    expect(rpc).toHaveBeenNthCalledWith(1, 'pickup_tablet_order_v2', { p_order_id: incoming.id, p_session_id: 'shift-1' });
     expect(rpc).toHaveBeenNthCalledWith(2, 'get_pos_order_snapshot_v5', { p_order_id: incoming.id });
-    expect(rpc).toHaveBeenCalledWith('pickup_tablet_order', { p_order_id: incoming.id, p_session_id: 'shift-1' });
+    expect(rpc).toHaveBeenCalledWith('pickup_tablet_order_v2', { p_order_id: incoming.id, p_session_id: 'shift-1' });
     expect(useCartStore.getState().pickedUpOrderId).toBe(incoming.id);
     expect(useCartStore.getState().lockedItemIds).toEqual(['line-1']);
     expect(useCartStore.getState().printedItemIds).toEqual(['line-1']);
@@ -59,6 +59,19 @@ describe('commandes waiter dans On hold', () => {
     expect(useCartStore.getState().cart).toBe(before);
   });
 
+  it('rouvre une commande tablette deja reprise sans la reprendre une seconde fois', async () => {
+    // La reprise garde `pending_payment` : seule la session posée dit qu'elle est prise.
+    rpc.mockImplementation((name: string) => Promise.resolve({
+      data: name === 'reopen_held_order_v11' ? snapshot : null, error: null,
+    }));
+    const { result } = renderHook(() => useReopenHeldOrder(), { wrapper });
+    await result.current.mutateAsync({ ...incoming, session_id: 'closed-shift' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('reopen_held_order_v11', { p_order_id: incoming.id, p_session_id: 'shift-1' });
+    expect(rpc).not.toHaveBeenCalledWith('pickup_tablet_order_v2', expect.anything());
+    expect(useCartStore.getState().pickedUpOrderId).toBe(incoming.id);
+  });
+
   it('ne remplace pas une commande deja active', async () => {
     useCartStore.setState({ pickedUpOrderId: 'active' });
     const { result } = renderHook(() => useReopenHeldOrder(), { wrapper });
@@ -68,7 +81,7 @@ describe('commandes waiter dans On hold', () => {
 
   it('preserve les changements locaux pendant la lecture du snapshot', async () => {
     let finish!: (value: unknown) => void;
-    rpc.mockImplementation((name: string) => name === 'pickup_tablet_order'
+    rpc.mockImplementation((name: string) => name === 'pickup_tablet_order_v2'
       ? Promise.resolve({ data: null, error: null })
       : new Promise((resolve) => { finish = resolve; }));
     const { result } = renderHook(() => useReopenHeldOrder(), { wrapper });

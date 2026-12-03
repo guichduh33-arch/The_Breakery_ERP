@@ -29,14 +29,14 @@ describe('tablette reprise : changement de shift', () => {
   it('transmet la session au hold', async () => {
     const { result } = renderHook(() => useHoldFiredOrder(), { wrapper });
     await result.current.mutateAsync('tablet-id');
-    expect(mocks.rpc).toHaveBeenCalledWith('hold_fired_order_v3', { p_order_id: 'tablet-id', p_session_id: 'session-current' });
+    expect(mocks.rpc).toHaveBeenCalledWith('hold_fired_order_v5', { p_order_id: 'tablet-id', p_session_id: 'session-current' });
   });
   it('transmet la session au reopen sans remplacer le panier si refuse', async () => {
     const cart = useCartStore.getState().cart;
     mocks.rpc.mockResolvedValue({ data: null, error: { code: 'P0002' } });
     const { result } = renderHook(() => useReopenHeldOrder(), { wrapper });
     await expect(result.current.mutateAsync('tablet-id')).rejects.toMatchObject({ code: 'P0002' });
-    expect(mocks.rpc).toHaveBeenCalledWith('reopen_held_order_v10', { p_order_id: 'tablet-id', p_session_id: 'session-current' });
+    expect(mocks.rpc).toHaveBeenCalledWith('reopen_held_order_v11', { p_order_id: 'tablet-id', p_session_id: 'session-current' });
     expect(useCartStore.getState().cart).toBe(cart);
   });
   it('refuse la reprise d un ancien ticket sans shift ouvert avant tout appel serveur', async () => {
@@ -49,11 +49,11 @@ describe('tablette reprise : changement de shift', () => {
   });
   it('liste les commandes envoyees impayees de tous les shifts', async () => {
     renderHook(() => useHeldOrdersQuery(), { wrapper });
-    await waitFor(() => expect(mocks.or).toHaveBeenCalledWith('and(outstanding_at.is.null,status.eq.pending_payment,created_via.in.(pos,tablet)),and(outstanding_at.is.null,status.eq.draft,created_via.eq.tablet,sent_to_kitchen_at.not.is.null)'));
+    await waitFor(() => expect(mocks.or).toHaveBeenCalledWith('and(outstanding_at.is.null,status.eq.pending_payment,created_via.in.(pos,tablet))'));
   });
   it('conserve les tickets visibles pendant la fermeture du shift', async () => {
     useShiftStore.setState({ current: null });
     renderHook(() => useHeldOrdersQuery(), { wrapper });
-    await waitFor(() => expect(mocks.or).toHaveBeenCalledWith('and(outstanding_at.is.null,status.eq.pending_payment,created_via.in.(pos,tablet)),and(outstanding_at.is.null,status.eq.draft,created_via.eq.tablet,sent_to_kitchen_at.not.is.null)'));
+    await waitFor(() => expect(mocks.or).toHaveBeenCalledWith('and(outstanding_at.is.null,status.eq.pending_payment,created_via.in.(pos,tablet))'));
   });
 });

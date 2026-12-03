@@ -301,10 +301,18 @@ l'ADR-025.
 
 **FAIT** — Types de commande : `dine_in`, `take_out`, `delivery`, `b2b`.
 
-**FAIT** — Deux commandes sont en `draft` alors qu'elles sont **déjà parties en
-cuisine et numérotées** : la reprise d'une commande de tablette remet le statut à
-`draft`, ce que l'ADR-022 réserve à ce qui ne doit pas exister en base.
-**OUVERT** — Conserver `pending_byment` à la reprise : recommandé, non tranché.
+**RÈGLE** — La reprise d'une commande de tablette en caisse **conserve
+`pending_payment`** (décision de Mamat du 2026-12-03). Une commande partie en
+cuisine et numérotée n'est jamais un `draft` (ADR-022). Ce qui distingue une
+commande tablette en attente d'une commande reprise est la session de caisse
+qui lui est rattachée, pas son statut.
+
+**FAIT** — Au 2026-12-03, l'ancienne reprise remettait le statut à `draft`. La
+correction (migration `20261203000001_tablet_pickup_keeps_pending_payment.sql`,
+famille `pickup_tablet_order`) est appliquée en dev seulement ; elle repasse
+en `pending_payment` les commandes tablette ouvertes restées en `draft`. Les
+ardoises tablette déjà en `draft` le restent jusqu'à leur règlement : 9 en
+production au relevé du 2026-12-03.
 
 ### 6.3 Sessions de caisse
 
@@ -1320,7 +1328,6 @@ Ces règles ne sont pas négociables sans nouvel arbitrage. Elles complètent
 
 | # | Sujet | Recommandation |
 |---|---|---|
-| 1 | La reprise d'une commande de tablette la remet en `draft` | Conserver `pending_payment` |
 | 2 | Base de calcul des points de fidélité | Avant remises, et écrire la valeur du point |
 | 3 | Base du seuil de montant minimum de panier | Avant les remises de ligne, partout |
 | 4 | L'annulation de fournée ne défait pas le coût moyen | Restaurer le coût antérieur |
