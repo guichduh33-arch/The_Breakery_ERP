@@ -79,19 +79,19 @@ BEGIN
   );
 
   -- PO 1: stays pending (for edit tests).
-  SELECT (create_purchase_order_v3(
+  SELECT (create_purchase_order_v4(
     p_supplier_id := v_supplier_id, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0.0
   ))->>'po_id' INTO v_po_pending_id;
 
   -- PO 2: will have a GRN (for lock-on-GRN test).
-  SELECT (create_purchase_order_v3(
+  SELECT (create_purchase_order_v4(
     p_supplier_id := v_supplier_id, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0.0
   ))->>'po_id' INTO v_po_locked_id;
 
   -- PO 3: will be cancelled (for lock-on-status test).
-  SELECT (create_purchase_order_v3(
+  SELECT (create_purchase_order_v4(
     p_supplier_id := v_supplier_id, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0.0
   ))->>'po_id' INTO v_po_cancel_id;
@@ -103,7 +103,7 @@ BEGIN
   DECLARE v_item_id UUID;
   BEGIN
     SELECT id INTO v_item_id FROM purchase_order_items WHERE po_id = v_po_locked_id::uuid LIMIT 1;
-    PERFORM receive_purchase_order_v8(
+    PERFORM receive_purchase_order_v9(
       p_po_id          := v_po_locked_id::uuid,
       p_received_items := jsonb_build_array(
         jsonb_build_object('po_item_id', v_item_id, 'received_quantity', 10)

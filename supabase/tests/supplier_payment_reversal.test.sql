@@ -38,19 +38,19 @@ BEGIN
 
   -- old = 100 000 (le plus ancien), new = 50 000, single = 30 000, prev = 40 000, other = autre fournisseur.
   v_items := jsonb_build_array(jsonb_build_object('product_id', v_prod, 'quantity', 100, 'unit', 'kg', 'unit_cost', 1000));
-  INSERT INTO spr VALUES ('old', (create_purchase_order_v3(p_supplier_id := v_sup, p_items := v_items,
+  INSERT INTO spr VALUES ('old', (create_purchase_order_v4(p_supplier_id := v_sup, p_items := v_items,
     p_order_date := current_date - 10, p_payment_terms := 'credit', p_vat_rate := 0.0))->>'po_id', NULL);
   v_items := jsonb_build_array(jsonb_build_object('product_id', v_prod, 'quantity', 50, 'unit', 'kg', 'unit_cost', 1000));
-  INSERT INTO spr VALUES ('new', (create_purchase_order_v3(p_supplier_id := v_sup, p_items := v_items,
+  INSERT INTO spr VALUES ('new', (create_purchase_order_v4(p_supplier_id := v_sup, p_items := v_items,
     p_order_date := current_date - 5, p_payment_terms := 'credit', p_vat_rate := 0.0))->>'po_id', NULL);
   v_items := jsonb_build_array(jsonb_build_object('product_id', v_prod, 'quantity', 30, 'unit', 'kg', 'unit_cost', 1000));
-  INSERT INTO spr VALUES ('single', (create_purchase_order_v3(p_supplier_id := v_sup, p_items := v_items,
+  INSERT INTO spr VALUES ('single', (create_purchase_order_v4(p_supplier_id := v_sup, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0.0))->>'po_id', NULL);
   v_items := jsonb_build_array(jsonb_build_object('product_id', v_prod, 'quantity', 40, 'unit', 'kg', 'unit_cost', 1000));
-  INSERT INTO spr VALUES ('prev', (create_purchase_order_v3(p_supplier_id := v_sup, p_items := v_items,
+  INSERT INTO spr VALUES ('prev', (create_purchase_order_v4(p_supplier_id := v_sup, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0.0))->>'po_id', NULL);
   v_items := jsonb_build_array(jsonb_build_object('product_id', v_prod, 'quantity', 10, 'unit', 'kg', 'unit_cost', 1000));
-  INSERT INTO spr VALUES ('other', (create_purchase_order_v3(p_supplier_id := v_sup2, p_items := v_items,
+  INSERT INTO spr VALUES ('other', (create_purchase_order_v4(p_supplier_id := v_sup2, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0.0))->>'po_id', NULL);
 
   INSERT INTO spr VALUES ('sup', v_sup, NULL), ('oa', oa, NULL), ('ma', ma, NULL),
