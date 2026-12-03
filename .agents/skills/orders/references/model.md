@@ -62,8 +62,10 @@ pay_existing_order                   ↓ palette de commandes (numéro / client)
  ↓ pending_payment → paid
                                     add / update_order_item_qty / remove_order_item
 create_tablet_order                  ↓ draft | pending_payment uniquement
- ↓ status: draft (created_via=tablet) ↓ _recalc_order_totals atomique
-                                     ↓ ligne verrouillée → nonce manager (ADR-010)
+ ↓ status: pending_payment            ↓ _recalc_order_totals atomique
+   (created_via=tablet, sans session) ↓ ligne verrouillée → nonce manager (ADR-010)
+pickup_tablet_order
+ ↓ pose la session caisse, statut inchangé (pending_payment)
 create_b2b_order
  ↓ status: b2b_pending              void_order_rpc / refund_order_rpc
                                      ↓ via EF void-order / refund-order
