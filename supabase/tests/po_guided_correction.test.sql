@@ -38,29 +38,29 @@ BEGIN
     'product_id', p, 'quantity', 1, 'unit', 'box', 'unit_factor_to_base', 10, 'unit_cost', 2000));
 
   -- A : reçu en entier (10 pièces à 200) et payé en entier.
-  po := (create_purchase_order_v3(p_supplier_id := s, p_items := v_items,
+  po := (create_purchase_order_v4(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
   UPDATE purchase_order_items SET unit_factor_to_base = 10 WHERE po_id = po;
   SELECT id INTO STRICT l FROM purchase_order_items WHERE po_id = po;
-  PERFORM receive_purchase_order_v8(po, jsonb_build_array(jsonb_build_object(
+  PERFORM receive_purchase_order_v9(po, jsonb_build_array(jsonb_build_object(
     'po_item_id', l, 'received_quantity', 1)), gen_random_uuid());
   PERFORM record_po_payment_v3(po, 2000, 'transfer', 'PGC-A', gen_random_uuid(), now() - interval '1 day');
   INSERT INTO pgc VALUES ('A', po);
 
   -- B : à recevoir, payé d'avance en partie.
-  po := (create_purchase_order_v3(p_supplier_id := s, p_items := v_items,
+  po := (create_purchase_order_v4(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
   PERFORM record_po_payment_v3(po, 1000, 'cash', 'PGC-B', gen_random_uuid(), now());
   INSERT INTO pgc VALUES ('B', po);
 
   -- C : à recevoir, rien à corriger. D : annulé. E : import historique.
-  INSERT INTO pgc VALUES ('C', (create_purchase_order_v3(p_supplier_id := s, p_items := v_items,
+  INSERT INTO pgc VALUES ('C', (create_purchase_order_v4(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid);
-  po := (create_purchase_order_v3(p_supplier_id := s, p_items := v_items,
+  po := (create_purchase_order_v4(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
   PERFORM cancel_purchase_order_v2(po, 'PGC fixture cancel');
   INSERT INTO pgc VALUES ('D', po);
-  po := (create_purchase_order_v3(p_supplier_id := s, p_items := v_items,
+  po := (create_purchase_order_v4(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
   UPDATE purchase_orders SET is_historical_import = true WHERE id = po;
   INSERT INTO pgc VALUES ('E', po);

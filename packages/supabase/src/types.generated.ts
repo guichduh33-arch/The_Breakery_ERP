@@ -8790,7 +8790,7 @@ export type Database = {
         }
         Returns: Json
       }
-      receive_purchase_order_v8: {
+      receive_purchase_order_v9: {
         Args: {
           p_idempotency_key?: string
           p_po_id: string
@@ -9950,7 +9950,7 @@ export type Database = {
         Args: { p_amount: number; p_weights: number[] }
         Returns: number[]
       }
-      create_purchase_order_v3: {
+      create_purchase_order_v4: {
         Args: {
           p_delivery_fee?: number
           p_discount_amount?: number
@@ -10469,7 +10469,7 @@ export type Database = {
         }
         Returns: Json
       }
-      import_purchases_v2: {
+      import_purchases_v3: {
         Args: {
           p_dry_run?: boolean
           p_idempotency_key?: string

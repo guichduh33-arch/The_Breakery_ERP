@@ -124,7 +124,7 @@ export function useCreatePurchaseOrder() {
         fn: string,
         args: Record<string, unknown>,
       ) => Promise<{ data: unknown; error: { message: string } | null }>)(
-        'create_purchase_order_v3',
+        'create_purchase_order_v4',
         rpcArgs,
       );
 

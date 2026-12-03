@@ -43,7 +43,7 @@ BEGIN
 
   -- Bon A : 3 lignes (100 000 / 100 000 / 100 001), port 30 000, sans PPN.
   -- Un arrondi ligne à ligne donnerait 9 999,97 + 9 999,97 + 10 000,07 = 30 000,01.
-  po_a := (public.create_purchase_order_v3(
+  po_a := (public.create_purchase_order_v4(
     p_supplier_id := s,
     p_items := jsonb_build_array(
       jsonb_build_object('product_id',p1,'quantity',10,'unit_cost',10000),
@@ -53,7 +53,7 @@ BEGIN
     p_delivery_fee := 30000)->>'po_id')::uuid;
 
   -- Bon B : escompte de ligne, escompte global, PPN 11 %, port 7 000.
-  po_b := (public.create_purchase_order_v3(
+  po_b := (public.create_purchase_order_v4(
     p_supplier_id := s,
     p_items := jsonb_build_array(
       jsonb_build_object('product_id',p4,'quantity',3,'unit_cost',10000,'discount_amount',1000),
@@ -62,7 +62,7 @@ BEGIN
     p_discount_amount := 1000, p_delivery_fee := 7000)->>'po_id')::uuid;
 
   -- Bon C : sert au patch du port.
-  po_c := (public.create_purchase_order_v3(
+  po_c := (public.create_purchase_order_v4(
     p_supplier_id := s,
     p_items := jsonb_build_array(jsonb_build_object('product_id',p1,'quantity',1,'unit_cost',50000)),
     p_payment_terms := 'credit', p_vat_rate := 0.11)->>'po_id')::uuid;
@@ -88,7 +88,7 @@ SELECT is((SELECT sum(line_total) FROM public._po_cost_allocation_v1((SELECT po_
   (SELECT total_amount FROM public.purchase_orders WHERE id=(SELECT po_a FROM fx)),
   'A: line totals add up to the PO total');
 
-UPDATE fx SET grn_a = public.receive_purchase_order_v8((SELECT po_a FROM fx),
+UPDATE fx SET grn_a = public.receive_purchase_order_v9((SELECT po_a FROM fx),
   (SELECT jsonb_agg(jsonb_build_object('po_item_id',id,'received_quantity',quantity))
      FROM public.purchase_order_items WHERE po_id=(SELECT po_a FROM fx)), gen_random_uuid());
 
@@ -125,11 +125,11 @@ SELECT ok((SELECT sum(discount_share)=1000 AND sum(vat_share)=5646.66 AND sum(fe
 SELECT is((SELECT discount_amount FROM public.purchase_order_items WHERE id=(SELECT b_l1 FROM fx)),
   1000.00::numeric, 'B: the line discount is stored on the line');
 
-UPDATE fx SET grn_b1 = public.receive_purchase_order_v8((SELECT po_b FROM fx),
+UPDATE fx SET grn_b1 = public.receive_purchase_order_v9((SELECT po_b FROM fx),
   jsonb_build_array(jsonb_build_object('po_item_id',(SELECT b_l2 FROM fx),'received_quantity',2)), gen_random_uuid());
-UPDATE fx SET grn_b2 = public.receive_purchase_order_v8((SELECT po_b FROM fx),
+UPDATE fx SET grn_b2 = public.receive_purchase_order_v9((SELECT po_b FROM fx),
   jsonb_build_array(jsonb_build_object('po_item_id',(SELECT b_l2 FROM fx),'received_quantity',5)), gen_random_uuid());
-UPDATE fx SET grn_b3 = public.receive_purchase_order_v8((SELECT po_b FROM fx),
+UPDATE fx SET grn_b3 = public.receive_purchase_order_v9((SELECT po_b FROM fx),
   jsonb_build_array(jsonb_build_object('po_item_id',(SELECT b_l1 FROM fx),'received_quantity',3)), gen_random_uuid());
 
 SELECT is((SELECT grn_b1->>'status' FROM fx), 'partial', 'B: first partial receipt leaves the PO partial');
@@ -163,17 +163,17 @@ SELECT is((SELECT vat_amount FROM public.purchase_orders WHERE id=(SELECT po_c F
   5500.00::numeric, 'C: the fee is not taxed');
 
 -- ---------------------------------------------------------------- Refus
-SELECT throws_like($q$ SELECT public.create_purchase_order_v3(
+SELECT throws_like($q$ SELECT public.create_purchase_order_v4(
     p_supplier_id := (SELECT supplier FROM fx),
     p_items := jsonb_build_array(jsonb_build_object('product_id',(SELECT p1 FROM fx),
       'quantity',1,'unit_cost',100,'discount_amount',101))) $q$,
   'line_discount_out_of_range%', 'a line discount above the line value is refused');
-SELECT throws_like($q$ SELECT public.create_purchase_order_v3(
+SELECT throws_like($q$ SELECT public.create_purchase_order_v4(
     p_supplier_id := (SELECT supplier FROM fx),
     p_items := jsonb_build_array(jsonb_build_object('product_id',(SELECT p1 FROM fx),
       'quantity',1,'unit_cost',100)), p_discount_amount := 100.01) $q$,
   'discount_exceeds_subtotal%', 'a global discount above the subtotal is refused');
-SELECT throws_ok($q$ SELECT public.create_purchase_order_v3(
+SELECT throws_ok($q$ SELECT public.create_purchase_order_v4(
     p_supplier_id := (SELECT supplier FROM fx),
     p_items := jsonb_build_array(jsonb_build_object('product_id',(SELECT p1 FROM fx),
       'quantity',1,'unit_cost',100)), p_delivery_fee := -1) $q$,
@@ -184,13 +184,13 @@ SELECT ok(to_regprocedure('public.create_purchase_order_v2(uuid,jsonb,date,date,
   AND to_regprocedure('public.update_purchase_order_v1(uuid,jsonb)') IS NULL
   AND to_regprocedure('public.receive_purchase_order_v7(uuid,jsonb,uuid)') IS NULL,
   'previous versions are dropped');
-SELECT ok(NOT has_function_privilege('anon','public.create_purchase_order_v3(uuid,jsonb,date,date,text,numeric,text,uuid,numeric,numeric)','EXECUTE')
+SELECT ok(NOT has_function_privilege('anon','public.create_purchase_order_v4(uuid,jsonb,date,date,text,numeric,text,uuid,numeric,numeric)','EXECUTE')
   AND NOT has_function_privilege('anon','public.update_purchase_order_v3(uuid,jsonb)','EXECUTE')
-  AND NOT has_function_privilege('anon','public.receive_purchase_order_v8(uuid,jsonb,uuid)','EXECUTE'),
+  AND NOT has_function_privilege('anon','public.receive_purchase_order_v9(uuid,jsonb,uuid)','EXECUTE'),
   'anon cannot execute the new RPCs');
-SELECT ok(has_function_privilege('authenticated','public.create_purchase_order_v3(uuid,jsonb,date,date,text,numeric,text,uuid,numeric,numeric)','EXECUTE')
+SELECT ok(has_function_privilege('authenticated','public.create_purchase_order_v4(uuid,jsonb,date,date,text,numeric,text,uuid,numeric,numeric)','EXECUTE')
   AND has_function_privilege('authenticated','public.update_purchase_order_v3(uuid,jsonb)','EXECUTE')
-  AND has_function_privilege('authenticated','public.receive_purchase_order_v8(uuid,jsonb,uuid)','EXECUTE'),
+  AND has_function_privilege('authenticated','public.receive_purchase_order_v9(uuid,jsonb,uuid)','EXECUTE'),
   'authenticated keeps EXECUTE on the new RPCs');
 SELECT ok(NOT has_function_privilege('authenticated','public._po_cost_allocation_v1(uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public._split_pro_rata_v1(numeric,numeric[])','EXECUTE')

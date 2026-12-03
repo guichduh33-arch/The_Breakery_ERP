@@ -44,7 +44,7 @@
 --   T24 cron recompute-recipe-costs-daily appelle recompute_all_recipe_costs_v3
 --   T25 sans contexte auth (cron), _current_profile_id() rend NULL et ne lève pas
 --   T26 sans contexte auth, recompute_recipe_cost_v3 vit (chemin cron inchangé)
---   T27 import_purchases_v2     → purchase_orders.created_by / received_by = profil
+--   T27 import_purchases_v3     → purchase_orders.created_by / received_by = profil
 --
 -- Run via MCP execute_sql, wrappé BEGIN ... ROLLBACK (aucune trace ne persiste).
 
@@ -119,10 +119,10 @@ BEGIN
     FALSE, gen_random_uuid());
   IF NOT (v_rep->>'valid')::boolean THEN RAISE EXCEPTION 'fixture: import_expenses_v3 invalid %', v_rep; END IF;
 
-  v_rep := import_purchases_v2(
+  v_rep := import_purchases_v3(
     '[{"po_reference":"ACT0906-PO1","supplier_code":"SUPACT0906","order_date":"2026-01-15","product_sku":"ACTOR0906-P1","quantity":2,"unit_cost":4000,"unit":"pcs"}]'::jsonb,
     FALSE, gen_random_uuid());
-  IF NOT (v_rep->>'valid')::boolean THEN RAISE EXCEPTION 'fixture: import_purchases_v2 invalid %', v_rep; END IF;
+  IF NOT (v_rep->>'valid')::boolean THEN RAISE EXCEPTION 'fixture: import_purchases_v3 invalid %', v_rep; END IF;
 
   -- Coffre (chemin d'argent).
   v_je := record_cash_wallet_movement_v3('undepo_to_petty', 1000, CURRENT_DATE, 'actor transverse', gen_random_uuid(), NULL);
@@ -288,7 +288,7 @@ SELECT is(
     WHERE n.nspname = 'public' AND p.proname IN (
       'add_order_item_v6','convert_parent_to_standalone_v2','convert_product_to_parent_v2','create_category_v2',
       'create_product_v5','create_variant_v2','delete_category_v2','delete_product_v2','delete_section_v2',
-  'delete_variant_v2','discard_held_order_v3','import_catalog_v2','import_expenses_v3','import_purchases_v2',
+  'delete_variant_v2','discard_held_order_v3','import_catalog_v2','import_expenses_v3','import_purchases_v3',
       'import_sales_v2','import_suppliers_v2','recompute_all_recipe_costs_v3','recompute_recipe_cost_v3',
       'record_cash_wallet_movement_v3','remove_order_item_v4','reorder_categories_v2','reorder_variants_v2',
       'set_product_base_unit_v4','set_product_is_test_v2','set_product_sections_v2','set_product_units_v2',
@@ -302,7 +302,7 @@ SELECT is(
     WHERE n.nspname = 'public' AND p.proname IN (
       'add_order_item_v6','convert_parent_to_standalone_v2','convert_product_to_parent_v2','create_category_v2',
       'create_product_v5','create_variant_v2','delete_category_v2','delete_product_v2','delete_section_v2',
-  'delete_variant_v2','discard_held_order_v3','import_catalog_v2','import_expenses_v3','import_purchases_v2',
+  'delete_variant_v2','discard_held_order_v3','import_catalog_v2','import_expenses_v3','import_purchases_v3',
       'import_sales_v2','import_suppliers_v2','recompute_all_recipe_costs_v3','recompute_recipe_cost_v3',
       'record_cash_wallet_movement_v3','remove_order_item_v4','reorder_categories_v2','reorder_variants_v2',
       'set_product_base_unit_v4','set_product_is_test_v2','set_product_sections_v2','set_product_units_v2',
@@ -333,7 +333,7 @@ SELECT ok(
   (SELECT created_by = current_setting('apt.prof')::uuid
       AND received_by = current_setting('apt.prof')::uuid
      FROM purchase_orders WHERE import_reference = 'ACT0906-PO1' AND is_historical_import),
-  'T27: import_purchases_v2 — purchase_orders.created_by / received_by = profil');
+  'T27: import_purchases_v3 — purchase_orders.created_by / received_by = profil');
 
 SELECT * FROM finish();
 

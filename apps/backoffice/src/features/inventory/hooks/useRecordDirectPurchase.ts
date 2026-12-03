@@ -5,7 +5,7 @@
 // 'incoming', which does NOT feed WAC and posts NO journal entry), this routes
 // through the battle-tested Purchasing money-path so the purchase is fully
 // integrated:
-//   1. create_purchase_order_v3  → a 1-line PO (payment_terms='credit')
+//   1. create_purchase_order_v4  → a 1-line PO (payment_terms='credit')
 //   2. receive_purchase_order → GRN ⇒ DR Inventory / CR Purchase Payable JE
 //                                  + movement_type='purchase' (WAC + price trend)
 //   3. record_po_payment (v3)    → DR Payable / CR Cash|Bank JE (only when paid),
@@ -120,7 +120,7 @@ export function useRecordDirectPurchase() {
       const rpc = (supabase as unknown as { rpc: Rpc }).rpc.bind(supabase);
 
       // ── 1. Create the 1-line PO (credit terms → we control the payment) ──────
-      const createRes = await rpc('create_purchase_order_v3', {
+      const createRes = await rpc('create_purchase_order_v4', {
         p_supplier_id: args.supplierId,
         p_items: [{
           product_id:          args.productId,
@@ -150,7 +150,7 @@ export function useRecordDirectPurchase() {
       if (poItemId === undefined) throw new DirectPurchaseError('lookup', 'PO line not found after create');
 
       // ── 3. Receive → GRN (DR Inventory / CR Payable JE) + purchase movement ──
-      const recvRes = await rpc('receive_purchase_order_v8', {
+      const recvRes = await rpc('receive_purchase_order_v9', {
         p_po_id:       po.po_id,
         p_received_items: [{ po_item_id: poItemId, received_quantity: args.quantity }],
         p_idempotency_key: subKey(args.idempotencyKey, 'receive'),
