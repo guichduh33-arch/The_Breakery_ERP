@@ -26,6 +26,30 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 3 décembre 2026, 2 h 40 — relevé de compte client B2B (PR #816), back-office `af88c12c`
+
+Relevé du 3 décembre 2026, de 1 h 20 à 2 h 40, UTC+8. Back-office seul ;
+aucune migration, aucune Edge Function, aucun paquet caisse, aucune APK.
+Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : publier la page `/backoffice/b2b/statement` (PR #816) : relevé
+imprimable d'un client B2B sur une période, commandes, règlements et solde dû.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `af88c12c` | `ci.yml` run `46921014083` (push) vert. `pgtap-pr.yml` run `46933374191` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub |
+| Base dev, avant la preuve pgTAP | Un premier run (`46925280860`) a échoué sur `po_receive_conversion.test.sql` : collision de `po_number`. La famille `create_purchase_order` tronque le compteur `purchase_orders_seq` à 4 chiffres (`lpad`) ; le compteur dev était à 10002, donc tous les numéros de 10000 à 10009 donnaient `1000`. Compteur dev remis à 1000 par `setval` (dev comptait 2 bons, aucun du jour) | Défaut non corrigé. Compteur de production à 124 le même jour |
+| Publication | `production-backoffice.yml`, run `46941111655`, approuvé par Mamat, terminé en succès à 2 h 35. Deux essais précédents (`46924877758`, `46935876824`) arrêtés au contrôle d'entrée : preuve pgTAP absente, puis invisible pendant une panne partielle de GitHub | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-B6OFDNKN.js`, qui charge `B2BStatementPage-P1hJL5_Q.js` ; ce fichier contient « STATEMENT OF ACCOUNT ». Seule la référence Supabase de production apparaît dans le fichier principal | Aucun parcours fait dans l'interface de production |
+
+Effet attendu : un utilisateur qui a `b2b.read` ouvre le relevé depuis le menu
+Sales > Wholesale, le tableau B2B ou le détail d'une commande B2B, et l'imprime.
+Aucune donnée n'est écrite.
+
+Retour : la publication n'accepte que la tête de `master`. Revenir demande une
+PR qui annule la PR #816, puis la publication de la nouvelle tête. Ce geste n'a
+pas été essayé.
+
 ## Complément du 2 décembre 2026, 14 h 10 — vente B2B reconnue à la date de livraison (ADR-053, PR #812)
 
 Relevé du 2 décembre 2026, vers 14 h 10, UTC+8. Base de production seule ;
