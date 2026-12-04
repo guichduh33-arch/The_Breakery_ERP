@@ -1,23 +1,27 @@
 // apps/backoffice/src/pages/reports/__tests__/sales-by-hour-drilldown.smoke.test.tsx
 //
 // Session 32 / Wave 3.J — le drill-down par heure : chaque créneau non vide
-// ouvre `/backoffice/orders?hour=N&start=<jour>&end=<jour>`.
+// ouvre `/backoffice/orders?hour=N&start=<début>&end=<fin>`.
 //
-// Lot D (campagne Reports 2026-08-15) — le fichier tient désormais l'archétype
-// Report de la page : bande KPI (le pic ne porte pas de variation, il porte une
-// note), graphe unique, carte des heures les plus fortes, et l'export sous
-// menu. Le drill-down d'origine est conservé tel quel — c'est l'acquis que la
-// migration ne devait pas perdre.
+// Lot D (campagne Reports 2026-08-15) — le fichier tient l'archétype Report de
+// la page : bande KPI, graphe, détail par heure, export sous menu.
+//
+// Audit des rapports, lot A (2026-12-04) — la page lit TOUTE la période
+// (`useSalesByHourRange`, jour ISO × heure). Le fichier tient désormais :
+//   · la comparaison à la période PRÉCÉDENTE (et non plus à la veille) ;
+//   · la tuile « Busiest weekday », en moyenne par occurrence du jour ;
+//   · la carte heure × jour de semaine, elle aussi en moyenne par occurrence ;
+//   · le drill-down sur les bornes de la période entière.
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const mockUseSalesByHour = vi.fn();
+const mockUseSalesByHourRange = vi.fn();
 
-vi.mock('@/features/reports/hooks/useSalesByHour.js', () => ({
-  useSalesByHour: (...a: unknown[]): unknown => mockUseSalesByHour(...a),
+vi.mock('@/features/reports/hooks/useSalesByHourRange.js', () => ({
+  useSalesByHourRange: (...a: unknown[]): unknown => mockUseSalesByHourRange(...a),
 }));
 // Le graphe est importé transitivement ; supabase ne doit jamais être appelé.
 vi.mock('@/lib/supabase.js', () => ({ supabase: { rpc: vi.fn() } }));
@@ -34,24 +38,26 @@ Object.defineProperty(globalThis, 'ResizeObserver', {
   configurable: true, writable: true, value: StubResizeObserver,
 });
 
+// 2026-06-07 est un dimanche (jour ISO 7) ; la veille, un samedi (ISO 6).
 const DAY = '2026-06-07';
 
-const ROWS = [
-  { hour: 9,  total: 100_000, order_count: 2 },
-  { hour: 12, total: 500_000, order_count: 5 },
-  { hour: 14, total: 0,       order_count: 0 },
+const CELLS = [
+  { dow: 7, hour: 9,  total: 100_000, order_count: 2 },
+  { dow: 7, hour: 12, total: 500_000, order_count: 5 },
+  { dow: 7, hour: 14, total: 0,       order_count: 0 },
 ];
-const PREV_ROWS = [
-  { hour: 9,  total: 80_000,  order_count: 2 },
-  { hour: 12, total: 320_000, order_count: 4 },
+const PREV_CELLS = [
+  { dow: 6, hour: 9,  total: 80_000,  order_count: 2 },
+  { dow: 6, hour: 12, total: 320_000, order_count: 4 },
 ];
 
 function ok<T>(data: T) {
   return { data, isLoading: false, error: null };
 }
 
-function seed(current: unknown = ok(ROWS)) {
-  mockUseSalesByHour.mockImplementation((d: string) => (d === DAY ? current : ok(PREV_ROWS)));
+/** Le jeu courant quand la période commence au début demandé, sinon le précédent. */
+function seed(current: unknown = ok(CELLS), currentStart = DAY) {
+  mockUseSalesByHourRange.mockImplementation((s: string) => (s === currentStart ? current : ok(PREV_CELLS)));
 }
 
 function renderPage(search = `?start=${DAY}&end=${DAY}`) {
@@ -88,52 +94,91 @@ describe('SalesByHourPage — archétype Report + drill-down horaire', () => {
     expect(within(table).queryByText('14:00')).toBeNull();
   });
 
-  it('fil d’Ariane, h1 et ligne méta qui nomme la journée lue', () => {
+  it('fenêtre multi-jours : le drill-down porte les DEUX bornes de la période', () => {
+    seed(ok(CELLS), '2026-06-01');
+    renderPage('?start=2026-06-01&end=2026-06-07');
+    const href = within(screen.getByTestId('sbh-hour-detail'))
+      .getByRole('link', { name: '12:00' }).getAttribute('href') ?? '';
+    expect(href).toContain('start=2026-06-01');
+    expect(href).toContain('end=2026-06-07');
+  });
+
+  it('lit la période entière : le hook reçoit les bornes, puis la période précédente', () => {
+    seed(ok(CELLS), '2026-06-01');
+    renderPage('?start=2026-06-01&end=2026-06-07');
+    const ranges = mockUseSalesByHourRange.mock.calls.map(([s, e]) => `${String(s)}..${String(e)}`);
+    expect(ranges).toContain('2026-06-01..2026-06-07');
+    // Même longueur, juste avant : 7 jours → 25 au 31 mai.
+    expect(ranges).toContain('2026-05-25..2026-05-31');
+  });
+
+  it('fil d’Ariane, h1, ligne méta et base de revenu', () => {
     renderPage();
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(nav).toHaveTextContent('Reports');
     expect(nav).toHaveTextContent('Sales');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sales by Hour');
-    // `selector: 'p'` — la ligne méta est le `<p>` du bandeau. Le même texte
-    // vit désormais AUSSI dans la région live `sr-only` de `ReportShell` (un
-    // `<span>`), qui est ce qui annonce l'arrivée des nouveaux chiffres après
-    // un changement de période : on désigne la ligne VISIBLE, pas l'annonce.
+    // `selector: 'p'` — la ligne méta visible, pas la région live `sr-only`.
     expect(screen.getByText(/Sunday, 7 June 2026/, { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText(/hourly buckets, business time/, { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByTestId('report-basis')).toHaveTextContent(/^Revenue basis: order totals/);
   });
 
-  it('fenêtre multi-jours : la ligne méta dit que seul le dernier jour est lu', () => {
-    renderPage('?start=2026-06-01&end=2026-06-07');
-    expect(
-      screen.getByText(/last day of the selected period/, { selector: 'p' }),
-    ).toBeInTheDocument();
-  });
-
-  it('bande KPI : revenu en héro avec sa variation, pic sans variation mais avec sa note', () => {
+  it('bande KPI : revenu en héro avec sa variation, pic et jour fort sans variation', () => {
     renderPage();
     const band = screen.getByTestId('report-kpi-band');
-    for (const id of ['kpi-revenue', 'kpi-orders', 'kpi-avg-basket', 'kpi-peak-hour', 'kpi-trading-hours']) {
+    for (const id of ['kpi-revenue', 'kpi-orders', 'kpi-avg-basket', 'kpi-peak-hour', 'kpi-busiest-day']) {
       expect(within(band).getByTestId(id)).toBeInTheDocument();
     }
-    // 600.000 contre 400.000 la veille → hausse annoncée en toutes lettres.
+    // 600.000 contre 400.000 la période précédente → hausse annoncée.
     expect(within(screen.getByTestId('kpi-revenue')).getByText(/^up /)).toBeInTheDocument();
-    // Le pic est une HEURE : aucune variation ne s'y applique, une note la
-    // remplace. Trois tuiles comparées, pas cinq.
+    // Le pic est une HEURE, le jour fort un JOUR : aucune variation, une note.
     const peak = screen.getByTestId('kpi-peak-hour');
     expect(within(peak).getByText('12:00')).toBeInTheDocument();
-    expect(within(peak).queryByText(/versus prev day/)).toBeNull();
-    expect(within(band).getAllByText(/versus prev day/)).toHaveLength(3);
-    // Deux créneaux ont vendu sur les 24.
-    expect(within(screen.getByTestId('kpi-trading-hours')).getByText('2')).toBeInTheDocument();
+    expect(within(peak).getByText('83,3% of revenue')).toBeInTheDocument();
+    expect(within(peak).queryByText(/versus prev/)).toBeNull();
+    expect(within(band).getAllByText(/versus prev/)).toHaveLength(3);
+    expect(within(screen.getByTestId('kpi-busiest-day')).getByText('Sunday')).toBeInTheDocument();
   });
 
-  it('graphe unique + carte des heures les plus fortes, avec leur part', () => {
-    renderPage();
-    expect(screen.getByTestId('chart-revenue-by-hour')).toBeInTheDocument();
-    const card = screen.getByTestId('breakdown-busiest-hours');
-    expect(within(card).getByRole('link', { name: '12:00' })).toBeInTheDocument();
-    expect(within(card).getByText('83%')).toBeInTheDocument();
-    // Un seul graphe sur la page.
-    expect(screen.getAllByRole('img', { name: /Revenue per hour/ })).toHaveLength(1);
+  it('jour fort : la MOYENNE par occurrence l’emporte sur la somme brute', () => {
+    // 1er au 10 juin 2026 : deux lundis (1 et 8), un seul jeudi (4).
+    // Lundi : 300.000 au total, soit 150.000 par lundi. Jeudi : 200.000 en un jour.
+    seed(ok([
+      { dow: 1, hour: 10, total: 300_000, order_count: 6 },
+      { dow: 4, hour: 10, total: 200_000, order_count: 3 },
+    ]), '2026-06-01');
+    renderPage('?start=2026-06-01&end=2026-06-10');
+    expect(within(screen.getByTestId('kpi-busiest-day')).getByText('Thursday')).toBeInTheDocument();
+  });
+
+  it('carte heure × jour : une ligne par heure active, la moyenne par occurrence', () => {
+    // 1er au 10 juin : deux lundis, donc 6 commandes le lundi à 10 h → 3 par lundi.
+    seed(ok([
+      { dow: 1, hour: 10, total: 300_000, order_count: 6 },
+      { dow: 4, hour: 15, total: 200_000, order_count: 3 },
+    ]), '2026-06-01');
+    renderPage('?start=2026-06-01&end=2026-06-10');
+    const grid = screen.getByTestId('sbh-weekday-grid');
+    const headers = within(grid).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual(['Hour', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+    const rows = within(grid).getAllByRole('row').slice(1);
+    expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['10:00', '15:00']);
+    const ten = within(rows[0]!).getAllByRole('cell');
+    expect(ten[0]).toHaveTextContent('3');
+    expect(ten[0]?.querySelector('[title]')?.getAttribute('title'))
+      .toBe('Monday 10:00: 3 orders on average · 6 over 2 days · Rp 300.000');
+    // Une cellule sans commande ne prétend rien.
+    expect(ten[1]).toHaveTextContent('—');
+  });
+
+  it('carte : une petite moyenne non nulle s’écrit « <0.1 », jamais « 0 »', () => {
+    // Année 2025 : 52 lundis, 1 seule commande un lundi → 0,019 par lundi.
+    seed(ok([{ dow: 1, hour: 8, total: 10_000, order_count: 1 }]), '2025-01-01');
+    renderPage('?start=2025-01-01&end=2025-12-31');
+    const grid = screen.getByTestId('sbh-weekday-grid');
+    const row = within(grid).getAllByRole('row')[1]!;
+    expect(within(row).getAllByRole('cell')[0]).toHaveTextContent('<0.1');
   });
 
   it('toolbar : période + compare + export sous menu, pas de bouton Print', () => {
@@ -155,8 +200,8 @@ describe('SalesByHourPage — archétype Report + drill-down horaire', () => {
     expect(btn).toHaveAttribute('title', 'Requires the reports.export permission.');
   });
 
-  it('journée sans vente : EmptyState, aucune table de détail', () => {
-    seed(ok([{ hour: 0, total: 0, order_count: 0 }]));
+  it('période sans vente : EmptyState, aucune table de détail', () => {
+    seed(ok([{ dow: 7, hour: 0, total: 0, order_count: 0 }]));
     renderPage();
     expect(screen.getByText('No orders')).toBeInTheDocument();
     expect(screen.queryByTestId('sbh-hour-detail')).toBeNull();

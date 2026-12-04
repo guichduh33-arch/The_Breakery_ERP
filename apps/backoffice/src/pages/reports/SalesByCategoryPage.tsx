@@ -60,6 +60,7 @@ import {
 import {
   formatCount, formatPct1, pctChange, periodLabel, sharePct, topSlice,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 const csvColumns: CsvColumn<SalesCategoryRow>[] = [
   { header: 'Category', accessor: (r) => r.category_name, format: 'text' },
@@ -296,6 +297,7 @@ export default function SalesByCategoryPage(): JSX.Element {
     <ReportShell
       title="Sales by Category"
       subtitle={meta}
+      basis={REVENUE_BASIS.line}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
       filters={filterBar}

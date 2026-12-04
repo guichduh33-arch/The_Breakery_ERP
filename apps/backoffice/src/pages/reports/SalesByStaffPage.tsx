@@ -49,6 +49,7 @@ import {
 import {
   formatCount, formatPct1, pctChange, periodLabel, sharePct, topSlice,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 const csvColumns: CsvColumn<SalesStaffRow>[] = [
   { header: 'Staff',       accessor: (r) => r.staff_name,  format: 'text' },
@@ -260,6 +261,7 @@ export default function SalesByStaffPage(): JSX.Element {
     <ReportShell
       title="Sales by Staff"
       subtitle={meta}
+      basis={REVENUE_BASIS.order}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
       filters={filterBar}

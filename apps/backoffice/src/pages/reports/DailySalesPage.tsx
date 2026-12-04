@@ -66,6 +66,7 @@ import {
 import {
   eachDay, formatCount, formatPct1, pctChange, periodLabel, sharePct, shortDate, topSlice,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 type AnnotatedRow = DailySalesRow & { holiday: string | null };
 
@@ -96,9 +97,14 @@ const MAX_SESSIONS = 8;
  * category » (`get_sales_by_category_v5`) et « Top products »
  * (`get_gross_margin_by_product_v3`).
  *
- * Elles somment `order_items.line_total` HORS TAXE et brut des remises posées
- * au niveau de la COMMANDE, là où la bande de KPI somme `orders.total`. Leur
- * « Total » ne peut donc pas égaler le chiffre d'affaires brut, et l'écart n'a
+ * Elles somment `order_items.line_total`, brut des remises posées au niveau de
+ * la COMMANDE, là où la bande de KPI somme `orders.total`. La ligne est au prix
+ * du menu : elle porte la PB1 quand les prix sont saisis taxe incluse (le
+ * régime par défaut, `business_config.tax_inclusive`). Jusqu'au 2026-12-04, la
+ * phrase affichée disait « excl. tax » — faux dans ce régime (audit des
+ * rapports, lot A).
+ *
+ * Leur « Total » ne peut donc pas égaler le chiffre d'affaires brut, et l'écart n'a
  * rien à voir avec celui qu'explique la carte Payments.
  *
  * CE QUE CETTE PHRASE NE DIT PAS, ET POURQUOI. Elle ne mentionne pas le B2B.
@@ -113,7 +119,7 @@ const MAX_SESSIONS = 8;
  * le défaut que le bump v3 corrige un panneau plus loin.
  */
 const LINE_LEVEL_SCOPE =
-  'Line-level revenue, excl. tax — does not reconcile with gross revenue.';
+  'Line-level revenue, before order discounts — does not reconcile with gross revenue.';
 
 /** Compose le périmètre avec la note de troncature de `topSlice`, qui n'existe
  *  que lorsque le jeu dépasse la coupe. L'une ne remplace pas l'autre. */
@@ -311,6 +317,7 @@ export default function DailySalesPage(): JSX.Element {
     <ReportShell
       title="Daily sales"
       subtitle={meta}
+      basis={REVENUE_BASIS.dailyNet}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
       error={daily.error}

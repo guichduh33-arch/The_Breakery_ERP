@@ -40,6 +40,12 @@ export interface ReportShellProps {
    * rester sous la main pour être retiré.
    */
   filters?: ReactNode;
+  /**
+   * Lot A (audit 2026-12-04) — la base de calcul du chiffre affiché
+   * (`REVENUE_BASIS`), une ligne discrète sous les filtres. Rendue hors des
+   * branches erreur et vide : la définition ne dépend pas des données.
+   */
+  basis?: string;
   /** Bande de KPI, posée sur le papier au-dessus du corps. */
   kpis?: ReactNode;
   /**
@@ -65,6 +71,11 @@ function errorText(error: Error): string {
   if (error.message.includes('financial_statements_required')) {
     return 'This report contains financial statements. Ask the owner for financial statement access.';
   }
+  // Audit des rapports, lot A : une RPC à plage bornée refuse au lieu de
+  // tronquer en silence.
+  if (error.message.includes('range_too_long')) {
+    return 'This report covers one year at most. Select a shorter period.';
+  }
   if (error.message === 'permission_denied' || error.message.includes('42501')) {
     return 'You do not have permission to view this report.';
   }
@@ -77,6 +88,7 @@ export function ReportShell({
   breadcrumb,
   toolbar,
   filters,
+  basis,
   kpis,
   error = null,
   isEmpty,
@@ -146,6 +158,10 @@ export function ReportShell({
       <PageHeader title={title} subtitle={subtitle} actions={toolbar} />
 
       {filters}
+
+      {basis !== undefined && basis !== '' && (
+        <p className="text-xs leading-snug text-text-muted" data-testid="report-basis">{basis}</p>
+      )}
 
       <span role="status" className="sr-only" data-testid="report-live">{liveMessage}</span>
 

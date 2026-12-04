@@ -43,6 +43,7 @@ import {
 import {
   formatCount, pctChange, periodLabel, sharePct, topSlice,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 const csvColumns: CsvColumn<StaffPerformanceRow>[] = [
   { header: 'Staff',                 accessor: (r) => r.staff_name,            format: 'text' },
@@ -210,6 +211,7 @@ export default function StaffPerformancePage(): JSX.Element {
     <ReportShell
       title="Staff Performance"
       subtitle={meta}
+      basis={REVENUE_BASIS.order}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Operations' }]}
       toolbar={toolbar}
       error={current.error}
