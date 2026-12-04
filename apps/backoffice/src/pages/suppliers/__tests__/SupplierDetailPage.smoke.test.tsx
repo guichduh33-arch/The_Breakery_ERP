@@ -106,12 +106,16 @@ const PURCHASES: SupplierPOListRow[] = [
 // simule PostgREST, le vrai crochet et la vraie règle tournent. po-1 n'est pas
 // reçu (hors encours) ; po-2 est reçu et soldé ; po-3, reçu à crédit, porte
 // 500 000 payés sur 2 000 000 → 1 500 000 dus. L'import historique, non soldé,
-// reste hors encours comme dans le rapport.
+// reste hors encours comme dans le rapport. Lot B (2026-12-04) : po-5, reçu en
+// partie, doit ses réceptions non annulées (400 000), moins 100 000 payés →
+// 300 000 ; la réception annulée ne compte pas. Total dû : 1 800 000.
 const LEDGER_ROWS = [
-  { status: 'pending',  total_amount: 1255000, is_historical_import: false, deleted_at: null, purchase_payments: [] },
-  { status: 'received', total_amount: 605000,  is_historical_import: false, deleted_at: null, purchase_payments: [{ amount: 605000 }] },
-  { status: 'received', total_amount: 2000000, is_historical_import: false, deleted_at: null, purchase_payments: [{ amount: 300000 }, { amount: '200000' }] },
-  { status: 'received', total_amount: 900000,  is_historical_import: true,  deleted_at: null, purchase_payments: [] },
+  { status: 'pending',  total_amount: 1255000, is_historical_import: false, deleted_at: null, purchase_payments: [], goods_receipt_notes: [] },
+  { status: 'received', total_amount: 605000,  is_historical_import: false, deleted_at: null, purchase_payments: [{ amount: 605000 }], goods_receipt_notes: [] },
+  { status: 'received', total_amount: 2000000, is_historical_import: false, deleted_at: null, purchase_payments: [{ amount: 300000 }, { amount: '200000' }], goods_receipt_notes: [] },
+  { status: 'received', total_amount: 900000,  is_historical_import: true,  deleted_at: null, purchase_payments: [], goods_receipt_notes: [] },
+  { status: 'partial',  total_amount: 1000000, is_historical_import: false, deleted_at: null, purchase_payments: [{ amount: 100000 }],
+    goods_receipt_notes: [{ total: 400000, cancelled_at: null }, { total: 250000, cancelled_at: '2026-11-02T00:00:00Z' }] },
 ];
 
 vi.mock('@/lib/supabase.js', () => {
@@ -193,7 +197,7 @@ describe('SupplierDetailPage (Phase 5.A)', () => {
     renderPage();
     const tile = screen.getByText('Unpaid Amount').parentElement;
     expect(tile).not.toBeNull();
-    await waitFor(() => expect(tile).toHaveTextContent(formatCurrency(1_500_000)));
+    await waitFor(() => expect(tile).toHaveTextContent(formatCurrency(1_800_000)));
   });
 
   it('derives each row payment badge from the ledger, whatever the reception', () => {

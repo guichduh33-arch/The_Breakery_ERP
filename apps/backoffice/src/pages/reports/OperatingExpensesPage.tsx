@@ -3,7 +3,7 @@
 // Lot E (campagne Reports 2026-08-15) — vague Finance, page 7/8. Migrée sur le
 // socle Report shell v2 (archétype maquette 4c, patron : DailySalesPage).
 //
-// CE QUI NE CHANGE PAS : la ventilation de `get_expenses_by_category_v1` —
+// CE QUI NE CHANGE PAS : la ventilation de `get_expenses_by_category_v2` —
 // totaux, comptes et parts par catégorie de dépense, série journalière, et la
 // règle du filtre de statut (statut NULL = dépense ENGAGÉE, hors brouillon et
 // rejeté). Rien n'est re-sommé côté page.
@@ -248,6 +248,15 @@ export default function OperatingExpensesPage(): JSX.Element {
           end={end}
           reason="This page adds up expense claims by their expense date once submitted, approved or paid. The P&L reads the journal: expenses once posted, plus every other operating cost booked to an expense account (depreciation, payroll, manual entries)."
         />
+      )}
+      {/* Lot B (2026-12-04, ADR-047) — un équipement immobilisé n'est pas une
+          charge : la RPC l'écarte du total, la page dit combien. */}
+      {(data?.summary.capitalized_count ?? 0) > 0 && (
+        <p data-testid="opex-capitalized-note" className="mb-3 text-xs text-text-secondary">
+          Excludes {formatCount(data?.summary.capitalized_count ?? 0)} equipment
+          {' '}{data?.summary.capitalized_count === 1 ? 'purchase' : 'purchases'} recorded
+          as fixed assets ({formatIdrFull(data?.summary.capitalized_total ?? 0)}).
+        </p>
       )}
       <div className="grid gap-3 xl:grid-cols-[1.7fr_1fr]">
         <PanelCard

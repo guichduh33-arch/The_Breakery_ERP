@@ -42,8 +42,8 @@ INSERT INTO s18_calls VALUES
  ('get_stock_movements_v7','stock','SELECT public.get_stock_movements_v7((current_date-7)::text,current_date::text)'),
  ('get_general_ledger_v5 on 1141','stock',
   'SELECT public.get_general_ledger_v5((SELECT id FROM public.accounts WHERE code=''1141''),current_date-30,current_date)'),
- ('get_balance_sheet_v6','statements','SELECT public.get_balance_sheet_v6(current_date)'),
- ('get_profit_loss_v5','statements','SELECT public.get_profit_loss_v5(current_date-30,current_date)'),
+ ('get_balance_sheet_v7','statements','SELECT public.get_balance_sheet_v7(current_date)'),
+ ('get_profit_loss_v6','statements','SELECT public.get_profit_loss_v6(current_date-30,current_date)'),
  ('get_pb1_report_v8','statements','SELECT public.get_pb1_report_v8(1,2000)');
 GRANT ALL ON s18_results TO authenticated;
 GRANT USAGE,SELECT ON SEQUENCE s18_results_seq_seq TO authenticated;
@@ -118,8 +118,8 @@ CREATE TEMP TABLE s18_functions AS SELECT p.oid,p.proname,p.prosrc FROM pg_proc 
   'get_stock_config_issues_v5','get_stock_counters_v4','get_stock_levels_v7','get_stock_movement_ledger_v5',
   'get_stock_movements_v7','get_stock_position_v4','get_stock_variance_v6','get_general_ledger_v5',
   'get_dashboard_overview_v9','recipe_bom_full_v6','recipe_direct_cost_v4','search_ingredients_v4',
-  'get_dashboard_action_queue_v4','get_balance_sheet_v6','get_cash_flow_v5','get_cash_wallet_ledger_v5',
-  'get_profit_loss_v5','get_trial_balance_v6','get_gross_margin_by_product_v6','calculate_pb1_payable_v6',
+  'get_dashboard_action_queue_v4','get_balance_sheet_v7','get_cash_flow_v6','get_cash_wallet_ledger_v5',
+  'get_profit_loss_v6','get_trial_balance_v6','get_gross_margin_by_product_v6','calculate_pb1_payable_v6',
   'get_pb1_report_v8']);
 INSERT INTO s18_results(tap) SELECT is((SELECT count(DISTINCT proname) FROM s18_functions),29::bigint,
  'The 29 new read versions exist');

@@ -8288,7 +8288,7 @@ export type Database = {
       }
       get_ar_aging_v2: { Args: never; Returns: Json }
       get_b2b_invoice_v3: { Args: { p_order_id: string }; Returns: Json }
-      get_balance_sheet_v6: { Args: { p_as_of_date: string }; Returns: Json }
+      get_balance_sheet_v7: { Args: { p_as_of_date: string }; Returns: Json }
       get_basket_analysis_v7: {
         Args: {
           p_date_end: string
@@ -8310,7 +8310,7 @@ export type Database = {
         }[]
       }
       get_business_day_visibility_v2: { Args: { p_day: string }; Returns: Json }
-      get_cash_flow_v5: {
+      get_cash_flow_v6: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
@@ -8561,7 +8561,7 @@ export type Database = {
         }
         Returns: Json
       }
-      get_profit_loss_v5: {
+      get_profit_loss_v6: {
         Args: {
           p_date_end: string
           p_date_start: string
@@ -10286,7 +10286,7 @@ export type Database = {
         Args: { p_include_inactive?: boolean }
         Returns: Json
       }
-      get_expenses_by_category_v1: {
+      get_expenses_by_category_v2: {
         Args: {
           p_category_id?: string
           p_date_end: string
@@ -10421,7 +10421,7 @@ export type Database = {
         Returns: Json
       }
       get_settings_hub_summary_v1: { Args: never; Returns: Json }
-      get_supplier_payments_v1: {
+      get_supplier_payments_v2: {
         Args: { p_end_date: string; p_start_date: string }
         Returns: Json
       }

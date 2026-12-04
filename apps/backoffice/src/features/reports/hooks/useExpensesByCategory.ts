@@ -1,8 +1,11 @@
 // apps/backoffice/src/features/reports/hooks/useExpensesByCategory.ts
 //
-// Wraps get_expenses_by_category_v1 — operating-expense ledger ventilated by
+// Wraps get_expenses_by_category_v2 — operating-expense ledger ventilated by
 // expense category + by day. NULL status = committed spend (excl. draft/
 // rejected). Gate reports.financial.read.
+// Audit des rapports lot B (2026-12-04) — v2 exclut les dépenses immobilisées
+// (`expenses.asset_type`, ADR-047) et les totalise à part
+// (`summary.capitalized_total` / `capitalized_count`).
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
@@ -21,7 +24,11 @@ export interface ExpenseCategoryRow {
 
 export interface ExpensesByCategory {
   period:      { start: string; end: string };
-  summary:     { total: number; count: number; avg: number };
+  summary:     {
+    total: number; count: number; avg: number;
+    /** Dépenses immobilisées écartées du total (ADR-047), mêmes filtres. */
+    capitalized_total: number; capitalized_count: number;
+  };
   by_category: ExpenseCategoryRow[];
   by_day:      CostByDayPoint[];
 }
@@ -58,7 +65,7 @@ export function useExpensesByCategory(params: UseExpensesByCategoryParams) {
       if (params.categoryId) args.p_category_id = params.categoryId;
       if (params.status)     args.p_status     = params.status;
 
-      const { data, error } = await supabase.rpc('get_expenses_by_category_v1', args);
+      const { data, error } = await supabase.rpc('get_expenses_by_category_v2', args);
       if (error) throw error as Error;
 
       const r = (data ?? {}) as Record<string, unknown>;
@@ -76,6 +83,8 @@ export function useExpensesByCategory(params: UseExpensesByCategoryParams) {
           total: toNum(summary.total),
           count: toNum(summary.count),
           avg:   toNum(summary.avg),
+          capitalized_total: toNum(summary.capitalized_total),
+          capitalized_count: toNum(summary.capitalized_count),
         },
         by_category: cats.map((c) => {
           const o = (c ?? {}) as Record<string, unknown>;

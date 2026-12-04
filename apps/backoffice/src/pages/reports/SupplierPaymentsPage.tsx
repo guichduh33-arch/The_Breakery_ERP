@@ -11,8 +11,10 @@
 //  1. DEUX NATURES DE CHIFFRE, JAMAIS CONFONDUES. Le décaissé est périodique
 //     (delta vs fenêtre précédente) ; l'encours est un snapshot daté — pas de
 //     delta inventé sur un solde.
-//  2. LA DETTE, PAS L'ENGAGEMENT. L'encours ne compte que les PO REÇUS
-//     (marchandise entrée) — un PO commandé non reçu est une prévision.
+//  2. LA DETTE, PAS L'ENGAGEMENT. L'encours ne compte que la marchandise
+//     ENTRÉE : un PO reçu pour son total, un PO partiellement reçu pour ses
+//     réceptions non annulées (lot B, 2026-12-04) — un PO commandé non reçu
+//     est une prévision.
 //  3. LE DÉLAI DE RÈGLEMENT EST PONDÉRÉ. Réception → paiement, pondéré par
 //     montant — payer vite les petites factures ne maquille pas le chiffre.
 
@@ -45,6 +47,7 @@ import {
 const csvColumns: CsvColumn<OpenPoRow>[] = [
   { header: 'Supplier',    accessor: (r) => r.supplier_name,      format: 'text' },
   { header: 'PO',          accessor: (r) => r.po_number,          format: 'text' },
+  { header: 'Status',      accessor: (r) => r.status,             format: 'text' },
   { header: 'Received',    accessor: (r) => r.received_on ?? '',  format: 'text' },
   { header: 'Age (days)',  accessor: (r) => r.age_days,           format: 'number' },
   { header: 'Total',       accessor: (r) => r.total,              format: 'idr-round100' },
@@ -220,9 +223,10 @@ export default function SupplierPaymentsPage(): JSX.Element {
         className="rounded-sm border border-border-subtle bg-surface-4 px-3 py-2 text-xs text-text-secondary"
         data-testid="scope-caveat"
       >
-        <strong>Debt, not commitment.</strong> The outstanding counts <em>received</em> POs
-        only — goods in the door — minus what the payment ledger already covered; ordered
-        but undelivered POs are commitments and stay out, and so do historical imports.
+        <strong>Debt, not commitment.</strong> The outstanding counts goods in the door only:
+        a <em>received</em> PO for its total, a <em>partially received</em> PO for the
+        deliveries booked so far, minus what the payment ledger already covered; ordered
+        but undelivered goods are commitments and stay out, and so do historical imports.
         The paid-out figure is the payment ledger over the selected period, business days.
       </p>
 
@@ -320,6 +324,11 @@ export default function SupplierPaymentsPage(): JSX.Element {
                               {po.po_number}
                             </Link>
                           ) : po.po_number}
+                          {po.status === 'partial' && (
+                            <span className="ml-2 text-xs text-text-muted" data-testid="open-po-partial">
+                              partial
+                            </span>
+                          )}
                         </td>
                         {/* Lot F8-09 : une date est un chiffre — mono tabulaire. */}
                         <td className="whitespace-nowrap py-2 font-data tabular-nums text-text-secondary">

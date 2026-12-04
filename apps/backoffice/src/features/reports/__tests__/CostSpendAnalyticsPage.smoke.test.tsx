@@ -6,7 +6,7 @@
 //
 //  · les deux RPC de coût ET le P&L sont interrogés, sur la fenêtre et sur la
 //    précédente ;
-//  · le mock du P&L pointe sur `get_profit_loss_v5` — il visait encore la v1,
+//  · le mock du P&L pointe sur `get_profit_loss_v6` — il visait encore la v1,
 //    droppée : la tuile « Revenue » lisait donc un zéro silencieux en test ;
 //  · un seul graphe, et le partage COGS ↔ OpEx sans étiquette posée sur un
 //    aplat coloré.
@@ -41,11 +41,14 @@ vi.mock('@/lib/supabase.js', () => ({
           error: null,
         });
       }
-      if (fn === 'get_expenses_by_category_v1') {
+      if (fn === 'get_expenses_by_category_v2') {
         return Promise.resolve({
           data: {
             period: { start: args.p_date_start, end: args.p_date_end },
-            summary: { total: 150_000, count: 2, avg: 75_000 },
+            summary: {
+              total: 150_000, count: 2, avg: 75_000,
+              capitalized_total: 3_000_000, capitalized_count: 2,
+            },
             by_category: [
               { category_id: 'e1', code: 'RENT', name: 'Rent', total: 150_000, count: 2, share_pct: 100 },
             ],
@@ -54,7 +57,7 @@ vi.mock('@/lib/supabase.js', () => ({
           error: null,
         });
       }
-      if (fn === 'get_profit_loss_v5') {
+      if (fn === 'get_profit_loss_v6') {
         return Promise.resolve({
           data: {
             revenue: { sales: 2_000_000, discounts: 0, adjustments: 0, total: 2_000_000 },
@@ -142,7 +145,7 @@ describe('CostSpendAnalyticsPage (smoke)', () => {
 
     await waitFor(() => {
       expect(windowsOf('get_purchase_cogs_breakdown_v1')).toContain(`${START}..${END}`);
-      expect(windowsOf('get_expenses_by_category_v1')).toContain(`${START}..${END}`);
+      expect(windowsOf('get_expenses_by_category_v2')).toContain(`${START}..${END}`);
     });
   });
 
@@ -151,8 +154,8 @@ describe('CostSpendAnalyticsPage (smoke)', () => {
     await waitFor(() => {
       expect(windowsOf('get_purchase_cogs_breakdown_v1')).toContain('2026-05-25..2026-05-31');
     });
-    expect(windowsOf('get_expenses_by_category_v1')).toContain('2026-05-25..2026-05-31');
-    expect(windowsOf('get_profit_loss_v5')).toContain('2026-05-25..2026-05-31');
+    expect(windowsOf('get_expenses_by_category_v2')).toContain('2026-05-25..2026-05-31');
+    expect(windowsOf('get_profit_loss_v6')).toContain('2026-05-25..2026-05-31');
   });
 
   it('bande KPI : depense totale en hero, ratio en points, revenu lu de la v2', async () => {
@@ -179,6 +182,14 @@ describe('CostSpendAnalyticsPage (smoke)', () => {
     expect(within(structure).getByRole('img', { name: /Share of total spend/ })).toBeInTheDocument();
   });
 
+  // Lot B (2026-12-04, ADR-047) — l'OpEx n'inclut plus l'équipement immobilisé ;
+  // la page dit combien la RPC en a écarté.
+  it('names the capitalised equipment left out of OpEx', async () => {
+    renderPage();
+    const note = await screen.findByTestId('cost-spend-capitalized-note');
+    expect(note).toHaveTextContent('OpEx excludes 2 equipment purchases recorded as fixed assets');
+  });
+
   // S3-22 — la catégorie de PRODUIT ne restreint que les achats : la catégorie
   // de dépense est un autre référentiel, elle ne doit jamais recevoir cet id.
   it('S3-22 — category_id lu dans l’URL part aux achats seulement, avec la réserve', async () => {
@@ -188,7 +199,7 @@ describe('CostSpendAnalyticsPage (smoke)', () => {
       expect(cogs.length).toBeGreaterThanOrEqual(2);
       for (const [, args] of cogs) expect(args).toMatchObject({ p_category_id: 'c1' });
     });
-    for (const [, args] of mockRpc.mock.calls.filter(([fn]) => fn === 'get_expenses_by_category_v1')) {
+    for (const [, args] of mockRpc.mock.calls.filter(([fn]) => fn === 'get_expenses_by_category_v2')) {
       expect(args).not.toHaveProperty('p_category_id');
     }
     const note = screen.getByTestId('category-filter-note');

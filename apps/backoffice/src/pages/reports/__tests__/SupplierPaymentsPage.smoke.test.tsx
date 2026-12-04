@@ -37,10 +37,12 @@ const REPORT_DATA = {
       po_count: 1, oldest_days: 31 },
   ],
   open_pos: [
-    { po_id: 'po1', po_number: 'PO-0412', supplier_id: 's1', supplier_name: 'Moulin Lombok',
+    { po_id: 'po1', po_number: 'PO-0412', status: 'received', supplier_id: 's1',
+      supplier_name: 'Moulin Lombok',
       received_on: '2026-12-26', total: 1_000_000, settled: 500_000, outstanding: 500_000,
       age_days: 36 },
-    { po_id: 'po2', po_number: 'PO-0418', supplier_id: 's2', supplier_name: 'Bali Butter',
+    { po_id: 'po2', po_number: 'PO-0418', status: 'partial', supplier_id: 's2',
+      supplier_name: 'Bali Butter',
       received_on: '2026-12-31', total: 400_000, settled: 0, outstanding: 400_000,
       age_days: 31 },
   ],
@@ -74,7 +76,7 @@ vi.mock('@/lib/supabase.js', () => ({
   supabase: {
     rpc: (fn: string, args: Record<string, unknown>) => {
       mockRpc(fn, args);
-      if (fn === 'get_supplier_payments_v1') {
+      if (fn === 'get_supplier_payments_v2') {
         return Promise.resolve({ data: reportPayload, error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -130,10 +132,10 @@ describe('SupplierPaymentsPage smoke', () => {
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/Finance.*Money.*Payables/);
   });
 
-  it('calls get_supplier_payments_v1 with the period bounds', async () => {
+  it('calls get_supplier_payments_v2 with the period bounds', async () => {
     renderPage();
     await waitFor(() => {
-      const call = mockRpc.mock.calls.find(([fn]) => fn === 'get_supplier_payments_v1');
+      const call = mockRpc.mock.calls.find(([fn]) => fn === 'get_supplier_payments_v2');
       expect(call).toBeDefined();
       const args = (call as [string, { p_start_date: string; p_end_date: string }])[1];
       expect(args.p_start_date).toBe('2027-01-01');
@@ -161,8 +163,20 @@ describe('SupplierPaymentsPage smoke', () => {
     renderPage();
     await screen.findByTestId('kpi-paid');
     const caveat = screen.getByTestId('scope-caveat');
-    expect(caveat).toHaveTextContent(/received.*POs\s*only/i);
+    expect(caveat).toHaveTextContent(/goods in the door only/i);
+    expect(caveat).toHaveTextContent(/partially received/i);
     expect(caveat).toHaveTextContent(/historical imports/i);
+  });
+
+  // Lot B (2026-12-04) — un bon partiellement reçu est une dette : il est
+  // listé, et marqué « partial » pour qu'on ne le lise pas comme soldé.
+  it('marks a partially received PO in the open list', async () => {
+    renderPage();
+    await screen.findAllByText('PO-0418');
+    const panel = screen.getByTestId('open-pos-table');
+    const tags = within(panel).getAllByTestId('open-po-partial');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]!.closest('tr')).toHaveTextContent('PO-0418');
   });
 
   it('lists open POs with settled amounts and supplier + PO drill-downs', async () => {

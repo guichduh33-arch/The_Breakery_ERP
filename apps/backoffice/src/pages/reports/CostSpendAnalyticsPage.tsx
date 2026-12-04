@@ -10,8 +10,8 @@
 // résultat une série appartient.
 //
 // CE QUI NE CHANGE PAS non plus : les montants viennent de
-// `get_purchase_cogs_breakdown_v1`, `get_expenses_by_category_v1` et
-// `get_profit_loss_v5` ; la page ne fait qu'additionner les deux enveloppes de
+// `get_purchase_cogs_breakdown_v1`, `get_expenses_by_category_v2` et
+// `get_profit_loss_v6` ; la page ne fait qu'additionner les deux enveloppes de
 // dépense et rapporter au chiffre d'affaires. Aucun coût n'est réparti,
 // re-valorisé ni imputé ici.
 //
@@ -29,7 +29,7 @@
 // accepté par `get_purchase_cogs_breakdown_v1` : le corps restreint les lignes
 // de bon de commande à `products.category_id` = la catégorie, et le total, la
 // ventilation et la série journalière partent du même jeu. Il ne touche QUE les
-// achats : le `p_category_id` de `get_expenses_by_category_v1` est une
+// achats : le `p_category_id` de `get_expenses_by_category_v2` est une
 // catégorie de DÉPENSE, un autre référentiel — on ne le lui passe pas. L'écran
 // le dit sous la barre, sinon « Total spend » se lirait comme filtré.
 //
@@ -400,6 +400,15 @@ export default function CostSpendAnalyticsPage(): JSX.Element {
           testId="breakdown-opex-categories"
         />
       </div>
+      {/* Lot B (2026-12-04, ADR-047) — les équipements immobilisés ne sont pas
+          des charges : la RPC les écarte de l'OpEx, la page dit combien. */}
+      {(opex.data?.summary.capitalized_count ?? 0) > 0 && (
+        <p data-testid="cost-spend-capitalized-note" className="mt-3 text-xs text-text-secondary">
+          OpEx excludes {formatCount(opex.data?.summary.capitalized_count ?? 0)} equipment
+          {' '}{opex.data?.summary.capitalized_count === 1 ? 'purchase' : 'purchases'} recorded
+          as fixed assets ({formatIdrFull(opex.data?.summary.capitalized_total ?? 0)}).
+        </p>
+      )}
     </ReportShell>
   );
 }

@@ -19,8 +19,9 @@ Complément de [SKILL.md](../SKILL.md). Lire les sections nécessaires au parcou
   émetteur, périodes de l'année courante seedées.
 - [ ] **1151 reste inactif** — `update_account_active` refuse sa réactivation
   (`account_1151_reserved_non_pkp`) ; contourner = violation ADR-005.
-- [ ] **Dédup sale_void/refund** préservée dans les TROIS : `get_profit_loss`,
-  `get_balance_sheet`, `close_fiscal_year`.
+- [ ] **Dédup sale_void/refund** préservée dans les QUATRE : `get_profit_loss`,
+  `get_balance_sheet`, `get_cash_flow`, `close_fiscal_year`. Le cash flow exclut
+  aussi `year_close`, comme le résultat.
 - [ ] **Cash flow réconcilié** au centime — sinon un compte est mal classé en
   `cash_flow_section`.
 - [ ] **PPN foldé, pas de ligne 1151** — `_emit_expense_je` DR la charge TTC ; toute
