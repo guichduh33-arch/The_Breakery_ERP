@@ -56,7 +56,7 @@ SELECT is(
   (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE p.prokind = 'f'
       AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'extensions')
-      AND p.proname <> 'get_wastage_report_v4'
+      AND p.proname !~ '^get_wastage_report_v[0-9]+$'
       AND pg_get_functiondef(p.oid) ILIKE '%stock_lots%'),
   0,
   'Aucune fonction hors rapport des pertes ne cite stock_lots');

@@ -50,7 +50,7 @@ SELECT pg_temp.fixture_released_days(current_date-366,current_date);
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
 
-SELECT plan(15);
+SELECT plan(16);
 
 -- ============================================================
 -- B.1 Wastage & Spoilage (T1–T3)
@@ -63,10 +63,11 @@ DECLARE
   v_ok     BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000001"}';
-  v_result := get_wastage_report_v4('2026-01-01', CURRENT_DATE::text);
+  v_result := get_wastage_report_v5('2026-01-01', CURRENT_DATE::text);
   v_ok := (v_result ? 'period')
       AND (v_result ? 'summary')
       AND (v_result ? 'by_product')
+      AND (v_result ? 'by_reason')
       AND (v_result ? 'lines')
       AND (v_result ? 'truncated');
   PERFORM set_config('breakery.t1_pass', v_ok::text, false);
@@ -74,7 +75,7 @@ END
 $$;
 SELECT ok(
   current_setting('breakery.t1_pass')::boolean,
-  'T1: get_wastage_report_v4 Owner happy path returns 5-key JSONB'
+  'T1: get_wastage_report_v5 Owner happy path returns 6-key JSONB'
 );
 
 -- T2 perm denied : CASHIER → 42501
@@ -84,7 +85,7 @@ DECLARE
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000002"}';
   BEGIN
-    PERFORM get_wastage_report_v4('2026-01-01', CURRENT_DATE::text);
+    PERFORM get_wastage_report_v5('2026-01-01', CURRENT_DATE::text);
   EXCEPTION WHEN insufficient_privilege THEN
     v_caught := true;
   END;
@@ -93,7 +94,7 @@ END
 $$;
 SELECT ok(
   current_setting('breakery.t2_pass')::boolean,
-  'T2: get_wastage_report_v4 CASHIER raises 42501'
+  'T2: get_wastage_report_v5 CASHIER raises 42501'
 );
 
 -- T3 empty period returns 0 totals
@@ -103,7 +104,7 @@ DECLARE
   v_zero   BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000001"}';
-  v_result := get_wastage_report_v4('1900-01-01', '1900-12-31');
+  v_result := get_wastage_report_v5('1900-01-01', '1900-12-31');
   v_zero := (v_result->'summary'->>'total_qty')::numeric = 0
         AND (v_result->'summary'->>'line_count')::int = 0;
   PERFORM set_config('breakery.t3_pass', v_zero::text, false);
@@ -111,7 +112,7 @@ END
 $$;
 SELECT ok(
   current_setting('breakery.t3_pass')::boolean,
-  'T3: get_wastage_report_v4 empty period returns 0 totals'
+  'T3: get_wastage_report_v5 empty period returns 0 totals'
 );
 
 -- T3b / T3c : la fenetre est resolue dans business_config.timezone, pas en UTC.
@@ -139,7 +140,7 @@ BEGIN
     (v_pid, 'waste', -7, 'pcs', 1000, 'tz-probe-next-day', 'admin_action', v_uid,
      ('2026-03-11'::date + TIME '03:00') AT TIME ZONE 'Asia/Makassar');
 
-  v_res := get_wastage_report_v4('2026-03-10', '2026-03-10');
+  v_res := get_wastage_report_v5('2026-03-10', '2026-03-10');
 
   PERFORM set_config('breakery.t3b_pass', EXISTS (
     SELECT 1 FROM jsonb_array_elements(v_res->'lines') l
@@ -156,6 +157,45 @@ SELECT ok(
 SELECT ok(
   current_setting('breakery.t3c_pass')::boolean,
   'T3c: 03:00 local waste on end-day+1 is OUTSIDE the window'
+);
+
+-- T3d : `by_reason` regroupe les motifs sans la casse ni les espaces en bord,
+-- sur toute la période (audit des rapports, lot C, 2026-12-05).
+DO $$
+DECLARE
+  v_pid  UUID;
+  v_uid  UUID;
+  v_res  JSONB;
+  v_row  JSONB;
+BEGIN
+  SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000001"}';
+  SELECT id INTO v_pid FROM products WHERE deleted_at IS NULL LIMIT 1;
+  SELECT id INTO v_uid FROM user_profiles
+   WHERE auth_user_id = '00000000-0000-0000-0000-000000000001';
+
+  INSERT INTO stock_movements
+    (product_id, movement_type, quantity, unit, unit_cost, reason, reference_type, created_by, created_at)
+  VALUES
+    (v_pid, 'waste', -2, 'pcs', 1000, 'Reason-Probe',     'admin_action', v_uid,
+     ('2026-03-12'::date + TIME '10:00') AT TIME ZONE 'Asia/Makassar'),
+    (v_pid, 'waste', -1, 'pcs', 1000, '  reason-probe  ', 'admin_action', v_uid,
+     ('2026-03-12'::date + TIME '11:00') AT TIME ZONE 'Asia/Makassar');
+
+  v_res := get_wastage_report_v5('2026-03-12', '2026-03-12');
+  SELECT r INTO v_row FROM jsonb_array_elements(v_res->'by_reason') r
+   WHERE lower(r->>'reason') = 'reason-probe';
+
+  PERFORM set_config('breakery.t3d_pass', (
+    v_row IS NOT NULL
+    AND (v_row->>'count')::int = 2
+    AND (v_row->>'qty')::numeric = 3
+    AND (v_row->>'value')::numeric = 3000
+  )::text, false);
+END
+$$;
+SELECT ok(
+  current_setting('breakery.t3d_pass')::boolean,
+  'T3d: by_reason groups "Reason-Probe" and "  reason-probe  " into one entry (2 events, 3 units, 3 000 IDR)'
 );
 
 -- ============================================================

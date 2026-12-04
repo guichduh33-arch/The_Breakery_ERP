@@ -21,14 +21,19 @@
 // cumules sur la periode, et une fenetre reduite a une seule journee les ramene
 // tous a zero — l'ecran cesserait de mesurer quoi que ce soit.
 //
-// ADR-027 — la page lit `get_stock_variance_v6` et n'emet plus de
+// ADR-027 — la page lit `get_stock_variance_v7` et n'emet plus de
 // `p_section_id` : le stock est global, le filtre de section a disparu.
+//
+// Lot C de l'audit des rapports (2026-12-05) — les tuiles valorisent la
+// demarque en IDR (quantite x `unit_cost`) au lieu d'additionner des unites
+// differentes ; un produit sans cout est signale, pas compte a 0 en silence.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { toLocalDateStr } from '@breakery/domain';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { formatIdrFull } from '@/features/reports/utils/chartColors.js';
 
 const mockRpc = vi.fn();
 
@@ -36,7 +41,7 @@ vi.mock('@/lib/supabase.js', () => ({
   supabase: {
     rpc: (fn: string, args: Record<string, unknown>) => {
       mockRpc(fn, args);
-      if (fn === 'get_stock_variance_v6') {
+      if (fn === 'get_stock_variance_v7') {
         return Promise.resolve({
           data: [{
             product_id:   'p-1',
@@ -51,6 +56,41 @@ vi.mock('@/lib/supabase.js', () => ({
             other:        0,
             closing:      3,
             current_qty:  3,
+            unit:         'pcs',
+            unit_cost:    50000,
+          }, {
+            // Une autre unite : la demarque (0,5 kg) ne s'additionne pas aux
+            // 3 pieces de la ligne du dessus, sa valeur si.
+            product_id:   'p-2',
+            product_name: 'Butter',
+            sku:          'BUT-01',
+            opening:      2,
+            stock_in:     0,
+            sold:         0,
+            consumed:     0,
+            wasted:       -0.5,
+            corrected:    0,
+            other:        0.25,
+            closing:      1.75,
+            current_qty:  1.75,
+            unit:         'kg',
+            unit_cost:    20000,
+          }, {
+            // Sans cout : sa perte ne peut pas entrer dans le total en IDR.
+            product_id:   'p-3',
+            product_name: 'Sesame',
+            sku:          'SES-01',
+            opening:      5,
+            stock_in:     0,
+            sold:         0,
+            consumed:     0,
+            wasted:       0,
+            corrected:    -1,
+            other:        0,
+            closing:      4,
+            current_qty:  4,
+            unit:         'g',
+            unit_cost:    0,
           }],
           error: null,
         });
@@ -75,13 +115,32 @@ function renderPage(search = '') {
 }
 
 function varianceCalls(): number {
-  return mockRpc.mock.calls.filter(([fn]) => fn === 'get_stock_variance_v6').length;
+  return mockRpc.mock.calls.filter(([fn]) => fn === 'get_stock_variance_v7').length;
 }
 
 beforeEach(() => {
   useAuthStore.setState({ permissions: ['reports.export'] });
   mockRpc.mockClear();
   sessionStorage.clear();
+});
+
+describe('StockVariancePage — valeur en IDR (audit des rapports, lot C)', () => {
+  it('valorise les pertes au cout courant, ligne par ligne', async () => {
+    renderPage();
+    await screen.findByText('Matcha Powder');
+    // 3 pcs x 50 000 + 0,5 kg x 20 000 = 160 000 ; le sesame sans cout n'y entre pas.
+    expect(screen.getByTestId('kpi-losses-value')).toHaveAttribute('title', formatIdrFull(160000));
+    expect(screen.getByTestId('kpi-waste-value')).toHaveAttribute('title', formatIdrFull(60000));
+    expect(screen.getByTestId('kpi-losses').textContent).toMatch(/1 product without a cost not counted/);
+  });
+
+  it('affiche la colonne Other, l unite et la perte sans cout', async () => {
+    renderPage();
+    await screen.findByText('Matcha Powder');
+    expect(screen.getByRole('columnheader', { name: 'Other' })).toBeInTheDocument();
+    expect(screen.getByText('BUT-01 · kg')).toBeInTheDocument();
+    expect(screen.getByText('no cost')).toBeInTheDocument();
+  });
 });
 
 describe('StockVariancePage — stabilite de la queryKey (R-01)', () => {
@@ -106,7 +165,7 @@ describe('StockVariancePage — stabilite de la queryKey (R-01)', () => {
     renderPage();
     await screen.findByText('Matcha Powder');
 
-    const calls = mockRpc.mock.calls.filter(([fn]) => fn === 'get_stock_variance_v6');
+    const calls = mockRpc.mock.calls.filter(([fn]) => fn === 'get_stock_variance_v7');
     const bounds = calls.map(([, args]) => {
       const a = args as { p_date_start?: string; p_date_end?: string };
       return `${a.p_date_start ?? ''}|${a.p_date_end ?? ''}`;
@@ -126,7 +185,7 @@ describe('StockVariancePage — stabilite de la queryKey (R-01)', () => {
   it('interroge la fenetre selectionnee, bornes distinctes', async () => {
     renderPage('?start=2026-05-01&end=2026-05-14');
     await screen.findByText('Matcha Powder');
-    const call = mockRpc.mock.calls.find(([fn]) => fn === 'get_stock_variance_v6');
+    const call = mockRpc.mock.calls.find(([fn]) => fn === 'get_stock_variance_v7');
     const args = call![1] as { p_date_start: string; p_date_end: string };
     // Les bornes sont des TIMESTAMPTZ : on les repasse en date METIER avant de
     // les comparer. Un `slice(0,10)` sur l'UTC rendrait la veille pour la borne
@@ -143,7 +202,7 @@ describe('StockVariancePage — stabilite de la queryKey (R-01)', () => {
     renderPage();
     await screen.findByText('Matcha Powder');
     const args = mockRpc.mock.calls
-      .find(([fn]) => fn === 'get_stock_variance_v6')![1] as Record<string, unknown>;
+      .find(([fn]) => fn === 'get_stock_variance_v7')![1] as Record<string, unknown>;
     expect(args).not.toHaveProperty('p_section_id');
   });
 
@@ -158,7 +217,7 @@ describe('StockVariancePage — stabilite de la queryKey (R-01)', () => {
     renderPage();
     await screen.findByText('Matcha Powder');
     const args = mockRpc.mock.calls
-      .find(([fn]) => fn === 'get_stock_variance_v6')![1] as {
+      .find(([fn]) => fn === 'get_stock_variance_v7')![1] as {
         p_date_start: string; p_date_end: string;
       };
     expect(toLocalDateStr(new Date(args.p_date_start))).toBe('2026-07-01');

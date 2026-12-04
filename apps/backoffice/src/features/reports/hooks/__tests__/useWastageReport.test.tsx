@@ -38,6 +38,10 @@ const ENVELOPE = {
     total_spoilage_value:       235_079,
     line_count:               23,
   },
+  by_reason: [
+    { reason: 'Sisa kemarin', qty: 15, value: 1_200_000, count: 20 },
+    { reason: '',             qty: 3,  value:   235_079, count: 3 },
+  ],
   by_product: [
     {
       product_id: 'p-1', product_name: 'Croissant',
@@ -62,13 +66,31 @@ beforeEach(() => {
 });
 
 describe('useWastageReport', () => {
-  it('appelle get_wastage_report_v4 avec les bornes metier', async () => {
+  // Lot C (2026-12-05) : ventilation serveur, compte complet, et bloc
+  // `summary` gardé pour le gabarit PDF.
+  it('expose by_reason, line_count et summary tels que le serveur les sert', async () => {
     const { result } = renderHook(
       () => useWastageReport({ start: '2026-07-01', end: '2026-07-31' }),
       { wrapper },
     );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockRpc).toHaveBeenCalledWith('get_wastage_report_v4', {
+    expect(result.current.data?.by_reason).toEqual([
+      { reason: 'Sisa kemarin', qty: 15, value: 1_200_000, count: 20 },
+      { reason: null,           qty: 3,  value:   235_079, count: 3 },
+    ]);
+    expect(result.current.data?.line_count).toBe(23);
+    expect(result.current.data?.summary).toMatchObject({
+      total_value: 1_435_079, total_spoilage_value: 235_079, line_count: 23, total_qty: 0,
+    });
+  });
+
+  it('appelle get_wastage_report_v5 avec les bornes metier', async () => {
+    const { result } = renderHook(
+      () => useWastageReport({ start: '2026-07-01', end: '2026-07-31' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockRpc).toHaveBeenCalledWith('get_wastage_report_v5', {
       p_date_start: '2026-07-01',
       p_date_end:   '2026-07-31',
     });

@@ -30,6 +30,12 @@
 // pas de résumé, et une moyenne de moyennes donnerait le même poids à un produit
 // lancé une fois qu'à un produit lancé quarante fois.
 //
+// Lot C de l'audit des rapports (2026-12-05) — la tuile « Variances explained »
+// et la colonne « Reasons » sont retirées. Elles lisaient
+// `production_records.yield_variance_reason`, qu'aucun écran ne saisit plus :
+// 0 lot sur 1 504 en porte un en production (relevé du 2026-12-05). Elles
+// seraient restées à 0 % pour toujours. Le champ reste dans le hook.
+//
 // Params URL : `start` / `end` / `cmp` — les bornes portaient déjà les noms du
 // socle, aucun repli legacy n'est nécessaire.
 
@@ -62,7 +68,6 @@ const csvColumns: CsvColumn<ProductionEfficiencyByProduct>[] = [
   { header: 'Avg Yield Variance (%)',     accessor: (r) => r.avg_yield_variance_pct ?? '', format: 'text' },
   { header: 'Worst Variance, most negative (%)', accessor: (r) => r.worst_variance_pct ?? '', format: 'text' },
   { header: 'Waste Rate (%)',             accessor: (r) => r.waste_rate_pct ?? '',          format: 'text' },
-  { header: 'Has Variance Reasons',       accessor: (r) => r.has_variance_reasons ? 'Yes' : 'No', format: 'text' },
 ];
 
 const NUM_CELL = 'py-2 text-right font-data tabular-nums';
@@ -120,13 +125,6 @@ function worstProduct(
     if (worst?.worst_variance_pct == null) return r;
     return r.worst_variance_pct < worst.worst_variance_pct ? r : worst;
   }, undefined);
-}
-
-/** Part des produits dont au moins un écart est motivé — une qualité de saisie,
- *  pas une performance. */
-function documentedShare(rows: ProductionEfficiencyByProduct[]): number | null {
-  if (rows.length === 0) return null;
-  return (rows.filter((r) => r.has_variance_reasons).length / rows.length) * 100;
 }
 
 /** Écart en POINTS entre deux taux, `null` dès qu'un des deux manque. */
@@ -199,8 +197,6 @@ export default function ProductionEfficiencyPage(): JSX.Element {
   const runs            = totalRuns(byProduct);
   const prevRuns        = prevData !== undefined ? totalRuns(prevProducts) : undefined;
   const worst           = worstProduct(byProduct);
-  const documented      = documentedShare(byProduct);
-  const prevDocumented  = prevData !== undefined ? documentedShare(prevProducts) : undefined;
 
   const trend = useMemo(
     () => buildTrend(start, end, compareRange.start, compareRange.end, data, prevData),
@@ -236,12 +232,6 @@ export default function ProductionEfficiencyPage(): JSX.Element {
       key: 'worst', label: 'Worst run (signed)',
       value: fmtPct(worst?.worst_variance_pct ?? null),
       note:  worst?.product_name ?? 'no variance recorded',
-    },
-    {
-      key: 'documented', label: 'Variances explained',
-      value: formatPercent(documented, { digits: 0 }),
-      delta: pointDelta(documented, prevDocumented), unit: 'pt',
-      note:  'products with a stated reason',
     },
   ];
 
@@ -325,7 +315,7 @@ export default function ProductionEfficiencyPage(): JSX.Element {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="sr-only">
-              Runs, average and worst yield variance, waste rate and reason coverage per product
+              Runs, average and worst yield variance and waste rate per product
             </caption>
             <thead>
               <tr className="border-b border-border-subtle text-text-secondary">
@@ -337,7 +327,6 @@ export default function ProductionEfficiencyPage(): JSX.Element {
                     restent légitimes ; les libellés les distinguent. */}
                 <th scope="col" className="py-2 text-right">Worst (most negative)</th>
                 <th scope="col" className="py-2 text-right">Waste rate</th>
-                <th scope="col" className="py-2 text-center">Reasons</th>
               </tr>
             </thead>
             <tbody>
@@ -354,9 +343,6 @@ export default function ProductionEfficiencyPage(): JSX.Element {
                     {fmtPct(r.worst_variance_pct)}
                   </td>
                   <td className={cn(NUM_CELL, 'text-text-secondary')}>{fmtRate(r.waste_rate_pct)}</td>
-                  <td className="py-2 text-center text-text-secondary">
-                    {r.has_variance_reasons ? 'Yes' : '—'}
-                  </td>
                 </tr>
               ))}
             </tbody>

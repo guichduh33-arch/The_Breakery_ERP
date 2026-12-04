@@ -1,5 +1,5 @@
 -- supabase/tests/stock_movement_ledger.test.sql
--- pgTAP for get_stock_movement_ledger_v3 (2026-06-18 stock-card ledger).
+-- pgTAP for get_stock_movement_ledger_v6 (fiche de stock).
 -- Run via MCP execute_sql inside a BEGIN/ROLLBACK envelope (Docker retired).
 --
 -- Covers: auth + permission gate (deny / inventory.read / reports.inventory.read OR-branch),
@@ -7,7 +7,7 @@
 -- movement_amount + product_group, truncated flag, REVOKE (anon cannot execute).
 
 BEGIN;
-SELECT plan(16);
+SELECT plan(18);
 
 -- ── Fixtures ───────────────────────────────────────────────────────────────
 -- A brand-new product (no prior movements) → deterministic opening balance.
@@ -37,7 +37,7 @@ VALUES
 -- ── T1: auth required ────────────────────────────────────────────────────────
 SELECT set_config('request.jwt.claims', '{}', true);
 SELECT throws_ok(
-  $$ SELECT get_stock_movement_ledger_v5('2025-06-01','2025-06-30') $$,
+  $$ SELECT get_stock_movement_ledger_v6('2025-06-01','2025-06-30') $$,
   'P0003', 'stock_visibility_required', 'T1 stock ledger requires an identity holding reports.inventory.read');
 
 -- ── T2: no permission (cashier) ──────────────────────────────────────────────
@@ -47,64 +47,75 @@ VALUES ('00000000-0000-0000-0000-000000000002', 'reports.inventory.read', false,
 ON CONFLICT (user_profile_id, permission_code) DO UPDATE SET is_granted = false, expires_at = NULL;
 SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 SELECT throws_ok(
-  $$ SELECT get_stock_movement_ledger_v5('2025-06-01','2025-06-30') $$,
+  $$ SELECT get_stock_movement_ledger_v6('2025-06-01','2025-06-30') $$,
   'P0003', 'stock_visibility_required', 'T2 cashier cannot read the stock ledger');
 
 -- ── T3-T12: owner (inventory.read) ───────────────────────────────────────────
 SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
 
 SELECT lives_ok(
-  $$ SELECT get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111') $$,
+  $$ SELECT get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111') $$,
   'T3 owner can execute');
 
 SELECT is(
-  (get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->>'row_count'),
+  (get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->>'row_count'),
   '3', 'T4 row_count = 3');
 
 SELECT is(
-  ((get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'beginning_qty')::numeric),
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'beginning_qty')::numeric),
   10::numeric, 'T5 line0 beginning_qty = opening 10');
 
 SELECT is(
-  ((get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'outgoing_qty')::numeric),
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'outgoing_qty')::numeric),
   3::numeric, 'T6 line0 outgoing_qty = 3');
 
 SELECT is(
-  ((get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'balance_qty')::numeric),
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'balance_qty')::numeric),
   7::numeric, 'T7 line0 balance_qty = 7');
 
 SELECT is(
-  ((get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'movement_amount')::numeric),
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'movement_amount')::numeric),
   -300::numeric, 'T8 line0 movement_amount = -300');
 
 SELECT is(
-  (get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'product_group'),
+  (get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'product_group'),
   (SELECT name FROM categories ORDER BY name LIMIT 1), 'T9 product_group = category name');
 
 SELECT is(
-  ((get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'price')::numeric),
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->0->>'price')::numeric),
   100::numeric, 'T10 line0 price = cost_price 100');
 
 SELECT is(
-  ((get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->1->>'incoming_qty')::numeric),
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->1->>'incoming_qty')::numeric),
   5::numeric, 'T11 line1 incoming_qty = 5');
 
 SELECT is(
-  ((get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->2->>'balance_qty')::numeric),
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111')->'lines'->2->>'balance_qty')::numeric),
   10::numeric, 'T12 line2 balance_qty = 10');
 
 -- ── T13-T14: truncation guard ────────────────────────────────────────────────
 SELECT is(
-  (get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111', NULL, NULL, 1)->>'truncated'),
+  (get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111', NULL, NULL, 1)->>'truncated'),
   'true', 'T13 truncated=true when limit exceeded');
 SELECT is(
-  (get_stock_movement_ledger_v5('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111', NULL, NULL, 1)->>'row_count'),
+  (get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111', NULL, NULL, 1)->>'row_count'),
   '1', 'T14 row_count clamped to limit 1');
+
+-- ── T17-T18: le filtre de type ne fausse pas le solde (audit des rapports,
+-- lot C, 2026-12-05). Filtré sur « purchase », la seule ligne est le +5 de
+-- 09:00 : le stock juste avant vaut 10 − 3 = 7, juste après 12. La v5 cumulait
+-- les seuls achats et rendait 10 puis 15.
+SELECT is(
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111', 'purchase')->'lines'->0->>'beginning_qty')::numeric),
+  7::numeric, 'T17 filtered by type: opening = real stock before the movement');
+SELECT is(
+  ((get_stock_movement_ledger_v6('2025-06-01','2025-06-30','11111111-1111-1111-1111-111111111111', 'purchase')->'lines'->0->>'balance_qty')::numeric),
+  12::numeric, 'T18 filtered by type: balance = real stock after the movement');
 
 -- ── T15: REVOKE — anon cannot execute ────────────────────────────────────────
 SELECT ok(
   NOT has_function_privilege('anon',
-    'get_stock_movement_ledger_v5(text,text,uuid,text,uuid,int)', 'EXECUTE'),
+    'get_stock_movement_ledger_v6(text,text,uuid,text,uuid,int)', 'EXECUTE'),
   'T15 anon cannot execute');
 
 -- ── T16: reports.inventory.read delegates the closed-day ledger (ADR-039) ────
@@ -112,7 +123,7 @@ UPDATE user_permission_overrides SET is_granted = true
  WHERE user_profile_id = '00000000-0000-0000-0000-000000000002' AND permission_code = 'reports.inventory.read';
 SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 SELECT lives_ok(
-  $$ SELECT get_stock_movement_ledger_v5('2025-06-01','2025-06-30') $$,
+  $$ SELECT get_stock_movement_ledger_v6('2025-06-01','2025-06-30') $$,
   'T16 reports.inventory.read reveals the closed-day stock ledger to a non-Owner');
 
 SELECT * FROM finish();
