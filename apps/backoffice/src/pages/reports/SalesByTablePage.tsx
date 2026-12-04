@@ -53,6 +53,7 @@ import { formatIdrCompact, formatIdrFull } from '@/features/reports/utils/chartC
 import {
   eachDay, formatCount, pctChange, periodLabel,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 const csvColumns: CsvColumn<TableRow>[] = [
   { header: 'Table',      accessor: (r) => r.table_number,   format: 'text' },
@@ -187,6 +188,7 @@ export default function SalesByTablePage(): JSX.Element {
     <ReportShell
       title="Sales by Table"
       subtitle={meta}
+      basis={REVENUE_BASIS.order}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
       filters={filterBar}

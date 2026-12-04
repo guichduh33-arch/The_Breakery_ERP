@@ -38,6 +38,24 @@ describe('ReportShell', () => {
     expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
   });
 
+  it('basis : la base de calcul reste lisible même en erreur', () => {
+    renderShell(
+      <ReportShell title="R" basis="Revenue basis: order totals." error={new Error('permission_denied')}>
+        <p>body</p>
+      </ReportShell>,
+    );
+    expect(screen.getByTestId('report-basis')).toHaveTextContent('Revenue basis: order totals.');
+  });
+
+  it('sans basis : aucune ligne de base rendue', () => {
+    renderShell(
+      <ReportShell title="R">
+        <p>body</p>
+      </ReportShell>,
+    );
+    expect(screen.queryByTestId('report-basis')).toBeNull();
+  });
+
   it('erreur : bannière role=alert, corps et KPIs non rendus', () => {
     renderShell(
       <ReportShell title="R" error={new Error('permission_denied')} kpis={<div data-testid="kpis" />}>
@@ -49,6 +67,17 @@ describe('ReportShell', () => {
     );
     expect(screen.queryByTestId('body')).toBeNull();
     expect(screen.queryByTestId('kpis')).toBeNull();
+  });
+
+  it('plage trop longue : une phrase claire, jamais le code brut', () => {
+    renderShell(
+      <ReportShell title="R" error={new Error('range_too_long: 366 days maximum')}>
+        <p>body</p>
+      </ReportShell>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This report covers one year at most. Select a shorter period.',
+    );
   });
 
   it('vide : EmptyState à la place du corps', () => {

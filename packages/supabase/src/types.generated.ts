@@ -8617,6 +8617,15 @@ export type Database = {
         }
         Returns: Json
       }
+      get_sales_by_hour_range_v1: {
+        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
+        Returns: {
+          dow: number
+          hour: number
+          order_count: number
+          total: number
+        }[]
+      }
       get_sales_by_hour_v5: {
         Args: { p_date: string }
         Returns: {
@@ -8656,7 +8665,7 @@ export type Database = {
         Args: { p_session_id: string }
         Returns: Json
       }
-      get_staff_performance_v3: {
+      get_staff_performance_v4: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }

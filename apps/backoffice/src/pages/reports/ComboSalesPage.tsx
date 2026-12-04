@@ -53,6 +53,7 @@ import {
 import {
   eachDay, formatCount, formatPct1, pctChange, periodLabel, shortDate, sharePct,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 const csvColumns: CsvColumn<ComboRow>[] = [
   { header: 'Combo',              accessor: (r) => r.name,      format: 'text' },
@@ -170,6 +171,7 @@ export default function ComboSalesPage(): JSX.Element {
     <ReportShell
       title="Combo Sales"
       subtitle={meta}
+      basis={REVENUE_BASIS.line}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
       filters={filterBar}

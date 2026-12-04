@@ -570,7 +570,7 @@ DECLARE
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000002"}';
   BEGIN
-    PERFORM get_staff_performance_v3('2024-01-01','2024-12-31');
+    PERFORM get_staff_performance_v4('2024-01-01','2024-12-31');
   EXCEPTION WHEN insufficient_privilege THEN
     v_caught := true;
   END;
@@ -578,7 +578,7 @@ BEGIN
 END $$;
 SELECT ok(
   current_setting('breakery.t13_pass')::boolean,
-  'T13: get_staff_performance_v3 CASHIER raises 42501'
+  'T13: get_staff_performance_v4 CASHIER raises 42501'
 );
 
 -- T14 : Owner → cashier row orders_served >= 2 ; manager row voids_count >= 1
@@ -593,7 +593,7 @@ DECLARE
 BEGIN
   SELECT id INTO v_cashier_id FROM user_profiles WHERE auth_user_id = '00000000-0000-0000-0000-000000000002' LIMIT 1;
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000001"}';
-  v_result := get_staff_performance_v3(
+  v_result := get_staff_performance_v4(
     current_setting('breakery.t_s40_date_start'),
     current_setting('breakery.t_s40_date_end')
   );
@@ -611,7 +611,7 @@ BEGIN
 END $$;
 SELECT ok(
   current_setting('breakery.t14_pass')::boolean,
-  'T14: get_staff_performance_v3 → cashier served >= 2, manager voids >= 1'
+  'T14: get_staff_performance_v4 → cashier served >= 2, manager voids >= 1'
 );
 
 -- ============================================================

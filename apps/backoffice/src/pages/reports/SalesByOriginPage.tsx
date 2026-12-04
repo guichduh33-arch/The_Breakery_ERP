@@ -54,6 +54,7 @@ import {
 import {
   eachDay, formatCount, formatPct1, pctChange, periodLabel, shortDate, sharePct,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 /** Ordre d'IDENTITÉ des origines — couleurs et empilement le suivent, jamais
  *  le rang par valeur. Une origine inattendue (T3…) s'ajoute à la suite avec
@@ -230,6 +231,7 @@ export default function SalesByOriginPage(): JSX.Element {
     <ReportShell
       title="Sales by Origin"
       subtitle={meta}
+      basis={REVENUE_BASIS.order}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
       filters={filterBar}

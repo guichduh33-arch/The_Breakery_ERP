@@ -68,6 +68,7 @@ import {
 import {
   eachDay, formatCount, formatPct1, pctChange, periodLabel, sharePct, shortDate,
 } from '@/features/reports/utils/reportFigures.js';
+import { REVENUE_BASIS } from '@/features/reports/utils/revenueBasis.js';
 
 const csvColumns: CsvColumn<CustomerSalesRow>[] = [
   { header: 'Customer',    accessor: (r) => r.name,                        format: 'text' },
@@ -305,6 +306,7 @@ export default function SalesByCustomerPage(): JSX.Element {
     <ReportShell
       title="Sales by Customer"
       subtitle={meta}
+      basis={REVENUE_BASIS.order}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
       filters={filterBar}
