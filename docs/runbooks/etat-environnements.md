@@ -26,6 +26,38 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 4 décembre 2026, 20 h 40 — audit des rapports, lots A et B (PR #820, #821), back-office `c735def2`
+
+Relevé du 4 décembre 2026, de 17 h 30 à 20 h 40, UTC+8. Base de production et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK.
+Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : publier les rapports corrigés par l'audit des rapports. Le lot A
+(PR #820) corrige les chiffres des ventes. Le lot B (PR #821) corrige les états
+financiers : passif long terme du bilan, postes du P&L, filtres du cash flow,
+bons partiels dans les dettes fournisseurs, équipements hors des charges.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `c735def2` | Fusion de #821 après #820. `ci.yml` run `47326520648` (push) vert. `pgtap-pr.yml` run `47326540173` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | Les anciennes versions et les vues `reporting_private` lues ont le même corps (`md5`, sans CR) qu'en dev, sauf `get_staff_performance_v3`, déjà retirée du dev : son corps de production égale le fichier du lot A, aux trois lignes voulues près. Les RPC de #819 (`create_purchase_order_v4`, `receive_purchase_order_v9`, `import_purchases_v3`) existaient déjà | — |
+| Migrations additives | Sept migrations sans leur `DROP` : `get_staff_performance_v4`, `get_sales_by_hour_range_v1`, `get_profit_loss_v6`, `get_cash_flow_v6`, `get_balance_sheet_v7`, `get_supplier_payments_v2`, `get_expenses_by_category_v2`. Corps, commentaires, `search_path` et droits égaux à ceux du dev ; `anon` sans `EXECUTE` | — |
+| Lecture sous l'identité d'un propriétaire | Un seul `SELECT`, aucune écriture. P&L du 1er janvier au 4 décembre : la v5 laissait 391 235 IDR hors des postes de produits ; en v6, ventes + remises + autres produits = total (4 440 066 698,6), résultat net inchangé. Bilan au 4 décembre : passif long terme 292 669 139, total du passif et équilibre inchangés. Cash flow : résultat net égal au P&L, trésorerie de fin égale à v5. Dépenses du 1er novembre au 4 décembre : une dépense immobilisée de 13 950 000 sort des charges. Dettes fournisseurs et performance des employés : chiffres égaux aux anciennes versions | Aucun bon partiel ouvert ni annulation complète remboursée sur la période : ces deux règles n'ont pas changé de chiffre en production |
+| RPC du back-office | Les 236 noms de RPC cités par `apps/backoffice/src` et `packages` existent en production, sauf `adjust_stock` (commentaire) et `import_widgets_v1` (tests) | Relevé par recherche textuelle |
+| Publication | `production-backoffice.yml`, run `47332350341`, approuvé par Mamat, job `publish` vert à 20 h 22 | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-DqV_XCkj.js`. Sur 364 fichiers JS parcourus : les sept nouvelles versions et les trois RPC de #819 citées, aucune des anciennes. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Retrait ciblé | Après la relecture du bundle : `DROP` de `get_staff_performance_v3`, `get_profit_loss_v5`, `get_cash_flow_v5`, `get_balance_sheet_v6`, `get_supplier_payments_v1` et `get_expenses_by_category_v1`. Aucune fonction, vue, Edge Function ni application ne les citait. Même retrait sur la base de dev | — |
+
+Le back-office publié contient aussi la PR #819 (numéros de bon sans
+troncature). Ses anciennes versions `create_purchase_order_v3`,
+`receive_purchase_order_v8` et `import_purchases_v2` restent en production :
+leur retrait n'appartenait pas à ce lot. La PR #818 ne change que la caisse
+et la base ; elle n'est pas installée par cette publication.
+
+Retour : la publication n'accepte que la tête de `master`. Revenir demande une
+PR qui annule #820 et #821, puis la publication de la nouvelle tête et la
+recréation des anciennes versions retirées. Ce geste n'a pas été essayé.
+
 ## Complément du 3 décembre 2026, 2 h 40 — relevé de compte client B2B (PR #816), back-office `af88c12c`
 
 Relevé du 3 décembre 2026, de 1 h 20 à 2 h 40, UTC+8. Back-office seul ;
