@@ -3,7 +3,7 @@
 // Lot E (campagne Reports 2026-08-15) — vague Finance, page 6/8. Migrée sur le
 // socle Report shell v2 (archétype maquette 4c, patron : DailySalesPage).
 //
-// CE QUI NE CHANGE PAS : les trois sections de `get_balance_sheet_v6` — actif
+// CE QUI NE CHANGE PAS : les trois sections de `get_balance_sheet_v7` — actif
 // (courant, immobilisé), passif (courant, long terme), capitaux propres — avec
 // leurs postes, leur ordre et leurs totaux, servis tels quels. L'INDICATEUR
 // D'ÉQUILIBRE reste : A = L + E + CYE au centime, et il crie quand ce n'est
@@ -326,7 +326,13 @@ export default function BalanceSheetPage(): JSX.Element {
               {item('Loyalty liability', data?.liabilities.current.loyalty     ?? 0)}
               {item('Other current',     data?.liabilities.current.other       ?? 0)}
               <tr className="border-b border-border-subtle">
-                <td className="py-2 font-medium">Long-term liabilities</td>
+                {/* Lot B (2026-12-04) : comptes 2200, 2250, 2300 et 2400, par compte entier. */}
+                <td className="py-2 font-medium">
+                  Long-term liabilities
+                  <span className="block text-xs font-normal text-text-secondary">
+                    Loans (2200, 2250, 2300) and lease balance (2400)
+                  </span>
+                </td>
                 <td className={`${NUM_CELL} font-medium`}>
                   {fmt(data?.liabilities.long_term.total ?? 0)}
                 </td>

@@ -58,7 +58,7 @@ vi.mock('@/lib/supabase.js', () => ({
   supabase: {
     rpc: (fn: string, args: Record<string, unknown>) => {
       mockRpc(fn, args);
-      if (fn === 'get_profit_loss_v5') {
+      if (fn === 'get_profit_loss_v6') {
         return injectRpcError
           ? Promise.resolve({ data: null, error: new Error('RPC error: permission denied') })
           : Promise.resolve({ data: payload, error: null });
@@ -97,7 +97,7 @@ function renderPage(search = `?start=${START}&end=${END}`) {
 
 function boundsQueried(): { p_date_start: string; p_date_end: string }[] {
   return mockRpc.mock.calls
-    .filter(([fn]) => fn === 'get_profit_loss_v5')
+    .filter(([fn]) => fn === 'get_profit_loss_v6')
     .map(([, args]) => args as { p_date_start: string; p_date_end: string });
 }
 
@@ -146,7 +146,7 @@ describe('ProfitLossPage (smoke)', () => {
       ].includes(t));
     expect(labels).toEqual(['Revenue', 'COGS', 'Gross profit', 'Operating expenses', 'Net profit']);
     // Les postes de détail restent sous leur section.
-    for (const item of ['Sales', 'Discounts', 'Adjustments', 'Production', 'Waste', 'Rent']) {
+    for (const item of ['Sales', 'Discounts', 'Other income', 'Production', 'Waste', 'Rent']) {
       expect(within(table).getByText(item)).toBeInTheDocument();
     }
     // `formatIdrFull` rend « Rp<U+00A0>40 », que Testing Library normalise.

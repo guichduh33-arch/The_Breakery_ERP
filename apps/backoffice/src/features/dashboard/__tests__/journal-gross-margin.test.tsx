@@ -52,7 +52,7 @@ describe('useJournalGrossMargin', () => {
     // Veille : 55 % → +2 pt. J-7 sans revenu : pas de base.
     expect(result.current.vs_yesterday_pt).toBeCloseTo(2, 6);
     expect(result.current.vs_d7_pt).toBeNull();
-    expect(rpc.mock.calls.every(([fn]) => fn === 'get_profit_loss_v5')).toBe(true);
+    expect(rpc.mock.calls.every(([fn]) => fn === 'get_profit_loss_v6')).toBe(true);
   });
 
   it('sends no request without access', () => {

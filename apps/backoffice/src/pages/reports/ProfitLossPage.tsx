@@ -6,7 +6,7 @@
 // CE QUI NE CHANGE PAS — et c'est l'essentiel sur un état comptable : les
 // SECTIONS du compte de résultat (revenue / COGS / gross profit / OpEx / net
 // profit), leur ORDRE, leurs postes de détail et leurs sous-totaux sont ceux de
-// `get_profit_loss_v5`, rendus tels quels. Aucun chiffre n'est recalculé ici,
+// `get_profit_loss_v6`, rendus tels quels. Aucun chiffre n'est recalculé ici,
 // aucun poste n'est fusionné : la seule arithmétique ajoutée est le TAUX DE
 // MARGE affiché en tuile, dérivé de deux montants servis par la RPC.
 //
@@ -64,6 +64,12 @@ function isBlankPnl(d: ProfitLoss): boolean {
 
 /** Postes de détail d'une section — libellé et valeur, dans l'ordre du plan. */
 const REVENUE_ITEMS = ['sales', 'discounts', 'adjustments'] as const;
+// Audit des rapports lot B (2026-12-04) : « adjustments » porte désormais tous
+// les autres produits de classe 4 (45x, 49x hors 4900, produits financiers
+// 7100/7110) — le libellé dit ce que le poste contient.
+const REVENUE_LABELS: Record<typeof REVENUE_ITEMS[number], string> = {
+  sales: 'Sales', discounts: 'Discounts', adjustments: 'Other income',
+};
 const COGS_ITEMS    = ['production', 'waste', 'other'] as const;
 const OPEX_ITEMS    = [
   'salary', 'rent', 'utilities', 'supplies', 'marketing', 'maintenance', 'other',
@@ -305,7 +311,7 @@ export default function ProfitLossPage(): JSX.Element {
                   </td>
                 )}
               </tr>
-              {REVENUE_ITEMS.map((k) => item(capitalize(k), data?.revenue[k] ?? 0, `revenue.${k}`))}
+              {REVENUE_ITEMS.map((k) => item(REVENUE_LABELS[k], data?.revenue[k] ?? 0, `revenue.${k}`))}
 
               <tr className="border-b border-border-subtle">
                 <td className="py-2 font-medium">COGS</td>

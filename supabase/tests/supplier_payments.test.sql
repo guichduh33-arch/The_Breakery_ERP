@@ -1,5 +1,5 @@
 -- supabase/tests/supplier_payments.test.sql
--- Rapport « Règlements fournisseurs » — pgTAP pour get_supplier_payments_v1
+-- Rapport « Règlements fournisseurs » — pgTAP pour get_supplier_payments_v2
 -- (12 assertions).
 --
 -- CE QUE CETTE SUITE PROTÈGE EN PRIORITÉ : l'encours ne compte QUE les PO
@@ -77,7 +77,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   v_ok := (v_r ? 'period') AND (v_r ? 'period_prev') AND (v_r ? 'timezone')
       AND (v_r ? 'as_of') AND (v_r ? 'generated_at') AND (v_r ? 'summary')
       AND (v_r ? 'by_day') AND (v_r ? 'by_supplier_outstanding')
@@ -85,7 +85,7 @@ BEGIN
   PERFORM set_config('breakery.t1', v_ok::text, false);
 END $$;
 SELECT ok(current_setting('breakery.t1')::boolean,
-  'T1: get_supplier_payments_v1 MANAGER happy path returns 10-key JSONB');
+  'T1: get_supplier_payments_v2 MANAGER happy path returns 10-key JSONB');
 
 -- T2 garde : CASHIER → 42501
 DO $$
@@ -93,13 +93,13 @@ DECLARE v_caught BOOLEAN := false;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000002"}';
   BEGIN
-    PERFORM get_supplier_payments_v1('2027-01-01', '2027-01-31');
+    PERFORM get_supplier_payments_v2('2027-01-01', '2027-01-31');
   EXCEPTION WHEN insufficient_privilege THEN v_caught := true;
   END;
   PERFORM set_config('breakery.t2', v_caught::text, false);
 END $$;
 SELECT ok(current_setting('breakery.t2')::boolean,
-  'T2: get_supplier_payments_v1 CASHIER raises 42501');
+  'T2: get_supplier_payments_v2 CASHIER raises 42501');
 
 -- T3 bornes inversées → P0001
 DO $$
@@ -107,7 +107,7 @@ DECLARE v_caught BOOLEAN := false;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
   BEGIN
-    PERFORM get_supplier_payments_v1('2027-01-31', '2027-01-01');
+    PERFORM get_supplier_payments_v2('2027-01-31', '2027-01-01');
   EXCEPTION WHEN raise_exception THEN v_caught := true;
   END;
   PERFORM set_config('breakery.t3', v_caught::text, false);
@@ -120,7 +120,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2020-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2020-01-01', '2027-01-31');
   v_ok := ((v_r->'period'->>'start')::date = '2027-01-31'::date - 366)
       AND ((v_r->'period'->>'end')::date   = '2027-01-31'::date);
   PERFORM set_config('breakery.t4', v_ok::text, false);
@@ -133,7 +133,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   v_ok := ((v_r->'summary'->>'paid_total')::numeric = 500000)
       AND ((v_r->'summary'->>'payments_count')::int = 2)
       AND ((v_r->'summary'->>'paid_total_prev')::numeric = 250000);
@@ -147,7 +147,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   SELECT (SUM((d->>'amount')::numeric) = (v_r->'summary'->>'paid_total')::numeric)
      AND (SUM((d->>'count')::int) = (v_r->'summary'->>'payments_count')::int)
     INTO v_ok FROM jsonb_array_elements(v_r->'by_day') d;
@@ -161,7 +161,7 @@ DO $$
 DECLARE v_r JSONB; v_p JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   SELECT p INTO v_p FROM jsonb_array_elements(v_r->'open_pos') p
    WHERE p->>'po_number' = 'PO-PGTAP-01';
   v_ok := ((v_p->>'total')::numeric = 1000000)
@@ -177,7 +177,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   v_ok := NOT EXISTS (
     SELECT 1 FROM jsonb_array_elements(v_r->'open_pos') p
     WHERE p->>'po_number' IN ('PO-PGTAP-03', 'PO-PGTAP-04'));
@@ -191,7 +191,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   v_ok := NOT EXISTS (
     SELECT 1 FROM jsonb_array_elements(v_r->'open_pos') p
     WHERE p->>'po_number' = 'PO-PGTAP-05');
@@ -206,7 +206,7 @@ DECLARE v_r JSONB; f RECORD; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
   SELECT * INTO f FROM _spp_fix;
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   SELECT (SUM((s->>'outstanding')::numeric)
             = (v_r->'summary'->>'outstanding_total')::numeric)
      AND bool_and(CASE (s->>'supplier_id')::uuid
@@ -224,7 +224,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   v_ok := ((v_r->'summary'->>'avg_settlement_days')::numeric = 22);
   PERFORM set_config('breakery.t11', COALESCE(v_ok, false)::text, false);
 END $$;
@@ -236,7 +236,7 @@ DO $$
 DECLARE v_r JSONB; v_ok BOOLEAN;
 BEGIN
   SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
-  v_r := get_supplier_payments_v1('2027-01-01', '2027-01-31');
+  v_r := get_supplier_payments_v2('2027-01-01', '2027-01-31');
   SELECT (COUNT(*) = 2)
      AND bool_and((p->>'po_number') IS NOT NULL AND (p->>'method') IS NOT NULL
                   AND (p->>'supplier_name') IS NOT NULL)

@@ -1,6 +1,10 @@
 // apps/backoffice/src/features/reports/hooks/useCashFlow.ts
 //
-// Wraps `get_cash_flow_v5(p_date_start, p_date_end)`. Methode indirecte par
+// Audit des rapports lot B (2026-12-04) — v6 lit les memes ecritures que le
+// P&L : ni cloture annuelle, ni doublon sale_void d'une commande remboursee.
+// Le bilan garde la cloture annuelle ; elle ne touche aucun compte de tresorerie.
+//
+// Wraps `get_cash_flow_v6(p_date_start, p_date_end)`. Methode indirecte par
 // CONTREPARTIE : operating + investing + financing = cash_end - cash_start par
 // identite de la partie double, et non plus `net_change := operating_total`.
 //
@@ -56,7 +60,7 @@ export function useCashFlow(dateStart: string, dateEnd: string) {
     queryKey: [...CASH_FLOW_QK, dateStart, dateEnd] as const,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_cash_flow_v5', {
+      const { data, error } = await supabase.rpc('get_cash_flow_v6', {
         p_date_start: dateStart,
         p_date_end:   dateEnd,
       });

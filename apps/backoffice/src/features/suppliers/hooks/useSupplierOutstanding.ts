@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase.js';
 import {
   computeSupplierOutstanding,
   sumPayments,
+  sumReceipts,
   type SupplierLedgerPo,
   type SupplierOutstandingSummary,
 } from '../utils/supplierOutstanding.js';
@@ -24,6 +25,7 @@ interface LedgerRow {
   is_historical_import: boolean;
   deleted_at:           string | null;
   purchase_payments:    { amount: number | string | null }[] | null;
+  goods_receipt_notes?: { total: number | string | null; cancelled_at: string | null }[] | null;
 }
 
 export function useSupplierOutstanding(supplierId: string | undefined) {
@@ -39,7 +41,7 @@ export function useSupplierOutstanding(supplierId: string | undefined) {
       for (let from = 0; ; from += PAGE_SIZE) {
         const { data, error } = await supabase
           .from('purchase_orders')
-          .select('status, total_amount, is_historical_import, deleted_at, purchase_payments(amount)')
+          .select('status, total_amount, is_historical_import, deleted_at, purchase_payments(amount), goods_receipt_notes(total, cancelled_at)')
           .eq('supplier_id', supplierId)
           .is('deleted_at', null)
           .order('id', { ascending: true })
@@ -53,6 +55,7 @@ export function useSupplierOutstanding(supplierId: string | undefined) {
             is_historical_import: r.is_historical_import,
             deleted_at:           r.deleted_at,
             paid_amount:          sumPayments(r.purchase_payments),
+            received_amount:      sumReceipts(r.goods_receipt_notes ?? null),
           });
         }
         if (rows.length < PAGE_SIZE) break;

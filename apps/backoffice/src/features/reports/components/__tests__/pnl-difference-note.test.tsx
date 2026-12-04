@@ -59,7 +59,7 @@ describe('PnlDifferenceNote', () => {
     expect(screen.getByTestId('note')).toHaveTextContent('Why this differs from P&L');
     expect(screen.getByTestId('note-link').getAttribute('href'))
       .toBe('/backoffice/finance/profit-loss?start=2026-11-01&end=2026-11-30');
-    expect(rpc).toHaveBeenCalledWith('get_profit_loss_v5', { p_date_start: '2026-11-01', p_date_end: '2026-11-30' });
+    expect(rpc).toHaveBeenCalledWith('get_profit_loss_v6', { p_date_start: '2026-11-01', p_date_end: '2026-11-30' });
   });
 
   it('keeps the explanation but neither reads nor links the P&L without access', () => {

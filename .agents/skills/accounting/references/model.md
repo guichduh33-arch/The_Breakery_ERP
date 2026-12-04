@@ -179,9 +179,14 @@ SELECT code, name, account_class, is_active, is_postable, cash_flow_section
 > ⚠️ **Les rapports rangent par préfixe de code.** Bilan (famille `get_balance_sheet`) :
 > 111x trésorerie, 113x créances, 114x stocks, 16xx immobilisations, tout autre actif en
 > « other current » (règle posée le 2026-11-17 ; avant, seuls 111x à 115x comptaient).
-> Résultat (famille `get_profit_loss`) : 41x = « Sales », 51x = « Production »,
-> 52x = « Waste ». 7100/7110 entrent dans le total des produits sans poste dédié. Un code neuf hors de ces plages tombe dans un total
-> sans poste dédié : vérifier le rangement avant de choisir un code.
+> Au passif, 2200, 2250, 2300 et 2400 forment le passif long terme, par compte entier
+> (décision de Mamat du 2026-12-04) ; 2110, 2141, 2210 ont leur poste ; tout autre
+> passif reste en « other current ».
+> Résultat (famille `get_profit_loss`) : les produits de classe 4 se partagent en trois
+> postes disjoints (2026-12-04) — « Sales » = 41x sauf 4190 ; « Discounts » = 4190 et
+> 4900 ; « Other income » (clé `adjustments`) = le reste de la classe 4, dont 7100/7110.
+> 51x = « Production », 52x = « Waste ». Un code neuf hors de ces plages tombe dans un
+> total sans poste dédié : vérifier le rangement avant de choisir un code.
 
 > ⚠️ **`113x` = créances, `114x` = stocks.** Plusieurs RPC financières filtrent sur
 > `code LIKE '113%'` / `'114%'` : les confondre fait lire un rapport juste comme un
@@ -198,12 +203,18 @@ SELECT code, name, account_class, is_active, is_postable, cash_flow_section
 
 Enum `operating | investing | financing | none`. **`none` = « ce compte EST de la
 trésorerie »** : son solde alimente `cash_start`/`cash_end`. Les autres valeurs classent
-la **contrepartie**. Classification en vigueur : `111x` → `none`, `3xxx` → `financing`,
-tout le reste → `operating`.
+la **contrepartie**. Classification relevée sur dev le 2026-12-04 : `111x` et 11101 →
+`none` ; 1600/1610 → `investing` ; 1450, 2200, 2250, 2300 et `3xxx` → `financing` ;
+tout le reste, dont 2400 → `operating`.
 
 `get_cash_flow` calcule les trois sections **par contrepartie**, ce qui rend
 `operating + investing + financing = cash_end − cash_start` vrai **par identité de la
 partie double**. Les postes détaillés de la section opérationnelle sont informatifs.
+Il lit les écritures avec les mêmes filtres que le résultat (2026-12-04) : sans la
+clôture annuelle (`year_close`) et sans le `sale_void` d'une commande déjà remboursée.
+Sinon son résultat net diffère de celui du compte de résultat. Le bilan partage la
+déduplication du `sale_void`, mais garde la clôture annuelle : elle porte le résultat
+en 3200 et ne touche aucun compte de trésorerie.
 
 > 🚨 **Le piège** : la colonne a un `DEFAULT 'operating'`. Un compte de trésorerie créé
 > sans `cash_flow_section='none'` compte **deux fois** (flux + solde) et rouvre l'écart
@@ -224,7 +235,7 @@ Toutes `SECURITY DEFINER`, la plupart perm-gatées et audit-logged.
 | `get_trial_balance` | dates | `accounting.tb.read` | flag `balanced` + tous comptes actifs |
 | `get_profit_loss` | dates, section_id | `reports.financial.read` | dédup `sale_void`/refund |
 | `get_balance_sheet` | as_of_date | `reports.financial.read` | dédup `sale_void`/refund |
-| `get_cash_flow` | dates | `reports.financial.read` | réconcilié par construction |
+| `get_cash_flow` | dates | `reports.financial.read` | réconcilié par construction ; mêmes filtres que le résultat |
 | `calculate_pb1_payable` | period start/end | `reports.financial.read` (depuis v2, 2026-08-18) | `pb1_payable = pb1_output` |
 | `get_pb1_report` | month, year | `reports.financial.read` | rapport mensuel PB1 |
 | `update_account_active` | account_id, is_active | `accounting.coa.write` SUPER_ADMIN | pas d'UPDATE direct sur `accounts` |

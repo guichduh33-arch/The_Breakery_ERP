@@ -1,7 +1,9 @@
 // apps/backoffice/src/features/reports/hooks/useBalanceSheet.ts
 //
-// Wraps `get_balance_sheet_v6(p_as_of_date)`. Asserts A = L + E + CYE.
+// Wraps `get_balance_sheet_v7(p_as_of_date)`. Asserts A = L + E + CYE.
 // S50 W1.2 — bumped v1 → v2 (permission gate: reports.financial.read).
+// Audit des rapports lot B (2026-12-04) — v7 : passif long terme = comptes
+// 2200, 2250, 2300 et 2400 (décision de Mamat), sortis de « other ».
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
@@ -78,7 +80,7 @@ export function useBalanceSheet(asOfDate: string) {
     queryKey: [...BALANCE_SHEET_QK, asOfDate] as const,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_balance_sheet_v6', {
+      const { data, error } = await supabase.rpc('get_balance_sheet_v7', {
         p_as_of_date: asOfDate,
       });
       if (error) throw error;

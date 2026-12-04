@@ -161,7 +161,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 // Audit Reports 2026-08-01 lot C / D2 bis — `required` accepte desormais un
 // TABLEAU de codes, exiges conjointement (ET). Cas d'usage : Cost & Spend lit a
 // la fois get_purchase_cogs_breakdown_v1 (gate reports.inventory.read) et
-// get_expenses_by_category_v1 (gate reports.financial.read) ; avec un seul code
+// get_expenses_by_category_v2 (gate reports.financial.read) ; avec un seul code
 // la route laissait entrer un porteur d'une seule des deux familles, qui se
 // prenait un 42501 opaque a l'affichage. Un code unique reste accepte.
 //

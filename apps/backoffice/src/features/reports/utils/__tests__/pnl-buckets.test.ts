@@ -1,5 +1,5 @@
-// Lot F2 (audit Finance) — fige le miroir des prédicats de get_profit_loss_v5
-// (corps live relu le 2026-11-30). Si la RPC change ses bornes, ce test doit
+// Lot F2 (audit Finance) — fige le miroir des prédicats de get_profit_loss_v6
+// (audit des rapports lot B, 2026-12-04). Si la RPC change ses bornes, ce test doit
 // tomber avec le miroir, pas après.
 
 import { describe, expect, it } from 'vitest';
@@ -11,14 +11,25 @@ const line = (code: string, account_class: number): PnlLine => ({
 });
 
 describe('pnlBuckets', () => {
-  it('revenue buckets follow the server prefixes, 4190 included twice like the server', () => {
+  it('revenue buckets follow the server prefixes, 4190 in discounts only', () => {
     expect(inPnlBucket('revenue.sales', line('4110', 4))).toBe(true);
-    expect(inPnlBucket('revenue.sales', line('4190', 4))).toBe(true);
+    expect(inPnlBucket('revenue.sales', line('4190', 4))).toBe(false);
     expect(inPnlBucket('revenue.discounts', line('4190', 4))).toBe(true);
     expect(inPnlBucket('revenue.discounts', line('4900', 4))).toBe(true);
     expect(inPnlBucket('revenue.adjustments', line('4500', 4))).toBe(true);
     expect(inPnlBucket('revenue.adjustments', line('4910', 4))).toBe(true);
     expect(inPnlBucket('revenue.adjustments', line('4900', 4))).toBe(false);
+    expect(inPnlBucket('revenue.adjustments', line('4190', 4))).toBe(false);
+    expect(inPnlBucket('revenue.adjustments', line('7100', 4))).toBe(true);
+    expect(inPnlBucket('revenue.adjustments', line('7110', 4))).toBe(true);
+  });
+
+  it('every class-4 account lands in exactly one revenue bucket (partition of the total)', () => {
+    const buckets = ['revenue.sales', 'revenue.discounts', 'revenue.adjustments'] as const;
+    for (const code of ['4110', '4120', '4190', '4500', '4900', '4910', '7100', '7110']) {
+      const hits = buckets.filter((b) => inPnlBucket(b, line(code, 4)));
+      expect(hits, code).toHaveLength(1);
+    }
   });
 
   it('cogs and opex buckets', () => {

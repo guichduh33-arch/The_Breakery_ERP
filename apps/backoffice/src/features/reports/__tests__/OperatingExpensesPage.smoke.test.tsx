@@ -32,17 +32,20 @@ vi.mock('@/lib/supabase.js', () => ({
     from: () => categoriesQuery(),
     rpc: (fn: string, args: Record<string, unknown>) => {
       mockRpc(fn, args);
-      if (fn === 'get_expenses_by_category_v1') {
+      if (fn === 'get_expenses_by_category_v2') {
         return Promise.resolve({
           data: rowsEmpty
             ? {
                 period: { start: args.p_date_start, end: args.p_date_end },
-                summary: { total: 0, count: 0, avg: 0 },
+                summary: { total: 0, count: 0, avg: 0, capitalized_total: 0, capitalized_count: 0 },
                 by_category: [], by_day: [],
               }
             : {
                 period: { start: args.p_date_start, end: args.p_date_end },
-                summary: { total: 150_000, count: 2, avg: 75_000 },
+                summary: {
+                  total: 150_000, count: 2, avg: 75_000,
+                  capitalized_total: 2_000_000, capitalized_count: 1,
+                },
                 by_category: [
                   { category_id: 'e1', code: 'RENT', name: 'Rent', total: 100_000, count: 1, share_pct: 66.7 },
                   { category_id: 'e2', code: 'UTIL', name: 'Utilities', total: 50_000, count: 1, share_pct: 33.3 },
@@ -85,7 +88,7 @@ function renderPage(search = `?start=${START}&end=${END}`) {
 
 function expenseCalls(): Record<string, unknown>[] {
   return mockRpc.mock.calls
-    .filter(([fn]) => fn === 'get_expenses_by_category_v1')
+    .filter(([fn]) => fn === 'get_expenses_by_category_v2')
     .map(([, args]) => args as Record<string, unknown>);
 }
 
@@ -97,7 +100,7 @@ beforeEach(() => {
 });
 
 describe('OperatingExpensesPage (smoke)', () => {
-  it('renders the heading and queries get_expenses_by_category_v1 with date bounds', async () => {
+  it('renders the heading and queries get_expenses_by_category_v2 with date bounds', async () => {
     renderPage();
     expect(
       screen.getByRole('heading', { name: 'Operating Expenses', level: 1 }),
@@ -154,10 +157,20 @@ describe('OperatingExpensesPage (smoke)', () => {
     expect(within(card).getByRole('img', { name: /Share of operating expense/ })).toBeInTheDocument();
   });
 
+  // Lot B (2026-12-04, ADR-047) — l'equipement immobilise sort du total ; la
+  // page dit combien elle a ecarte, et ne le dit pas quand il n'y a rien.
+  it('names the capitalised equipment left out of the total', async () => {
+    renderPage();
+    const note = await screen.findByTestId('opex-capitalized-note');
+    expect(note).toHaveTextContent('Excludes 1 equipment purchase recorded as fixed assets');
+    expect(note.textContent).toMatch(/2\D?000\D?000/);
+  });
+
   it('shows the canonical empty state when nothing matches', async () => {
     rowsEmpty = true;
     renderPage();
     expect(await screen.findByText('No expenses')).toBeInTheDocument();
     expect(screen.queryByTestId('opex-category-detail')).toBeNull();
+    expect(screen.queryByTestId('opex-capitalized-note')).toBeNull();
   });
 });

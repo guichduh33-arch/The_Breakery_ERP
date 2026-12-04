@@ -1,10 +1,12 @@
 // apps/backoffice/src/features/reports/hooks/useSupplierPayments.ts
 //
-// Query hook pour `get_supplier_payments_v1` — les règlements fournisseurs.
+// Query hook pour `get_supplier_payments_v2` — les règlements fournisseurs.
 // DEUX NATURES DE CHIFFRE dans une même réponse : le DÉCAISSÉ est périodique
-// (fenêtre + comparaison), l'ENCOURS est un snapshot (PO received, hors
-// imports historiques, solde = total − Σ règlements) — la page ne doit
-// jamais leur donner le même traitement (delta sur l'un, date sur l'autre).
+// (fenêtre + comparaison), l'ENCOURS est un snapshot (PO received ou partial,
+// hors imports historiques, solde = montant dû − Σ règlements) — la page ne
+// doit jamais leur donner le même traitement (delta sur l'un, date sur
+// l'autre). Audit des rapports lot B (2026-12-04) : un bon « partial » doit
+// la somme de ses réceptions non annulées ; chaque bon ouvert porte son statut.
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
@@ -37,6 +39,8 @@ export interface SupplierOutstandingRow {
 export interface OpenPoRow {
   po_id:         string;
   po_number:     string;
+  /** `received` ou `partial` (bon livré en partie). */
+  status:        string;
   supplier_id:   string;
   supplier_name: string;
   received_on:   string | null;
@@ -101,7 +105,7 @@ export function useSupplierPayments(params: UseSupplierPaymentsParams) {
     staleTime: 60_000,
     enabled: Boolean(start && end),
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_supplier_payments_v1', {
+      const { data, error } = await supabase.rpc('get_supplier_payments_v2', {
         p_start_date: start,
         p_end_date:   end,
       });
@@ -147,6 +151,7 @@ export function useSupplierPayments(params: UseSupplierPaymentsParams) {
           return {
             po_id:         toStr(o.po_id),
             po_number:     toStr(o.po_number),
+            status:        toStr(o.status),
             supplier_id:   toStr(o.supplier_id),
             supplier_name: toStr(o.supplier_name),
             received_on:   o.received_on != null ? toStr(o.received_on) : null,
