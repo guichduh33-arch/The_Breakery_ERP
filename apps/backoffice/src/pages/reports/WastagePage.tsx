@@ -25,6 +25,16 @@
 //  3. La comparaison est méritée sur un écran de pertes — chaque tuile porte sa
 //     variation contre la période précédente, la HAUSSE en rouge (`invert`).
 //
+// LOT C DE L'AUDIT DES RAPPORTS (2026-12-05) :
+//  · les tuiles « Manual waste » et « Auto spoilage » sont retirées. La
+//    péremption de lot est retirée (ADR-004, S2-01) : aucun lot n'expire plus,
+//    0 lot expiré en production (relevé du 2026-12-05). La perte manuelle
+//    valait donc toujours le total. Même chose pour la barre « Manual vs
+//    spoilage » et la colonne « Lot », qu'une perte manuelle ne remplit pas ;
+//  · « By reason » lit `by_reason`, que `get_wastage_report_v5` calcule sur
+//    TOUTE la période. L'écran la recalculait sur les 500 lignes servies ;
+//  · « Waste events » lit `line_count`, sans le plafond des lignes.
+//
 // Params URL : `start` / `end` / `cmp` — les bornes portaient déjà les noms du
 // socle, aucun repli legacy n'est nécessaire.
 
@@ -38,20 +48,21 @@ import { KpiBand } from '@/features/reports/components/KpiBand.js';
 import { PeriodControl } from '@/features/reports/components/PeriodControl.js';
 import { ExportMenu } from '@/features/reports/components/ExportMenu.js';
 import {
-  BreakdownCard, type BreakdownRow, type ShareSegment,
+  BreakdownCard, type BreakdownRow,
 } from '@/features/reports/components/BreakdownCard.js';
 import { ParetoChart } from '@/features/reports/components/charts/ParetoChart.js';
 import { DrilldownLink } from '@/features/reports/components/DrilldownLink.js';
 import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
 import {
-  COGS_BASE, OPEX_BASE, familyColor, formatIdrCompact, formatIdrFull,
+  familyColor, formatIdrCompact, formatIdrFull,
 } from '@/features/reports/utils/chartColors.js';
 import {
-  formatCount, formatPct1, pctChange, periodLabel, sharePct, topSlice,
+  formatCount, pctChange, periodLabel, sharePct, topSlice,
 } from '@/features/reports/utils/reportFigures.js';
 import {
   useWastageReport,
   type WastageByProductRow,
+  type WastageByReasonRow,
   type WastageReportLine,
 } from '@/features/reports/hooks/useWastageReport.js';
 
@@ -72,25 +83,17 @@ const NUM_CELL = 'py-2 text-right font-data tabular-nums';
 interface ReasonRow { key: string; label: string; value: number; count: number }
 
 /**
- * Ventilation des lignes par MOTIF. Un motif absent n'est pas un motif « autre »
- * — c'est une saisie sans explication, et le libellé le dit : c'est justement
- * ce que le gérant doit pouvoir repérer.
+ * Ventilation par MOTIF, servie par le serveur sur toute la période. Un motif
+ * absent n'est pas un motif « autre » — c'est une saisie sans explication, et
+ * le libellé le dit : c'est justement ce que le gérant doit pouvoir repérer.
  */
-function byReason(lines: WastageReportLine[]): ReasonRow[] {
-  const acc = new Map<string, ReasonRow>();
-  for (const l of lines) {
-    // `typeof` et non `!== null` : le champ est typé `string | null`, mais une
-    // ligne d'un payload plus ancien ne porte pas la clé du tout — `undefined`
-    // passe un test de nullité stricte et fait exploser le `.trim()`.
-    const label = typeof l.reason === 'string' && l.reason.trim() !== ''
-      ? l.reason
-      : 'No reason given';
-    const cur = acc.get(label) ?? { key: label, label, value: 0, count: 0 };
-    cur.value += l.value;
-    cur.count += 1;
-    acc.set(label, cur);
-  }
-  return [...acc.values()].sort((a, b) => b.value - a.value);
+function toReasonRows(rows: WastageByReasonRow[]): ReasonRow[] {
+  return rows
+    .map((r) => {
+      const label = r.reason ?? 'No reason given';
+      return { key: label, label, value: r.value, count: r.count };
+    })
+    .sort((a, b) => b.value - a.value);
 }
 
 /** Nom raccourci pour l'axe du Pareto — un libellé long y passe en travers. */
@@ -121,8 +124,7 @@ export default function WastagePage(): JSX.Element {
   );
 
   const totalValue    = data?.total_value ?? 0;
-  const manualValue   = data?.manual_value ?? 0;
-  const spoilageValue = data?.spoilage_value ?? 0;
+  const eventCount    = data?.line_count ?? 0;
   const truncated     = data?.truncated === true;
 
   // Le Pareto affiche une COUPE et totalise le jeu complet : `grandTotal` porte
@@ -136,7 +138,7 @@ export default function WastagePage(): JSX.Element {
     [byProduct],
   );
 
-  const reasons    = useMemo(() => byReason(lines), [lines]);
+  const reasons    = useMemo(() => toReasonRows(data?.by_reason ?? []), [data?.by_reason]);
   const reasonTop  = topSlice(reasons, (r) => r.value, 'value lost');
   const reasonRows: BreakdownRow[] = reasonTop.rows.map((r, i) => ({
     key: r.key, label: r.label, amount: r.value,
@@ -145,17 +147,7 @@ export default function WastagePage(): JSX.Element {
     count: `${formatCount(r.count)}×`,
   }));
 
-  // Manuel vs péremption : deux familles de perte qui ne se lisent pas pareil —
-  // l'une est un geste, l'autre une conséquence du temps.
-  const splitSegments: ShareSegment[] = [
-    { label: 'Manual',   pct: sharePct(manualValue,   totalValue), color: OPEX_BASE },
-    { label: 'Spoilage', pct: sharePct(spoilageValue, totalValue), color: COGS_BASE },
-  ].filter((s) => s.pct > 0);
-
   const worst: WastageByProductRow | undefined = byProduct[0];
-
-  const pctOfTotal = (n: number): string | undefined =>
-    totalValue > 0 ? `${formatPct1(sharePct(n, totalValue))} of total` : undefined;
 
   const prevProductCount = prevData?.by_product.length;
 
@@ -165,18 +157,6 @@ export default function WastagePage(): JSX.Element {
       value: formatIdrCompact(totalValue), title: formatIdrFull(totalValue),
       delta: pctChange(totalValue, prevData?.total_value), invert: true,
       note: `${formatCount(byProduct.length)} product${byProduct.length === 1 ? '' : 's'} affected`,
-    },
-    {
-      key: 'manual', label: 'Manual waste',
-      value: formatIdrCompact(manualValue), title: formatIdrFull(manualValue),
-      delta: pctChange(manualValue, prevData?.manual_value), invert: true,
-      note: pctOfTotal(manualValue),
-    },
-    {
-      key: 'spoilage', label: 'Auto spoilage',
-      value: formatIdrCompact(spoilageValue), title: formatIdrFull(spoilageValue),
-      delta: pctChange(spoilageValue, prevData?.spoilage_value), invert: true,
-      note: pctOfTotal(spoilageValue),
     },
     {
       key: 'products', label: 'Products affected',
@@ -194,14 +174,15 @@ export default function WastagePage(): JSX.Element {
     },
     {
       key: 'events', label: 'Waste events',
-      value: formatCount(lines.length),
-      note: truncated ? 'first 500 shown' : undefined,
+      value: formatCount(eventCount),
+      delta: pctChange(eventCount, prevData?.line_count), invert: true,
+      note: truncated ? 'first 500 listed below' : undefined,
     },
   ];
 
   const meta = [
     periodLabel(start, end),
-    'manual waste and auto spoilage, by product, lot and reason',
+    'waste written off, by product and reason',
   ].join(' · ');
 
   const toolbar = (
@@ -213,7 +194,8 @@ export default function WastagePage(): JSX.Element {
           ? {
               pdf: {
                 template: 'wastage' as const,
-                data,
+                // La forme que le gabarit lit : `period`, `summary`, `by_product`.
+                data: { period: data.period, summary: data.summary, by_product: data.by_product },
                 period: { start, end },
                 filename: `wastage-${start}_${end}`,
               },
@@ -234,7 +216,7 @@ export default function WastagePage(): JSX.Element {
       isEmpty={!current.isLoading && data !== undefined && lines.length === 0 && totalValue === 0}
       emptyState={{
         title: 'No wastage',
-        description: 'No waste and no spoilage recorded for this period.',
+        description: 'No waste recorded for this period.',
       }}
       kpis={
         <KpiBand isLoading={current.isLoading} tiles={tiles.length} labels={tiles.map((t) => t.label)}>
@@ -300,17 +282,11 @@ export default function WastagePage(): JSX.Element {
         <BreakdownCard
           title="By reason"
           subtitle={reasonTop.note
-            ?? 'Why the stock was written off, across the listed lines.'}
+            ?? 'Why the stock was written off, over the whole period.'}
           variant="track"
           rows={reasonRows}
-          total={{ label: 'Listed lines', amount: reasonTop.total }}
+          total={{ label: 'Whole period', amount: reasonTop.total }}
           isLoading={current.isLoading}
-          shareBar={{
-            title:     'Manual vs spoilage',
-            ariaLabel: 'Share of wastage value between manual waste and auto spoilage',
-            segments:  splitSegments,
-          }}
-          shareBarPlacement="after-total"
           emptyText="No wastage line to ventilate for this period."
           testId="breakdown-wastage-reasons"
         />
@@ -319,19 +295,18 @@ export default function WastagePage(): JSX.Element {
       <PanelCard
         title="Wastage lines"
         className="mt-3"
-        subtitle="Every write-off of the period, with its lot and its reason."
+        subtitle="Every write-off of the period, with its reason."
         isLoading={current.isLoading}
         testId="wastage-lines"
       >
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="sr-only">
-              Product, lot, type, reason, quantity, value and date per wastage line
+              Product, type, reason, quantity, value and date per wastage line
             </caption>
             <thead>
               <tr className="border-b border-border-subtle text-text-secondary">
                 <th scope="col" className="py-2 text-left">Product</th>
-                <th scope="col" className="py-2 text-left">Lot</th>
                 <th scope="col" className="py-2 text-left">Type</th>
                 <th scope="col" className="py-2 text-left">Reason</th>
                 <th scope="col" className="py-2 text-right">Qty</th>
@@ -344,13 +319,6 @@ export default function WastagePage(): JSX.Element {
                 <tr key={r.id} className="border-b border-border-subtle">
                   <td className="py-2 font-medium">
                     <DrilldownLink entity="product" id={r.product_id} label={r.product_name} icon={false} />
-                  </td>
-                  {/* Un lot absent n'est pas une donnée manquante : les produits
-                      non lotés n'en portent jamais. Tiret, pas d'alerte. */}
-                  <td className="py-2 font-data text-xs text-text-secondary">
-                    {typeof r.lot_batch_number === 'string' && r.lot_batch_number !== ''
-                      ? r.lot_batch_number
-                      : '—'}
                   </td>
                   <td className="py-2 text-text-secondary">{r.type}</td>
                   <td
@@ -370,7 +338,7 @@ export default function WastagePage(): JSX.Element {
                 <tr className="border-t border-border-subtle font-semibold">
                   {/* Le total est celui de la PÉRIODE, pas celui des lignes
                       listées — la bannière de troncature le dit aussi. */}
-                  <td className="py-2" colSpan={5}>Total wastage value (whole period)</td>
+                  <td className="py-2" colSpan={4}>Total wastage value (whole period)</td>
                   <td className={NUM_CELL}>{formatIdrFull(totalValue)}</td>
                   <td />
                 </tr>

@@ -87,7 +87,7 @@ const SECTIONS: ReportSection[] = [
       { to: 'recipe-cost',       title: 'Recipe Cost',        blurb: 'History of per-recipe unit cost.',                  icon: TrendingUp },
       { to: '../inventory/production/margin-watch', title: 'Margin Watch', blurb: 'Recipes whose expected gross margin has slipped below target.', icon: TrendingDown },
       { to: 'stock-movements',     title: 'Stock Movement',     blurb: 'History of all stock changes.', icon: GitCommitHorizontal },
-      { to: 'wastage',             title: 'Wastage & Spoilage', blurb: 'Manual waste + auto spoilage by product & lot.', icon: AlertTriangle },
+      { to: 'wastage',             title: 'Wastage & Spoilage', blurb: 'Waste written off, by product and reason.', icon: AlertTriangle },
       // ⛔ `perishable-turnover` a été RETIRÉ de cet index le 2026-08-22.
       // ADR-004 (acté le 2026-07-04), conséquence 2 : « retirer la page
       // /inventory/expiring et le rapport perishable-turnover de la

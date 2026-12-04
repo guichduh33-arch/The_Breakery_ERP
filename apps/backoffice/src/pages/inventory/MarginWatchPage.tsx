@@ -2,8 +2,11 @@
 //
 // Session 15 / Phase 5.A — Margin Watch.
 //
-// Lists margin alerts opened by the daily pg_cron job
-// `recompute-recipe-margins-daily`. Managers (inventory.production.create+)
+// Lists margin alerts. Aucun job pg_cron ne les recalcule (relevé du
+// 2026-12-05 : ni `recompute-recipe-margins-daily` en dev ni en prod). La marge
+// se recalcule par trigger : changement de prix de vente ou de coût sur
+// `products`, nouvelle version de recette sur `recipes`.
+// Managers (inventory.production.create+)
 // can acknowledge an alert with an optional note. Read access is gated by
 // `reports.inventory.read` at the route level.
 
@@ -126,7 +129,7 @@ export default function MarginWatchPage(): JSX.Element {
 
       <PageHeader
         title="Margin Watch"
-        subtitle="Recipe-built products whose expected gross margin has slipped below the per-product target. Recomputed daily at 02:00 UTC."
+        subtitle="Recipe-built products whose expected gross margin has slipped below the per-product target. Updated when a selling price, a recipe or an ingredient cost changes."
         actions={
           <>
             {rows.length > 0 && (

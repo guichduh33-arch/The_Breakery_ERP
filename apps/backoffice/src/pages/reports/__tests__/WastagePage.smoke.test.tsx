@@ -11,6 +11,11 @@
 //    portent jamais, ce n'est pas une donnée manquante ;
 //  · le total du pied reste celui de la PÉRIODE et non celui des lignes listées ;
 //  · les deux exports restent atteignables (CSV + le gabarit PDF `wastage`).
+//
+// Lot C de l'audit des rapports (2026-12-05) — la ventilation par motif et le
+// nombre de pertes viennent du SERVEUR (`by_reason`, `line_count`), pas des
+// 500 lignes servies ; les tuiles de péremption et la colonne de lot sont
+// retirées (ADR-004).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -28,8 +33,16 @@ function wastagePayload() {
       total_manual_waste_value: 60000,
       total_spoilage_value: 90000,
       total_qty: 17,
-      line_count: 2,
+      // Plus d'événements que de lignes listées : la tuile doit lire ce compte.
+      line_count: 7,
     },
+    // Ventilation SERVEUR : « Dropped on floor » n'apparaît dans aucune ligne
+    // listée. L'écran doit l'afficher quand même.
+    by_reason: [
+      { reason: 'Past best-before', qty: 12, value: 90000, count: 1 },
+      { reason: 'Dropped on floor', qty: 3,  value: 40000, count: 5 },
+      { reason: null,               qty: 5,  value: 20000, count: 1 },
+    ],
     by_product: [
       {
         product_id: 'p-1', product_name: 'Croissant',
@@ -67,7 +80,7 @@ vi.mock('@/lib/supabase.js', () => ({
   supabase: {
     rpc: (fn: string, args: Record<string, unknown>) => {
       mockRpc(fn, args);
-      if (fn === 'get_wastage_report_v4') {
+      if (fn === 'get_wastage_report_v5') {
         return Promise.resolve({ data: wastagePayload(), error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -100,7 +113,7 @@ function renderPage(search = '?start=2026-04-25&end=2026-05-25') {
 
 function wastageCalls(): { p_date_start: string; p_date_end: string }[] {
   return mockRpc.mock.calls
-    .filter(([fn]) => fn === 'get_wastage_report_v4')
+    .filter(([fn]) => fn === 'get_wastage_report_v5')
     .map(([, args]) => args as { p_date_start: string; p_date_end: string });
 }
 
@@ -131,7 +144,7 @@ describe('WastagePage (smoke)', () => {
     expect(screen.getByRole('heading', { name: /Wastage/i, level: 1 })).toBeInTheDocument();
   });
 
-  it('calls get_wastage_report_v4 with business-date bounds', async () => {
+  it('calls get_wastage_report_v5 with business-date bounds', async () => {
     renderPage();
     await waitFor(() => {
       expect(wastageCalls().length).toBeGreaterThan(0);
@@ -164,16 +177,20 @@ describe('WastagePage (smoke)', () => {
     expect(within(table).getByText('Baguette')).toBeInTheDocument();
   });
 
-  // Le champ est câblé depuis le lot A1 et n'était affiché nulle part.
-  it('shows the lot on the line that carries one, a dash on the one that does not', async () => {
+  // Lot C (2026-12-05) : la péremption de lot est retirée (ADR-004).
+  it('has no spoilage tiles and no lot column', async () => {
     renderPage();
     const table = await loadedLinesTable();
-    expect(within(table).getByText('B-2026-14')).toBeInTheDocument();
-    const baguette = within(table).getAllByRole('row')
-      .find((r) => r.textContent?.includes('Baguette'));
-    expect(baguette).toBeDefined();
-    // colonnes : Product | Lot | Type | Reason | Qty | Value | Date
-    expect(baguette!.querySelectorAll('td')[1]?.textContent).toBe('—');
+    expect(screen.queryByTestId('kpi-spoilage')).toBeNull();
+    expect(screen.queryByTestId('kpi-manual')).toBeNull();
+    expect(within(table).queryByRole('columnheader', { name: 'Lot' })).toBeNull();
+  });
+
+  it('counts every waste event of the period, not only the listed lines', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByTestId('kpi-events-value')).toHaveAttribute('title', '7');
+    });
   });
 
   it('ventilates by reason, and names an unexplained write-off as such', async () => {
@@ -185,6 +202,8 @@ describe('WastagePage (smoke)', () => {
     });
     const card = screen.getByTestId('breakdown-wastage-reasons');
     expect(within(card).getByText('No reason given')).toBeInTheDocument();
+    // Servi par le serveur, absent des lignes listées.
+    expect(within(card).getByText('Dropped on floor')).toBeInTheDocument();
   });
 
   it('renders the pareto of what weighs', async () => {

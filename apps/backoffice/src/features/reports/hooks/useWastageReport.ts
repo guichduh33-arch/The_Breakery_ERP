@@ -4,6 +4,9 @@
 // dans business_config.timezone (v1 bornait en UTC des dates métier locales,
 // donc perdait les pertes saisies avant 08:00 locales) et `truncated` exposé
 // (les lignes de détail sont plafonnées à 500 côté serveur).
+// Audit des rapports, lot C (2026-12-05) — repointed v4 → v5 : `by_reason`
+// ventile TOUTE la période côté serveur (l'écran la recalculait sur les 500
+// lignes servies), et `line_count` compte tous les événements.
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
@@ -39,9 +42,35 @@ export interface WastageByProductRow {
   total_value:        number;
 }
 
+/** Ventilation par motif, servie par le serveur sur toute la période. Un motif
+ *  vide arrive en `reason: null`. */
+export interface WastageByReasonRow {
+  reason: string | null;
+  qty:    number;
+  value:  number;
+  count:  number;
+}
+
+/** Bloc `summary` tel que la RPC le sert, et tel que le gabarit PDF `wastage`
+ *  le lit. Lot C (2026-12-05) : la page envoyait au PDF l'objet du hook, sans
+ *  ce bloc ; le gabarit lisait `data.summary.…` sur un objet absent. */
+export interface WastageSummary {
+  total_manual_waste_qty:   number;
+  total_manual_waste_value: number;
+  total_spoilage_qty:       number;
+  total_spoilage_value:     number;
+  total_qty:                number;
+  total_value:              number;
+  line_count:               number;
+}
+
 export interface WastageReportData {
+  summary:     WastageSummary;
   lines:       WastageReportLine[];
   by_product:  WastageByProductRow[];
+  by_reason:   WastageByReasonRow[];
+  /** Nombre de pertes de la période, sans le plafond de `lines`. */
+  line_count:  number;
   total_value: number;
   /** Ventilation du total : perte saisie manuellement vs péremption auto. */
   manual_value:   number;
@@ -75,7 +104,7 @@ export function useWastageReport(params: UseWastageReportParams) {
     queryFn:  async () => {
       // v2 est dans les types générés : plus besoin du `(supabase as any)` qui
       // traînait depuis S30 et qui empilait 13 erreurs no-unsafe-* sur ce hook.
-      const { data, error } = await supabase.rpc('get_wastage_report_v4', {
+      const { data, error } = await supabase.rpc('get_wastage_report_v5', {
         p_date_start: params.start,
         p_date_end:   params.end,
       });
@@ -89,6 +118,7 @@ export function useWastageReport(params: UseWastageReportParams) {
       const period  = asRecord(raw.period);
       const rawLines = Array.isArray(raw.lines) ? (raw.lines as unknown[]) : [];
       const rawByProduct = Array.isArray(raw.by_product) ? (raw.by_product as unknown[]) : [];
+      const rawByReason  = Array.isArray(raw.by_reason)  ? (raw.by_reason  as unknown[]) : [];
 
       return {
         by_product: rawByProduct.map((entry): WastageByProductRow => {
@@ -104,6 +134,25 @@ export function useWastageReport(params: UseWastageReportParams) {
             total_value:        toNum(p.total_value),
           };
         }),
+        by_reason: rawByReason.map((entry): WastageByReasonRow => {
+          const r = asRecord(entry);
+          return {
+            reason: typeof r.reason === 'string' && r.reason.trim() !== '' ? r.reason : null,
+            qty:    toNum(r.qty),
+            value:  toNum(r.value),
+            count:  toNum(r.count),
+          };
+        }),
+        summary: {
+          total_manual_waste_qty:   toNum(summary.total_manual_waste_qty),
+          total_manual_waste_value: toNum(summary.total_manual_waste_value),
+          total_spoilage_qty:       toNum(summary.total_spoilage_qty),
+          total_spoilage_value:     toNum(summary.total_spoilage_value),
+          total_qty:                toNum(summary.total_qty),
+          total_value:              toNum(summary.total_value),
+          line_count:               toNum(summary.line_count),
+        },
+        line_count:     toNum(summary.line_count),
         manual_value:   toNum(summary.total_manual_waste_value),
         spoilage_value: toNum(summary.total_spoilage_value),
         lines: rawLines.map((line): WastageReportLine => {

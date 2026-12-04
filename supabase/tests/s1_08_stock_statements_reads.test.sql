@@ -115,8 +115,8 @@ CREATE TEMP TABLE s18_functions AS SELECT p.oid,p.proname,p.prosrc FROM pg_proc 
  WHERE p.pronamespace='public'::regnamespace AND p.proname=ANY(ARRAY[
   'get_display_stock_activity_v4','get_low_stock_v5','get_movement_aggregates_v6','get_product_analytics_v5',
   'get_product_dashboard_v9','get_production_suggestions_v5','get_production_vs_sales_v5','get_reorder_suggestions_v4',
-  'get_stock_config_issues_v5','get_stock_counters_v4','get_stock_levels_v7','get_stock_movement_ledger_v5',
-  'get_stock_movements_v7','get_stock_position_v4','get_stock_variance_v6','get_general_ledger_v5',
+  'get_stock_config_issues_v5','get_stock_counters_v4','get_stock_levels_v7','get_stock_movement_ledger_v6',
+  'get_stock_movements_v7','get_stock_position_v4','get_stock_variance_v7','get_general_ledger_v5',
   'get_dashboard_overview_v9','recipe_bom_full_v6','recipe_direct_cost_v4','search_ingredients_v4',
   'get_dashboard_action_queue_v4','get_balance_sheet_v7','get_cash_flow_v6','get_cash_wallet_ledger_v5',
   'get_profit_loss_v6','get_trial_balance_v6','get_gross_margin_by_product_v6','calculate_pb1_payable_v6',
@@ -129,7 +129,7 @@ INSERT INTO s18_results(tap) SELECT is((SELECT string_agg(proname,',' ORDER BY p
 INSERT INTO s18_results(tap) SELECT ok((SELECT bool_and(has_function_privilege('authenticated',oid,'EXECUTE')) FROM s18_functions),
  'Every new read version is executable by authenticated');
 INSERT INTO s18_results(tap) SELECT is((SELECT string_agg(proname,',' ORDER BY proname) FROM s18_functions
- WHERE prosrc ~ 'assert_stock_owner_v1|is_business_owner_v1'),'get_stock_movement_ledger_v5',
+ WHERE prosrc ~ 'assert_stock_owner_v1|is_business_owner_v1'),'get_stock_movement_ledger_v6',
  'Only the movement ledger keeps an owner test (open business day)');
 INSERT INTO s18_results(tap) SELECT is((SELECT count(*) FROM s18_functions
  WHERE prosrc ~ 'assert_stock_visible_v1|can_view_stock_v2|assert_statements_visible_v1'),29::bigint,

@@ -8719,7 +8719,7 @@ export type Database = {
           unit: string
         }[]
       }
-      get_stock_movement_ledger_v5: {
+      get_stock_movement_ledger_v6: {
         Args: {
           p_end: string
           p_limit?: number
@@ -8742,7 +8742,7 @@ export type Database = {
         Returns: Json
       }
       get_stock_position_v4: { Args: { p_as_of?: string }; Returns: Json }
-      get_stock_variance_v6: {
+      get_stock_variance_v7: {
         Args: { p_date_end?: string; p_date_start?: string }
         Returns: {
           closing: number
@@ -8756,6 +8756,8 @@ export type Database = {
           sku: string
           sold: number
           stock_in: number
+          unit: string
+          unit_cost: number
           wasted: number
         }[]
       }
@@ -8763,7 +8765,7 @@ export type Database = {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
-      get_wastage_report_v4: {
+      get_wastage_report_v5: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }

@@ -1,7 +1,9 @@
 // apps/backoffice/src/features/inventory-movements/hooks/useStockLedger.ts
 // 2026-06-18 — stock-card ledger feed for both BO stock-movement pages.
-// Single (non-paginated) query over get_stock_movement_ledger_v5: the full filtered
-// date range with a server-side running balance + cap. ref_no / type label are
+// Single (non-paginated) query over get_stock_movement_ledger_v6: the full filtered
+// date range with a server-side running balance + cap.
+// v6 (audit des rapports, lot C, 2026-12-05) : le solde court sur TOUS les
+// mouvements du produit ; le filtre de type ne choisit plus que les lignes. ref_no / type label are
 // synthesized in the table via @breakery/domain.
 //
 // ADR-027 — `p_section_id` reste dans la signature de la RPC mais devient
@@ -54,7 +56,7 @@ export function useStockLedger(params: UseStockLedgerParams) {
     queryFn: async () => {
       const { data, error } = await (supabase as unknown as {
         rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
-      }).rpc('get_stock_movement_ledger_v5', {
+      }).rpc('get_stock_movement_ledger_v6', {
         p_start:         params.start,
         p_end:           params.end,
         p_product_id:    params.productId    ?? null,
