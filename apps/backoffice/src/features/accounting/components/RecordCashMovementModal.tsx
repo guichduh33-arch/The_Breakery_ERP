@@ -35,6 +35,13 @@ import { useMoneyAccounts } from '../hooks/useMoneyAccounts.js';
 import { CASH_MOVEMENT_GROUPS, cashMovementKeys } from '../utils/cashMovementFlow.js';
 import { WALLET_LABELS } from '../utils/accountRefs.js';
 import { ConsequencePanel } from './ConsequencePanel.js';
+import { SecondApproverField } from '@/components/SecondApproverField.js';
+import { PIN_LENGTH } from '@/components/PinField.js';
+import { needsSecondApprover } from '@/lib/secondApprover.js';
+import { CASH_MOVEMENT_ERRORS, rpcErrorCopy } from '../utils/rpcErrorCopy.js';
+
+// ADR-055 règle 6 : un dépôt bancaire (caisse ou coffre) au-dessus du seuil exige un second profil.
+const BANK_DEPOSIT_TYPES = new Set<CashMovementType>(['bank_deposit', 'safe_bank_deposit']);
 
 const TYPES: { value: CashMovementType; label: string; needsWallet?: boolean; requiresAdjust?: boolean }[] = [
   { value: 'undepo_to_petty',   label: 'Move Cash to deposit → Petty Cash' },
@@ -79,6 +86,8 @@ export function RecordCashMovementModal({
   const [date, setDate]     = useState(todayIsoDate());
   const [remark, setRemark] = useState('');
   const [wallet, setWallet] = useState<AdjustableWalletCode>('1110');
+  const [approverId, setApproverId]   = useState('');
+  const [approverPin, setApproverPin] = useState('');
   const mut                 = useRecordCashMovement();
   const wallets             = useCashWallets();
   const accountOf           = useMoneyAccounts();
@@ -94,7 +103,9 @@ export function RecordCashMovementModal({
   const needsWallet = typeOf(type)?.needsWallet ?? false;
   const amt = Number(amount);
   const amountOk = Number.isFinite(amt) && amt > 0;
-  const valid = amountOk && (!needsWallet || remark.trim().length > 0);
+  const needsApprover = BANK_DEPOSIT_TYPES.has(type) && amountOk && needsSecondApprover(amt);
+  const approverOk = !needsApprover || (approverId !== '' && approverPin.length === PIN_LENGTH);
+  const valid = amountOk && (!needsWallet || remark.trim().length > 0) && approverOk;
 
   const keys = cashMovementKeys(type, wallet);
   const from = accountOf(keys.from);
@@ -111,12 +122,18 @@ export function RecordCashMovementModal({
         movementDate: date,
         remark: remark.trim(),
         walletCode: needsWallet ? wallet : null,
+        ...(needsApprover ? { approverId, approverPin } : {}),
       },
       {
         onSuccess: () => {
           setAmount('');
           setRemark('');
+          setApproverId('');
+          setApproverPin('');
           onClose();
+        },
+        onError: () => {
+          setApproverPin('');
         },
       },
     );
@@ -216,8 +233,18 @@ export function RecordCashMovementModal({
             />
           )}
 
+          {needsApprover && (
+            <SecondApproverField
+              permission="accounting.cash.write"
+              approverId={approverId}
+              onApproverIdChange={setApproverId}
+              pin={approverPin}
+              onPinChange={setApproverPin}
+            />
+          )}
+
           {mut.isError && (
-            <p role="alert" className="text-sm text-danger-as-text">{(mut.error).message}</p>
+            <p role="alert" className="text-sm text-danger-as-text">{rpcErrorCopy(mut.error.message, CASH_MOVEMENT_ERRORS)}</p>
           )}
 
           <div className="flex justify-end gap-2 pt-2">

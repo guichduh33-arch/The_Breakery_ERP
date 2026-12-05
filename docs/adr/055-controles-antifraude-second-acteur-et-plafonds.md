@@ -100,3 +100,11 @@ Aucune règle n'est livrée à la date de la décision.
   sur la base dev le 2026-12-05, prouvée par
   `supabase/tests/antifraud_lot4_compta_b2b.test.sql` (14/14 sur dev). Pas
   encore en production à cette date.
+- **Règle 6** (lot antifraude 4, second profil) : migration
+  `20261205000009_antifraud_lot4_second_profil.sql`, appliquée sur la base dev
+  le 2026-12-05, prouvée par `supabase/tests/antifraud_lot4_second_profil.test.sql`
+  (22/22 sur dev). Le second profil doit porter la même permission que le
+  geste. Le PIN de l'appelant est vérifié avant celui du second profil. L'écriture manuelle de l'écran passe par une nouvelle porte ; le moteur
+  interne d'écriture, appelé par le rapprochement bancaire et l'import du
+  journal de caisse, n'est plus ouvert à l'application et ces deux flux ne
+  demandent pas de second profil. Pas encore en production à cette date.

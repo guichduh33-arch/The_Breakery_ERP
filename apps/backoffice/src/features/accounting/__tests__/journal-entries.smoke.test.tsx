@@ -241,8 +241,8 @@ describe('JournalEntriesPage (S26b Wave 2)', () => {
     // Find debit/credit inputs by position within the table rows.
     const debits  = screen.getAllByRole('spinbutton').filter((_, i) => i % 2 === 0);
     const credits = screen.getAllByRole('spinbutton').filter((_, i) => i % 2 === 1);
-    fireEvent.change(debits[0]!,  { target: { value: '12000000' } });
-    fireEvent.change(credits[1]!, { target: { value: '12000000' } });
+    fireEvent.change(debits[0]!,  { target: { value: '900000' } });
+    fireEvent.change(credits[1]!, { target: { value: '900000' } });
 
     fireEvent.change(screen.getByTestId('je-modal-pin'), { target: { value: '123456' } });
 
@@ -251,11 +251,11 @@ describe('JournalEntriesPage (S26b Wave 2)', () => {
     // Les matchers d'`expect` sont typés `any` : on les passe par une variable
     // annotée plutôt que de laisser un `any` s'infiltrer dans l'objet littéral.
     const linesMatcher: unknown = expect.arrayContaining([
-      expect.objectContaining({ account_id: 'a2', debit:  12000000 }),
-      expect.objectContaining({ account_id: 'a1', credit: 12000000 }),
+      expect.objectContaining({ account_id: 'a2', debit:  900000 }),
+      expect.objectContaining({ account_id: 'a1', credit: 900000 }),
     ]);
     await waitFor(() => {
-      expect(spy.rpc).toHaveBeenCalledWith('create_manual_je_v2',
+      expect(spy.rpc).toHaveBeenCalledWith('create_manual_je_v3',
         expect.objectContaining({
           p_description: 'April rent payment',
           p_manager_pin: '123456',

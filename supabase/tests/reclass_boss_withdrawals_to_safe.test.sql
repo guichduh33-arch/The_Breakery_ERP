@@ -1,6 +1,6 @@
 -- reclass_boss_withdrawals_to_safe_v1 — pgTAP suite (2026-11-30).
 -- Run via MCP execute_sql against ikcyvlovptebroadgtvd, wrapped in BEGIN…ROLLBACK.
--- Les retraits sont créés dans la transaction par record_cash_wallet_movement_v3,
+-- Les retraits sont créés dans la transaction par record_cash_wallet_movement_v4,
 -- gate stubbée à TRUE ; ROLLBACK restaure la vraie fonction.
 
 BEGIN;
@@ -14,10 +14,10 @@ SELECT plan(18);
 
 DO $$
 BEGIN
-  PERFORM set_config('rc.boss', record_cash_wallet_movement_v3('boss_withdrawal', 120000, CURRENT_DATE,
-    'boss', 'd0000001-0000-0000-0000-000000000001', NULL)::text, true);
-  PERFORM set_config('rc.petty', record_cash_wallet_movement_v3('undepo_to_petty', 40000, CURRENT_DATE,
-    'petty', 'd0000002-0000-0000-0000-000000000002', NULL)::text, true);
+  PERFORM set_config('rc.boss', record_cash_wallet_movement_v4('boss_withdrawal', 120000, CURRENT_DATE,
+    'boss', 'd0000001-0000-0000-0000-000000000001', NULL)->>'je_id', true);
+  PERFORM set_config('rc.petty', record_cash_wallet_movement_v4('undepo_to_petty', 40000, CURRENT_DATE,
+    'petty', 'd0000002-0000-0000-0000-000000000002', NULL)->>'je_id', true);
   PERFORM set_config('rc.actor', (SELECT id FROM user_profiles WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1)::text, true);
 END $$;
 

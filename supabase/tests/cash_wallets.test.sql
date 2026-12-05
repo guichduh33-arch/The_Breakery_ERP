@@ -23,12 +23,12 @@ SELECT is( (SELECT code FROM accounts WHERE id = resolve_mapping_account('OWNER_
 SELECT ok( EXISTS(SELECT 1 FROM permissions WHERE code='accounting.cash.write'), 'cash.write permission exists');
 SELECT ok( EXISTS(SELECT 1 FROM role_permissions WHERE role_code='MANAGER' AND permission_code='accounting.cash.write'), 'MANAGER has cash.write');
 
--- ── Task 2: record_cash_wallet_movement_v3 ───────────────────────────────────────────
+-- ── Task 2: record_cash_wallet_movement_v4 ───────────────────────────────────────────
 DO $$
 DECLARE v_je uuid;
 BEGIN
-  v_je := record_cash_wallet_movement_v3('undepo_to_petty', 100000, CURRENT_DATE, 'test transfer',
-                                  '11111111-1111-1111-1111-111111111111', NULL);
+  v_je := (record_cash_wallet_movement_v4('undepo_to_petty', 100000, CURRENT_DATE, 'test transfer',
+                                  '11111111-1111-1111-1111-111111111111', NULL)->>'je_id')::uuid;
   PERFORM set_config('cash.test_je', v_je::text, true);
 END $$;
 
@@ -45,31 +45,31 @@ SELECT is(
   (SELECT total_credit FROM journal_entries WHERE id=current_setting('cash.test_je')::uuid),
   'JE is balanced');
 SELECT is(
-  record_cash_wallet_movement_v3('undepo_to_petty',100000,CURRENT_DATE,'test transfer',
-                          '11111111-1111-1111-1111-111111111111',NULL),
+  (record_cash_wallet_movement_v4('undepo_to_petty',100000,CURRENT_DATE,'test transfer',
+                          '11111111-1111-1111-1111-111111111111',NULL)->>'je_id')::uuid,
   current_setting('cash.test_je')::uuid, 'replay returns the first JE id');
 SELECT throws_ok(
-  $q$ SELECT record_cash_wallet_movement_v3('bank_deposit',-5,CURRENT_DATE,'x',
+  $q$ SELECT record_cash_wallet_movement_v4('bank_deposit',-5,CURRENT_DATE,'x',
         '22222222-2222-2222-2222-222222222222',NULL) $q$,
   'P0001', NULL, 'non-positive amount rejected');
 SELECT throws_ok(
-  $q$ SELECT record_cash_wallet_movement_v3('teleport',5,CURRENT_DATE,'x',
+  $q$ SELECT record_cash_wallet_movement_v4('teleport',5,CURRENT_DATE,'x',
         '33333333-3333-3333-3333-333333333333',NULL) $q$,
   'P0001', NULL, 'unknown movement type rejected');
 SELECT throws_ok(
-  $q$ SELECT record_cash_wallet_movement_v3('adjustment_gain',5,CURRENT_DATE,'count over',
+  $q$ SELECT record_cash_wallet_movement_v4('adjustment_gain',5,CURRENT_DATE,'count over',
         '44444444-4444-4444-4444-444444444444',NULL) $q$,
   'P0001', NULL, 'adjustment requires p_wallet_code');
 SELECT is(
-  has_function_privilege('anon','record_cash_wallet_movement_v3(text,numeric,date,text,uuid,text)','EXECUTE'),
-  false, 'anon has no EXECUTE on record_cash_wallet_movement_v3');
+  has_function_privilege('anon','record_cash_wallet_movement_v4(text,numeric,date,text,uuid,text,uuid,text)','EXECUTE'),
+  false, 'anon has no EXECUTE on record_cash_wallet_movement_v4');
 
 -- ── Task 4: read RPCs (balances + ledger) ─────────────────────────────────────
 DO $$
 BEGIN
-  PERFORM record_cash_wallet_movement_v3('undepo_to_petty',100000,CURRENT_DATE,'replenish',
+  PERFORM record_cash_wallet_movement_v4('undepo_to_petty',100000,CURRENT_DATE,'replenish',
                                          'aaaa1111-1111-1111-1111-111111111111',NULL);
-  PERFORM record_cash_wallet_movement_v3('bank_deposit',50000,CURRENT_DATE,'deposit',
+  PERFORM record_cash_wallet_movement_v4('bank_deposit',50000,CURRENT_DATE,'deposit',
                                          'aaaa2222-2222-2222-2222-222222222222',NULL);
 END $$;
 
@@ -95,18 +95,18 @@ SELECT is( (SELECT code FROM accounts WHERE id = resolve_mapping_account('CASH_W
 
 DO $$
 BEGIN
-  PERFORM set_config('cash.safe_in', record_cash_wallet_movement_v3('undepo_to_safe', 70000, CURRENT_DATE,
-    'to safe', 'c0000001-0000-0000-0000-000000000001', NULL)::text, true);
-  PERFORM set_config('cash.safe_bank', record_cash_wallet_movement_v3('safe_bank_deposit', 30000, CURRENT_DATE,
-    'safe to bank', 'c0000002-0000-0000-0000-000000000002', NULL)::text, true);
-  PERFORM set_config('cash.safe_petty', record_cash_wallet_movement_v3('safe_to_petty', 10000, CURRENT_DATE,
-    'safe to petty', 'c0000003-0000-0000-0000-000000000003', NULL)::text, true);
-  PERFORM set_config('cash.safe_back', record_cash_wallet_movement_v3('safe_to_undepo', 5000, CURRENT_DATE,
-    'safe back', 'c0000004-0000-0000-0000-000000000004', NULL)::text, true);
-  PERFORM set_config('cash.safe_adj', record_cash_wallet_movement_v3('adjustment_gain', 2000, CURRENT_DATE,
-    'safe count over', 'c0000005-0000-0000-0000-000000000005', '11101')::text, true);
-  PERFORM set_config('cash.safe_short', record_cash_wallet_movement_v3('adjustment_loss', 1500, CURRENT_DATE,
-    'safe count short', 'c0000006-0000-0000-0000-000000000006', '11101')::text, true);
+  PERFORM set_config('cash.safe_in', record_cash_wallet_movement_v4('undepo_to_safe', 70000, CURRENT_DATE,
+    'to safe', 'c0000001-0000-0000-0000-000000000001', NULL)->>'je_id', true);
+  PERFORM set_config('cash.safe_bank', record_cash_wallet_movement_v4('safe_bank_deposit', 30000, CURRENT_DATE,
+    'safe to bank', 'c0000002-0000-0000-0000-000000000002', NULL)->>'je_id', true);
+  PERFORM set_config('cash.safe_petty', record_cash_wallet_movement_v4('safe_to_petty', 10000, CURRENT_DATE,
+    'safe to petty', 'c0000003-0000-0000-0000-000000000003', NULL)->>'je_id', true);
+  PERFORM set_config('cash.safe_back', record_cash_wallet_movement_v4('safe_to_undepo', 5000, CURRENT_DATE,
+    'safe back', 'c0000004-0000-0000-0000-000000000004', NULL)->>'je_id', true);
+  PERFORM set_config('cash.safe_adj', record_cash_wallet_movement_v4('adjustment_gain', 2000, CURRENT_DATE,
+    'safe count over', 'c0000005-0000-0000-0000-000000000005', '11101')->>'je_id', true);
+  PERFORM set_config('cash.safe_short', record_cash_wallet_movement_v4('adjustment_loss', 1500, CURRENT_DATE,
+    'safe count short', 'c0000006-0000-0000-0000-000000000006', '11101')->>'je_id', true);
 END $$;
 
 CREATE FUNCTION pg_temp.je_line(p_je text, p_code text) RETURNS text LANGUAGE sql AS $$
@@ -144,15 +144,15 @@ CREATE OR REPLACE FUNCTION public.has_permission(p_uid uuid, p_perm text)
 RETURNS boolean LANGUAGE sql AS $$ SELECT p_perm <> 'accounting.cash.adjust' $$;
 
 SELECT throws_ok(
-  $q$ SELECT record_cash_wallet_movement_v3('adjustment_gain',5000,CURRENT_DATE,'over',
+  $q$ SELECT record_cash_wallet_movement_v4('adjustment_gain',5000,CURRENT_DATE,'over',
         'b0000001-0000-0000-0000-000000000001','1111') $q$,
   'P0001', NULL, 'adjustment_gain denied without cash.adjust');
 SELECT throws_ok(
-  $q$ SELECT record_cash_wallet_movement_v3('boss_withdrawal',5000,CURRENT_DATE,'boss',
+  $q$ SELECT record_cash_wallet_movement_v4('boss_withdrawal',5000,CURRENT_DATE,'boss',
         'b0000002-0000-0000-0000-000000000002',NULL) $q$,
   'P0001', NULL, 'boss_withdrawal denied without cash.adjust');
 SELECT isnt(
-  record_cash_wallet_movement_v3('undepo_to_petty',5000,CURRENT_DATE,'ok',
+  record_cash_wallet_movement_v4('undepo_to_petty',5000,CURRENT_DATE,'ok',
         'b0000003-0000-0000-0000-000000000003',NULL),
   NULL, 'undepo_to_petty still allowed with only cash.write');
 

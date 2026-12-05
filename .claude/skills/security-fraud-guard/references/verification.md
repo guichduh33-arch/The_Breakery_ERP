@@ -31,8 +31,17 @@ Lancer une section quand un trou est suspecté. Chaque ligne est un SQL ou un gr
   Un retrait avec `reason` NULL/vide = à signaler.
 - [ ] **Le JE manuel est sous double contrôle** : la famille `create_manual_je` exige des
   lignes équilibrées (débit XOR crédit, somme nulle), un PIN manager, écrit l'audit
-  `accounting.je.create_manual`, et l'antidatage hors période fiscale ouverte est bloqué
+  `accounting.je.manual_created`, et l'antidatage hors période fiscale ouverte est bloqué
   (verrou de la famille `close_fiscal_period`).
+- [ ] **Second profil au-dessus de 1 000 000 IDR** (ADR-055 règle 6) : écriture manuelle
+  (total des débits), dépôt bancaire depuis la caisse ou le coffre (famille
+  `record_cash_wallet_movement`, types `bank_deposit` et `safe_bank_deposit`) et passage
+  en perte B2B (famille `adjust_b2b_balance`, delta négatif). Le second profil est actif,
+  distinct de l'appelant, porte la même permission ; son PIN faux revient en
+  `invalid_approver_pin` (compteur commité). Trace : `second_approver_id` dans l'audit,
+  action `accounting.je.second_approved` pour l'écriture manuelle. La version interne
+  du moteur d'écriture (rapprochement bancaire, import du journal de caisse) n'est pas
+  exécutable par `authenticated` : la vérifier par `has_function_privilege`.
 - [ ] **Auto-approbation : seul SUPER_ADMIN y a droit.** La famille `approve_expense` bloque
   `created_by = approbateur` pour tous les rôles SAUF SUPER_ADMIN, `UNIQUE(expense_id,
   approver_user_id)` tient, et la dérogation écrit `expense.self_approved` (Pattern 8). Test :

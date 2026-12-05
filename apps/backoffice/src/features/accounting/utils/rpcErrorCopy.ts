@@ -17,6 +17,8 @@
 // période, relus dans les migrations `reverse_manual_je` et
 // `fiscal_period_reasons`.
 
+import { SECOND_APPROVER_ERRORS } from '@/lib/secondApprover.js';
+
 export type ErrorCopyTable = Readonly<Record<string, string>>;
 
 /** Refus communs : PIN, droits, période. */
@@ -31,6 +33,7 @@ const COMMON: ErrorCopyTable = {
 
 export const MANUAL_ENTRY_ERRORS: ErrorCopyTable = {
   ...COMMON,
+  ...SECOND_APPROVER_ERRORS,
   je_unbalanced:                 'Debits and credits do not add up to the same total.',
   account_inactive:              'One of the accounts is inactive. Activate it in the chart of accounts, or pick another.',
   account_not_found:             'One of the accounts no longer exists. Refresh the page.',
@@ -42,6 +45,12 @@ export const MANUAL_ENTRY_ERRORS: ErrorCopyTable = {
   line_must_be_debit_xor_credit: 'Each line takes one amount: a debit or a credit.',
   lines_array_required:          'Add at least two lines.',
   minimum_2_lines_required:      'Add at least two lines.',
+};
+
+/** Mouvement de caisse (famille `record_cash_wallet_movement`) : second profil (ADR-055 règle 6). */
+export const CASH_MOVEMENT_ERRORS: ErrorCopyTable = {
+  ...COMMON,
+  ...SECOND_APPROVER_ERRORS,
 };
 
 export const PERIOD_CLOSE_ERRORS: ErrorCopyTable = {

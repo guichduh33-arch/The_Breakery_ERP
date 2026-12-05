@@ -2,8 +2,9 @@
 //
 // Lot F1 (audit Finance du 2026-11-30) — ce qu'un mouvement de caisse écrit,
 // dit AVANT l'enregistrement. Miroir de la table VALUES de
-// `record_cash_wallet_movement_v3` (migration 20261130000001_cash_safe_wallet,
-// corps live relu sur la base dev le 2026-11-30) : `to` est le compte DÉBITÉ,
+// la famille `record_cash_wallet_movement` (table posée par la migration
+// 20261130000001_cash_safe_wallet, relue sur la base dev le 2026-11-30, reprise
+// telle quelle au bump du 2026-12-05) : `to` est le compte DÉBITÉ,
 // `from` le compte CRÉDITÉ. Un ajustement de comptage vise la caisse choisie
 // (`'WALLET'`).
 //
