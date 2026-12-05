@@ -30,7 +30,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_auth)::text, true);
 
-  SELECT id INTO v_sess FROM pos_sessions WHERE status = 'open' ORDER BY opened_at DESC LIMIT 1;
+  -- Lot antifraude 3 : l'envoi en ligne exige la session ouverte de l'appelant.
+  SELECT id INTO v_sess FROM pos_sessions WHERE status = 'open' AND opened_by = v_prof ORDER BY opened_at DESC LIMIT 1;
   IF v_sess IS NULL THEN
     INSERT INTO pos_sessions (opened_by, opening_cash, status)
       VALUES (v_prof, 0, 'open') RETURNING id INTO v_sess;
