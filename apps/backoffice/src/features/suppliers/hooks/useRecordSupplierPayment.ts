@@ -1,5 +1,5 @@
 // ADR-048 — règlement groupé : un seul paiement couvre plusieurs bons d'un
-// même fournisseur (`record_supplier_payment_v2`). Le serveur répartit le
+// même fournisseur (`record_supplier_payment_v3`). Le serveur répartit le
 // montant du plus ancien bon au plus récent, écrit une ligne et une écriture
 // par bon, toutes liées par le même groupe. Gate serveur `purchasing.po.pay`.
 // La clé d'idempotence est celle du groupe : un nouvel essai rejoue.
@@ -50,7 +50,7 @@ export function useRecordSupplierPayment() {
   return useMutation<RecordSupplierPaymentResult, RecordPaymentError, RecordSupplierPaymentArgs>({
     retry: false,
     mutationFn: async (args) => {
-      const { data, error } = await supabase.rpc('record_supplier_payment_v2', {
+      const { data, error } = await supabase.rpc('record_supplier_payment_v3', {
         p_supplier_id:     args.supplierId,
         p_po_ids:          args.poIds,
         p_amount:          args.amount,

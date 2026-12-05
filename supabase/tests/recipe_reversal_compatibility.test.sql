@@ -97,11 +97,11 @@ BEGIN
    again:=void_order_rpc_v13(c.order_id,'Unit compatibility void',f.profile_id,f.auth_id,k);
    INSERT INTO unit_compat_tap SELECT ok((again->>'idempotent_replay')::boolean AND (SELECT count(*) FROM stock_movements WHERE reference_id=c.order_id)=count_before,c.mode||' void replay no movements');
   ELSIF c.path='b2b' THEN
-   r:=cancel_b2b_order_v5(c.order_id,'Unit compatibility cancel',k);
+   r:=cancel_b2b_order_v6(c.order_id,'Unit compatibility cancel',k);
    INSERT INTO unit_compat_tap SELECT is((SELECT sum(quantity) FROM stock_movements WHERE reference_id=c.order_id AND movement_type='sale_void'),c.consumed,c.mode||' B2B cancellation restores original calculation');
    INSERT INTO unit_compat_tap SELECT is((SELECT sum(quantity) FROM stock_movements WHERE reference_id=c.order_id),0::numeric,c.mode||' B2B cancellation nets zero');
    SELECT count(*) INTO count_before FROM stock_movements WHERE reference_id=c.order_id;
-   again:=cancel_b2b_order_v5(c.order_id,'Unit compatibility cancel',k);
+   again:=cancel_b2b_order_v6(c.order_id,'Unit compatibility cancel',k);
    INSERT INTO unit_compat_tap SELECT ok((again->>'idempotent_replay')::boolean AND (SELECT count(*) FROM stock_movements WHERE reference_id=c.order_id)=count_before,c.mode||' B2B cancellation replay no movements');
   ELSE
    SELECT id INTO item FROM order_items WHERE order_id=c.order_id;

@@ -2,7 +2,7 @@
 //
 // Session 26b / Wave 5 — smoke for FiscalPeriodModal.
 //   T1 — Modal requires PIN (6 digits) before RPC fires.
-//   T2 — Submit calls close_fiscal_period_v3 with p_lock=true and the reason.
+//   T2 — Submit calls close_fiscal_period_v4 with p_lock=true and the reason.
 //   T3 — Opened from Lock on a closed period, it starts in lock mode.
 //   T4 — ADR-052 : locking without a reason keeps Next disabled and says why.
 //   T5 — ADR-052 : a plain close sends no reason.
@@ -86,7 +86,7 @@ describe('FiscalPeriodModal (S26b Wave 5)', () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it('T2 — submit calls close_fiscal_period_v3 with p_lock=true and the trimmed reason', async () => {
+  it('T2 — submit calls close_fiscal_period_v4 with p_lock=true and the trimmed reason', async () => {
     renderModal();
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: /April 2026/i })).not.toBeNull();
@@ -106,7 +106,7 @@ describe('FiscalPeriodModal (S26b Wave 5)', () => {
     fireEvent.click(screen.getByTestId('fp-modal-submit'));
 
     await waitFor(() => {
-      expect(mockRpc).toHaveBeenCalledWith('close_fiscal_period_v3', {
+      expect(mockRpc).toHaveBeenCalledWith('close_fiscal_period_v4', {
         p_period_id: 'p1',
         p_manager_pin: '123456',
         p_lock: true,
@@ -167,7 +167,7 @@ describe('FiscalPeriodModal (S26b Wave 5)', () => {
     fireEvent.change(screen.getByTestId('fp-modal-pin'), { target: { value: '123456' } });
     fireEvent.click(screen.getByTestId('fp-modal-submit'));
     await waitFor(() => {
-      expect(mockRpc).toHaveBeenCalledWith('close_fiscal_period_v3', {
+      expect(mockRpc).toHaveBeenCalledWith('close_fiscal_period_v4', {
         p_period_id: 'p1', p_manager_pin: '123456', p_lock: false,
       });
     });

@@ -39,6 +39,12 @@ Lancer une section quand un trou est suspecté. Chaque ligne est un SQL ou un gr
   approuver sa propre dépense en MANAGER → refus ; en SUPER_ADMIN → succès **plus** la ligne
   dédiée. `SELECT actor_id, metadata FROM audit_logs WHERE action = 'expense.self_approved'` :
   toute ligne dont l'acteur n'est pas SUPER_ADMIN est un finding.
+- [ ] **Paiement fournisseur : le créateur du bon ne le paie pas** (ADR-055 règle 8,
+  ADR-056). Les familles `record_po_payment` et `record_supplier_payment` refusent
+  `payer_is_po_creator` sauf SUPER_ADMIN, dont l'exemption écrit `po.payment.self_paid`.
+  Même lecture que ci-dessus : une ligne `po.payment.self_paid` dont l'acteur n'est pas
+  SUPER_ADMIN est un finding. L'import d'historique, qui passe par le helper interne, n'est
+  pas concerné.
 
 ### B. Identité & accès (intégrité RBAC, auth, session)
 

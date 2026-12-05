@@ -228,8 +228,8 @@ Toutes `SECURITY DEFINER`, la plupart perm-gatées et audit-logged.
 
 | Famille | Args | Gate | Notes |
 |-----|-----------|------|-------|
-| `close_fiscal_period` | period_id, manager_pin, lock | `accounting.period.close` + PIN | `closed` ou `locked` |
-| `close_fiscal_year` | fiscal_year, manager_pin | `accounting.year.close` + PIN | voir clôture annuelle |
+| `close_fiscal_period` | period_id, manager_pin, lock | `accounting.period.close` + PIN ; `lock=true` réservé au SUPER_ADMIN (ADR-055 règle 9, `fiscal_lock_super_admin_only`, refus avant le PIN) | `closed` ou `locked` |
+| `close_fiscal_year` | fiscal_year, manager_pin | `accounting.year.close` + PIN ; SUPER_ADMIN seul (ADR-055 règle 9, `fiscal_year_close_super_admin_only`) | voir clôture annuelle |
 | `create_manual_je` | description, entry_date, lines JSONB, manager_pin | `accounting.je.create_manual` + PIN | lines ≥ 2, Σdebit=Σcredit, debit XOR credit, comptes actifs+postables, fiscal guard |
 | `get_general_ledger` | account_id, dates, limit, cursor | `accounting.gl.read` | cursor-paginé : `opening_balance` + `lines` + `next_cursor` |
 | `get_trial_balance` | dates | `accounting.tb.read` | flag `balanced` + tous comptes actifs |

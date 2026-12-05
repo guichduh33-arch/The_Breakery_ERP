@@ -51,6 +51,8 @@ export const PERIOD_CLOSE_ERRORS: ErrorCopyTable = {
   period_already_closed: 'This period is already closed. Refresh the page.',
   period_already_locked: 'This period is already locked. Refresh the page.',
   reason_required:       'Give a reason for locking the period, between 3 and 500 characters.',
+  // ADR-055 règle 9 (2026-12-05).
+  fiscal_lock_super_admin_only: 'Only the business owner can lock a period. A locked period can never be reopened.',
 };
 
 /** Réouverture de période (famille `reopen_fiscal_period`) : propriétaire seul, motif obligatoire. */

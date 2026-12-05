@@ -7,6 +7,7 @@ describe('classifyCloseFiscalYearError', () => {
     ['pin_required', 'pin_required'],
     ['forbidden', 'forbidden'],
     ['invalid_pin', 'invalid_pin'],
+    ['fiscal_year_close_super_admin_only', 'owner_only'],
     ['fiscal_year_periods_missing: 3 of 12 seeded for 2026', 'periods_missing'],
     ['fiscal_year_periods_open: 2 period(s) of 2026 not closed/locked', 'periods_open'],
     ['year_already_closed: 2026', 'year_already_closed'],

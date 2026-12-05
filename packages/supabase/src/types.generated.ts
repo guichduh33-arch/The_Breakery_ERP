@@ -9699,7 +9699,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      close_fiscal_period_v3: {
+      close_fiscal_period_v4: {
         Args: {
           p_lock?: boolean
           p_manager_pin: string
@@ -9708,7 +9708,7 @@ export type Database = {
         }
         Returns: Json
       }
-      close_fiscal_year_v3: {
+      close_fiscal_year_v4: {
         Args: { p_fiscal_year: number; p_manager_pin: string }
         Returns: Json
       }
@@ -10899,7 +10899,7 @@ export type Database = {
         Args: { p_source?: string; p_user_id: string }
         Returns: Json
       }
-      record_po_payment_v3: {
+      record_po_payment_v4: {
         Args: {
           p_amount: number
           p_idempotency_key?: string
@@ -10910,7 +10910,7 @@ export type Database = {
         }
         Returns: Json
       }
-      record_supplier_payment_v2: {
+      record_supplier_payment_v3: {
         Args: {
           p_amount: number
           p_idempotency_key?: string
@@ -11614,7 +11614,7 @@ export type Database = {
         Args: { p_items: Json }
         Returns: Json
       }
-      cancel_b2b_order_v5: {
+      cancel_b2b_order_v6: {
         Args: {
           p_idempotency_key?: string
           p_order_id: string

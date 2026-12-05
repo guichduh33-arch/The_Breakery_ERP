@@ -162,7 +162,7 @@ export function useRecordDirectPurchase() {
       // ── 4. Record the payment (only when paid now) ───────────────────────────
       let paymentId: string | null = null;
       if (args.paymentMethod !== null && args.paymentAmount > 0) {
-        const payRes = await rpc('record_po_payment_v3', {
+        const payRes = await rpc('record_po_payment_v4', {
           p_po_id:           po.po_id,
           p_amount:          args.paymentAmount,
           p_method:          args.paymentMethod,

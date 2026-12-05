@@ -68,15 +68,15 @@ BEGIN
  INSERT INTO s115_checks SELECT 'vitrine remains empty without display movements',quantity=0
   AND NOT EXISTS(SELECT 1 FROM public.display_movements WHERE reference_id=o) FROM public.display_stock WHERE product_id=p;
  k:=gen_random_uuid();
- PERFORM public.cancel_b2b_order_v5(o,'Collected cancellation',k);
+ PERFORM public.cancel_b2b_order_v6(o,'Collected cancellation',k);
  INSERT INTO s115_checks SELECT 'collected cancellation restores actual stock',current_stock=10
   AND (SELECT sum(quantity)=0 FROM public.stock_movements WHERE reference_id=o) FROM public.products WHERE id=p;
- result:=public.cancel_b2b_order_v5(o,'Collected cancellation',k);
+ result:=public.cancel_b2b_order_v6(o,'Collected cancellation',k);
  INSERT INTO s115_checks VALUES('cancel replay never restores twice',(result->>'idempotent_replay')::boolean
   AND (SELECT count(*)=2 FROM public.stock_movements WHERE reference_id=o));
  result:=public.create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',20)),NULL,NULL,gen_random_uuid());
  other_order:=(result->>'order_id')::uuid;
- PERFORM public.cancel_b2b_order_v5(other_order,'Uncollected cancellation',gen_random_uuid());
+ PERFORM public.cancel_b2b_order_v6(other_order,'Uncollected cancellation',gen_random_uuid());
  INSERT INTO s115_checks SELECT 'uncollected cancellation has no stock restoration',current_stock=10
   AND NOT EXISTS(SELECT 1 FROM public.stock_movements WHERE reference_id=other_order) FROM public.products WHERE id=p;
 
@@ -104,7 +104,7 @@ BEGIN
  INSERT INTO s115_checks SELECT 'snapshot contains only actual base-unit consumption',count(*)=2 AND sum(quantity)=6.1
   FROM public.b2b_order_stock_consumptions WHERE order_id=o;
  UPDATE public.recipes SET quantity=999 WHERE product_id=r;
- PERFORM public.cancel_b2b_order_v5(o,'Recipe changed after pickup',gen_random_uuid());
+ PERFORM public.cancel_b2b_order_v6(o,'Recipe changed after pickup',gen_random_uuid());
  INSERT INTO s115_checks VALUES('cancel uses snapshot despite changed recipe',
   (SELECT current_stock=5 FROM public.products WHERE id=s) AND (SELECT current_stock=10 FROM public.products WHERE id=m));
  INSERT INTO s115_checks SELECT 'recipe sale and return never touch vitrine',quantity=0

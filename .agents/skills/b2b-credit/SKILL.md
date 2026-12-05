@@ -68,7 +68,9 @@ Les règles d’AGENTS.md restent applicables. Les liens ci-dessous sont conditi
 8. **`cancel_b2b_order` ne touche jamais une facture déjà allouée** — refus P0011
    `order_has_payments` dès qu'une ligne `b2b_payment_allocations` existe, et exige
    `status='b2b_pending'` en entrée. Corollaire : une commande B2B `paid` ne passe jamais
-   par cette porte, donc jamais de JE fantôme côté void.
+   par cette porte, donc jamais de JE fantôme côté void. Une commande déjà livrée ou
+   retirée (`b2b_delivered_at` ou `b2b_stock_consumed_at` posé) ne s'annule que par le
+   SUPER_ADMIN (ADR-055 règle 7, refus P0003 `delivered_b2b_cancel_super_admin_only`).
 9. **JE mapping** : `CASH_WALLET_UNDEPOSITED` → 1110 (cash B2B, hors tiroir POS) ; les autres moyens lisent la table
    moyen-vers-compte de la vente (`_sale_payment_mapping_key` : QRIS → attente QRIS, carte → attente carte,
    virement → banque) ;

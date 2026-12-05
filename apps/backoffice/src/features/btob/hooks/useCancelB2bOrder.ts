@@ -22,6 +22,7 @@ export type CancelB2bOrderErrorCode =
   | 'not_a_b2b_order'
   | 'order_not_cancellable'
   | 'order_has_payments'
+  | 'delivered_owner_only'
   | 'reason_required'
   | 'fiscal_period_closed'
   | 'dedicated_workflow'
@@ -52,6 +53,8 @@ export interface CancelB2bOrderResult {
 export function classify(message: string): CancelB2bOrderErrorCode {
   if (message.includes('financial_import_requires_dedicated_workflow')) return 'dedicated_workflow';
   if (message.includes('b2b_stock_tracking_changed')) return 'stock_tracking_changed';
+  // ADR-055 règle 7 (2026-12-05) : commande livrée → SUPER_ADMIN seul.
+  if (message.includes('delivered_b2b_cancel_super_admin_only')) return 'delivered_owner_only';
   if (message.includes('order_has_payments'))     return 'order_has_payments';
   if (message.includes('order_not_cancellable'))  return 'order_not_cancellable';
   if (message.includes('not_a_b2b_order'))        return 'not_a_b2b_order';
@@ -71,7 +74,7 @@ export function useCancelB2bOrder() {
   const qc = useQueryClient();
   return useMutation<CancelB2bOrderResult, CancelB2bOrderError, CancelB2bOrderArgs>({
     mutationFn: async (args) => {
-      const { data, error } = await supabase.rpc('cancel_b2b_order_v5', {
+      const { data, error } = await supabase.rpc('cancel_b2b_order_v6', {
         p_order_id:        args.orderId,
         p_reason:          args.reason,
         p_idempotency_key: args.idempotencyKey,

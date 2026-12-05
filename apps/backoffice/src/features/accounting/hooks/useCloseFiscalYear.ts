@@ -11,6 +11,7 @@ export type CloseFiscalYearErrorCode =
   | 'pin_required'
   | 'forbidden'
   | 'invalid_pin'
+  | 'owner_only'
   | 'periods_missing'
   | 'periods_open'
   | 'year_already_closed'
@@ -25,6 +26,8 @@ export class CloseFiscalYearError extends Error {
 }
 
 export function classifyCloseFiscalYearError(message: string): CloseFiscalYearErrorCode {
+  // ADR-055 règle 9 (2026-12-05) : la clôture d'exercice est réservée au SUPER_ADMIN.
+  if (message.includes('fiscal_year_close_super_admin_only'))   return 'owner_only';
   if (message.includes('fiscal_year_invalid'))                  return 'fiscal_year_invalid';
   if (message.includes('pin_required'))                         return 'pin_required';
   if (message.includes('invalid_pin'))                          return 'invalid_pin';
@@ -55,7 +58,7 @@ export function useCloseFiscalYear() {
   const qc = useQueryClient();
   return useMutation<CloseFiscalYearResult, CloseFiscalYearError, CloseFiscalYearArgs>({
     mutationFn: async ({ fiscalYear, managerPin }) => {
-      const { data, error } = await supabase.rpc('close_fiscal_year_v3', {
+      const { data, error } = await supabase.rpc('close_fiscal_year_v4', {
         p_fiscal_year: fiscalYear,
         p_manager_pin: managerPin,
       });

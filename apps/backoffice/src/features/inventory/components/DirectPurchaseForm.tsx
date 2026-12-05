@@ -154,7 +154,8 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
     } catch (err) {
       if (err instanceof DirectPurchaseError) {
         const hint =
-          err.message.includes('product_not_raw_material') ? 'This product is not a purchasable raw material.'
+          err.message.includes('payer_is_po_creator') ? 'The purchase is recorded but unpaid: only the business owner can pay a purchase they created. Ask a colleague to pay it from the purchase order.'
+          : err.message.includes('product_not_raw_material') ? 'This product is not a purchasable raw material.'
           : err.message.includes('permission') || err.message.includes('forbidden') ? 'You lack the purchasing permission for this action.'
           : err.message.includes('supplier') ? 'Supplier is invalid or inactive.'
           : err.message;

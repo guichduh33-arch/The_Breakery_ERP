@@ -24,6 +24,7 @@ export type RecordPaymentErrorCode =
   | 'overpayment_not_allowed'
   | 'invalid_method'
   | 'po_cancelled'
+  | 'payer_is_po_creator'
   | 'invoice_required_before_payment'
   | 'period_locked'
   | 'unknown';
@@ -60,6 +61,8 @@ export interface RecordPaymentResult {
 
 export function classifyPaymentError(message: string): RecordPaymentErrorCode {
   if (message.includes('invoice_required_before_payment')) return 'invoice_required_before_payment';
+  // ADR-055 règle 8 / ADR-056 (2026-12-05) : le créateur du bon ne le paie pas, sauf SUPER_ADMIN.
+  if (message.includes('payer_is_po_creator'))     return 'payer_is_po_creator';
   if (message.includes('forbidden') || message.includes('permission_denied')) return 'forbidden';
   if (message.includes('po_not_found'))            return 'po_not_found';
   if (message.includes('amount_must_be_positive')) return 'amount_must_be_positive';
@@ -70,6 +73,9 @@ export function classifyPaymentError(message: string): RecordPaymentErrorCode {
   return 'unknown';
 }
 
+export const PAYER_IS_PO_CREATOR_MESSAGE =
+  'You created this purchase order, so another person must pay it. Only the business owner can pay their own purchase orders.';
+
 /**
  * Friendly override for codes whose raw Postgres message should not reach the
  * UI as-is. `classify` only maps text → code; without this, a caller that
@@ -77,6 +83,7 @@ export function classifyPaymentError(message: string): RecordPaymentErrorCode {
  */
 export function paymentErrorMessage(code: RecordPaymentErrorCode, raw: string): string {
   if (code === 'invoice_required_before_payment') return invoiceErrorMessage(raw);
+  if (code === 'payer_is_po_creator') return PAYER_IS_PO_CREATOR_MESSAGE;
   if (code === 'po_cancelled') {
     return 'This purchase order is cancelled — no payment can be recorded.';
   }
@@ -90,7 +97,7 @@ export function useRecordPoPayment() {
   const qc = useQueryClient();
   return useMutation<RecordPaymentResult, RecordPaymentError, RecordPaymentArgs>({
     mutationFn: async (args) => {
-      const { data, error } = await supabase.rpc('record_po_payment_v3', {
+      const { data, error } = await supabase.rpc('record_po_payment_v4', {
         p_po_id:           args.poId,
         p_amount:          args.amount,
         p_method:          args.method,

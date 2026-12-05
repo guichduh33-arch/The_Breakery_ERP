@@ -44,13 +44,13 @@ BEGIN
   SELECT id INTO STRICT l FROM purchase_order_items WHERE po_id = po;
   PERFORM receive_purchase_order_v9(po, jsonb_build_array(jsonb_build_object(
     'po_item_id', l, 'received_quantity', 1)), gen_random_uuid());
-  PERFORM record_po_payment_v3(po, 2000, 'transfer', 'PGC-A', gen_random_uuid(), now() - interval '1 day');
+  PERFORM record_po_payment_v4(po, 2000, 'transfer', 'PGC-A', gen_random_uuid(), now() - interval '1 day');
   INSERT INTO pgc VALUES ('A', po);
 
   -- B : à recevoir, payé d'avance en partie.
   po := (create_purchase_order_v4(p_supplier_id := s, p_items := v_items,
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
-  PERFORM record_po_payment_v3(po, 1000, 'cash', 'PGC-B', gen_random_uuid(), now());
+  PERFORM record_po_payment_v4(po, 1000, 'cash', 'PGC-B', gen_random_uuid(), now());
   INSERT INTO pgc VALUES ('B', po);
 
   -- C : à recevoir, rien à corriger. D : annulé. E : import historique.
