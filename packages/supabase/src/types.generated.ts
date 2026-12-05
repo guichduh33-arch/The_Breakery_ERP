@@ -8269,7 +8269,7 @@ export type Database = {
         Args: { p_count_id: string; p_idempotency_key?: string }
         Returns: Json
       }
-      fire_counter_order_v14: {
+      fire_counter_order_v15: {
         Args: {
           p_client_uuid: string
           p_customer_id?: string
@@ -10452,7 +10452,7 @@ export type Database = {
       }
       has_unique: { Args: { "": string }; Returns: string }
       hash_pin: { Args: { p_pin: string }; Returns: string }
-      hold_fired_order_v5: {
+      hold_fired_order_v6: {
         Args: { p_order_id: string; p_session_id?: string }
         Returns: undefined
       }
@@ -10764,7 +10764,7 @@ export type Database = {
           variables: Json
         }[]
       }
-      pickup_tablet_order_v2: {
+      pickup_tablet_order_v3: {
         Args: { p_order_id: string; p_session_id: string }
         Returns: {
           b2b_delivered_at: string | null
@@ -11017,33 +11017,6 @@ export type Database = {
       }
       remove_order_item_v4: {
         Args: { p_idempotency_key: string; p_order_item_id: string }
-        Returns: Json
-      }
-      defer_pos_order_v1: {
-        Args: {
-          p_customer_id: string
-          p_discount_amount?: number
-          p_discount_auth_id?: string
-          p_discount_authorized_by?: string
-          p_discount_reason?: string
-          p_discount_type?: string
-          p_discount_value?: number
-          p_idempotency_key: string
-          p_loyalty_points_redeemed?: number
-          p_order_id: string
-          p_promotions?: Json
-          p_session_id: string
-        }
-        Returns: Json
-      }
-      settle_pos_outstanding_v1: {
-        Args: {
-          p_amount: number
-          p_idempotency_key: string
-          p_method: Database["public"]["Enums"]["payment_method"]
-          p_order_id: string
-          p_session_id?: string
-        }
         Returns: Json
       }
       list_pos_outstanding_v1: {

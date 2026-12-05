@@ -132,7 +132,7 @@ export function useCheckout() {
           const appendAuthorizer = unsynced.find((i) => i.discount?.authorized_by)?.discount?.authorized_by;
           const authorizationId = unsynced.some((i) => i.discount) ? await savedDiscountAuthorization(input.context, 'appendDiscountAuthId') : undefined;
           const sourceCode = input.context?.sourceCode ?? getOrderSourceCode();
-          const { data: appended, error: appendErr } = await supabase.rpc('fire_counter_order_v14', {
+          const { data: appended, error: appendErr } = await supabase.rpc('fire_counter_order_v15', {
             p_client_uuid: appendUuidRef.current.uuid,
             p_session_id: sessionId,
             p_items: unsynced.map((i) => ({

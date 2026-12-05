@@ -30,7 +30,7 @@ export function useReopenHeldOrder() {
       if (!sessionId) throw new Error('Open a shift before resuming an order');
       let payload: ReopenOrderPayload;
       if (needsPickup) {
-        const { error } = await supabase.rpc('pickup_tablet_order_v2', {
+        const { error } = await supabase.rpc('pickup_tablet_order_v3', {
           p_order_id: orderId, p_session_id: sessionId,
         });
         if (error) throw error;

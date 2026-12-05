@@ -144,7 +144,7 @@ BEGIN
       p_items        := v_items,
       p_source_code  := 'T1'
     );
-    PERFORM pickup_tablet_order_v2(v_order_id, current_setting('tcfp.sess')::uuid);
+    PERFORM pickup_tablet_order_v3(v_order_id, current_setting('tcfp.sess')::uuid);
     PERFORM pay_existing_order_v27(
       p_order_id := v_order_id,
       p_payment  := '{"method":"cash","amount":48000,"cash_received":48000,"change_given":0}'::jsonb

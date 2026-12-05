@@ -170,7 +170,7 @@ BEGIN
       RETURNING id INTO v_session;
   END IF;
 
-  v_env := fire_counter_order_v14(
+  v_env := fire_counter_order_v15(
     p_client_uuid  := gen_random_uuid(),
     p_session_id   := v_session,
     p_items        := jsonb_build_array(jsonb_build_object(
