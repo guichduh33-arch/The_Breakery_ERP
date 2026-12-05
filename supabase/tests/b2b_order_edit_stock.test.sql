@@ -31,7 +31,7 @@ BEGIN
  INSERT INTO stock_edit_checks SELECT 'B2B decrease keeps both stocks until pickup',p.current_stock=10 AND ds.quantity=10
   FROM public.products p JOIN public.display_stock ds ON ds.product_id=p.id WHERE p.id=v_product;
  -- L'annulation après édition doit rendre exactement la quantité encore facturée.
- PERFORM public.cancel_b2b_order_v5(v_order,'Cancel edited fixture',gen_random_uuid());
+ PERFORM public.cancel_b2b_order_v6(v_order,'Cancel edited fixture',gen_random_uuid());
  INSERT INTO stock_edit_checks SELECT 'cancel edited order restores original stocks',p.current_stock=10 AND ds.quantity=10
   FROM public.products p JOIN public.display_stock ds ON ds.product_id=p.id WHERE p.id=v_product;
  INSERT INTO stock_edit_checks SELECT 'cancel edited order reconciles AR',b2b_current_balance=0 FROM public.customers WHERE id=v_customer;

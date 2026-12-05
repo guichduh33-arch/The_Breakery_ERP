@@ -16,6 +16,8 @@ BEGIN
   -- Acteur : il faut les DEUX droits, créer et annuler.
   SELECT up.auth_user_id INTO v_auth FROM user_profiles up
    WHERE up.deleted_at IS NULL AND up.is_active AND up.auth_user_id IS NOT NULL
+     -- ADR-055 règle 7 (2026-12-05) : annuler une commande retirée = SUPER_ADMIN.
+     AND up.role_code = 'SUPER_ADMIN'
      AND has_permission(up.auth_user_id,'pos.sale.create')
      AND has_permission(up.auth_user_id,'b2b.order.cancel')
    ORDER BY up.employee_code LIMIT 1;
@@ -48,7 +50,7 @@ BEGIN
 
   SELECT quantity INTO v_disp_sold FROM display_stock WHERE product_id=v_prod;
 
-  PERFORM cancel_b2b_order_v5(v_order, 'pgTAP display restore check', gen_random_uuid());
+  PERFORM cancel_b2b_order_v6(v_order, 'pgTAP display restore check', gen_random_uuid());
 
   SELECT quantity      INTO v_disp_after  FROM display_stock WHERE product_id=v_prod;
   SELECT current_stock INTO v_stock_after FROM products      WHERE id=v_prod;

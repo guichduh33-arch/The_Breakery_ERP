@@ -1,5 +1,5 @@
 // apps/backoffice/src/features/accounting/components/AnnualCloseModal.tsx
-// Session 56 — DEV-S54-01 : annual fiscal-year close (close_fiscal_year_v3).
+// Session 56 — DEV-S54-01 : annual fiscal-year close (close_fiscal_year_v4).
 //   Step 1 : year selector (derived from fiscal_periods) + preconditions info
 //   Step 2 : PIN entry + irreversible warning
 //   Done   : recap (entry number, net result carried to 3200, N+1 seeded)
@@ -22,6 +22,7 @@ const ERROR_COPY: Record<string, string> = {
   pin_required:              'PIN must be exactly 6 digits.',
   forbidden:                 'You do not have permission to close a fiscal year (needs accounting.year.close).',
   invalid_pin:               'Invalid manager PIN.',
+  owner_only:                'Only the business owner can close a fiscal year.',
   periods_missing:           'Not all 12 periods of this year exist — seed the fiscal calendar first.',
   periods_open:              'Some periods of this year are still open — close or lock all 12 periods first.',
   year_already_closed:       'This fiscal year is already closed.',

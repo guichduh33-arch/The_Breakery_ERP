@@ -209,7 +209,7 @@ describe('B2B order detail', () => {
     fireEvent.change(within(dialog).getByTestId('cb2b-reason'), { target: { value: 'Wrong quantity' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }));
     expect(await screen.findByText('B2B orders list')).toBeInTheDocument();
-    expect(rpc).toHaveBeenCalledWith('cancel_b2b_order_v5', expect.objectContaining({
+    expect(rpc).toHaveBeenCalledWith('cancel_b2b_order_v6', expect.objectContaining({
       p_order_id: 'o1', p_reason: 'Wrong quantity' }));
   });
   it('keeps the order open and shows the server refusal', async () => {

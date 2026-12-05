@@ -27,7 +27,7 @@ SELECT ok((SELECT position('public._bank_actor' IN prosrc)<position('LOCK TABLE 
  FROM pg_proc WHERE oid='public.bank_reconciliation_finalize_v4(uuid,jsonb,uuid)'::regprocedure),
  'finalization obtains profile before journal table SHARE locks');
 SELECT ok((SELECT bool_and(position('_verify_pin_with_lockout' IN prosrc)<position('FROM fiscal_periods' IN prosrc))
- FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('close_fiscal_period_v3','close_fiscal_year_v3')),
+ FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('close_fiscal_period_v4','close_fiscal_year_v4')),
  'existing fiscal closers obtain profile PIN lock before fiscal period locks');
 SELECT ok(to_regprocedure('public.bank_reconciliation_import_v1(jsonb,uuid,boolean)') IS NULL
  AND to_regprocedure('public.bank_reconciliation_post_v3(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])') IS NULL

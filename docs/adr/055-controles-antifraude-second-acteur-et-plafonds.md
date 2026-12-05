@@ -5,7 +5,8 @@ Date : 2026-12-05
 Statut : décision de Mamat du 2026-12-05 (les douze règles ci-dessous,
 proposées par l'agent et validées telles quelles). La section « Choix de
 méthode » porte des choix techniques de l'agent, pris dans le mandat : ils ne
-sont pas des décisions de Mamat.
+sont pas des décisions de Mamat. La règle 8 est remplacée par ADR-056
+(exemption du propriétaire) ; les autres règles restent en vigueur.
 
 ## Contexte
 
@@ -94,3 +95,8 @@ Aucune règle n'est livrée à la date de la décision.
   `20261205000007_antifraud_lot4_depenses.sql`, appliquée sur la base dev le
   2026-12-05, prouvée par `supabase/tests/antifraud_lot4_depenses.test.sql`
   (12/12 sur dev). Pas encore en production à cette date.
+- **Règles 7, 8 (dans sa forme ADR-056) et 9** (lot antifraude 4, comptabilité
+  et B2B) : migration `20261205000008_antifraud_lot4_compta_b2b.sql`, appliquée
+  sur la base dev le 2026-12-05, prouvée par
+  `supabase/tests/antifraud_lot4_compta_b2b.test.sql` (14/14 sur dev). Pas
+  encore en production à cette date.

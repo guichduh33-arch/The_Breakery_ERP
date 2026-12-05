@@ -12,6 +12,8 @@ DECLARE
 BEGIN
  SELECT auth_user_id INTO STRICT v_uid FROM public.user_profiles
  WHERE deleted_at IS NULL AND is_active
+   -- ADR-055 règle 7 (2026-12-05) : annuler une commande retirée = SUPER_ADMIN.
+   AND role_code = 'SUPER_ADMIN'
    AND public.has_permission(auth_user_id,'b2b.read')
    AND public.has_permission(auth_user_id,'pos.sale.create')
    AND public.has_permission(auth_user_id,'b2b.order.cancel') LIMIT 1;
@@ -64,7 +66,7 @@ BEGIN
   PERFORM public.update_b2b_pickup_v4(v_order,NULL,true);
   INSERT INTO channel_stock_checks SELECT 'pickup deducts only general stock, case '||v_case,
    current_stock=9 FROM public.products WHERE id=v_product;
-  PERFORM public.cancel_b2b_order_v5(v_order,'Independent display test',gen_random_uuid());
+  PERFORM public.cancel_b2b_order_v6(v_order,'Independent display test',gen_random_uuid());
   INSERT INTO channel_stock_checks SELECT 'cancel restores general stock, case '||v_case,
    current_stock=10 FROM public.products WHERE id=v_product;
   INSERT INTO channel_stock_checks SELECT 'display quantity and existence unchanged, case '||v_case,
@@ -89,7 +91,7 @@ BEGIN
  PERFORM public.update_b2b_pickup_v4(v_order,NULL,true);
  INSERT INTO channel_stock_checks SELECT 'recipe consumes displayed ingredient general stock',
    current_stock=6 FROM public.products WHERE id=v_product;
- PERFORM public.cancel_b2b_order_v5(v_order,'Independent recipe display test',gen_random_uuid());
+ PERFORM public.cancel_b2b_order_v6(v_order,'Independent recipe display test',gen_random_uuid());
  INSERT INTO channel_stock_checks SELECT 'recipe cancellation restores general stock',
    current_stock=10 FROM public.products WHERE id=v_product;
  INSERT INTO channel_stock_checks SELECT 'recipe sale and cancellation leave display unchanged',

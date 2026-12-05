@@ -26,7 +26,7 @@ export function useCloseFiscalPeriod() {
   const qc = useQueryClient();
   return useMutation<unknown, Error, CloseFiscalPeriodArgs>({
     mutationFn: async ({ periodId, managerPin, lock, reason }) => {
-      const { data, error } = await supabase.rpc('close_fiscal_period_v3', {
+      const { data, error } = await supabase.rpc('close_fiscal_period_v4', {
         p_period_id:   periodId,
         p_manager_pin: managerPin,
         p_lock:        lock,

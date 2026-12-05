@@ -22,10 +22,10 @@ BEGIN
  INSERT INTO untracked_checks SELECT 'untracked pickup writes sale ledger',count(*)=1 AND sum(quantity)=-3 FROM stock_movements WHERE reference_id=o AND movement_type='sale';
  INSERT INTO untracked_checks SELECT 'untracked pickup emits COGS',count(*)=1 AND sum(j.total_debit)=3000
  FROM stock_movements sm JOIN journal_entries j ON j.reference_type='stock_movement' AND j.reference_id=sm.id WHERE sm.reference_id=o;
- k:=gen_random_uuid();PERFORM cancel_b2b_order_v5(o,'Untracked cancellation',k);
+ k:=gen_random_uuid();PERFORM cancel_b2b_order_v6(o,'Untracked cancellation',k);
  INSERT INTO untracked_checks SELECT 'untracked cancellation keeps counter',current_stock=7 FROM products WHERE id=p;
  INSERT INTO untracked_checks SELECT 'untracked cancellation restores ledger quantities',sum(quantity)=0 AND count(*)=2 FROM stock_movements WHERE reference_id=o;
- r:=cancel_b2b_order_v5(o,'Untracked cancellation',k);
+ r:=cancel_b2b_order_v6(o,'Untracked cancellation',k);
  INSERT INTO untracked_checks VALUES('untracked cancellation replay is stock neutral',(r->>'idempotent_replay')::boolean
   AND (SELECT count(*)=2 FROM stock_movements WHERE reference_id=o));
  INSERT INTO untracked_checks SELECT 'untracked B2B never changes vitrine',quantity=0
@@ -35,19 +35,19 @@ BEGIN
  r:=create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',3)),NULL,NULL,gen_random_uuid());o:=(r->>'order_id')::uuid;
  PERFORM update_b2b_pickup_v4(o,NULL,true);
  UPDATE products SET track_inventory=false WHERE id=p;
- k:=gen_random_uuid();PERFORM cancel_b2b_order_v5(o,'Tracking disabled after pickup',k);
+ k:=gen_random_uuid();PERFORM cancel_b2b_order_v6(o,'Tracking disabled after pickup',k);
  INSERT INTO untracked_checks SELECT 'true to false cancellation does not move untracked counter',current_stock=4 FROM products WHERE id=p;
  INSERT INTO untracked_checks SELECT 'true to false cancellation restores ledger only',sum(quantity)=0 FROM stock_movements WHERE reference_id=o;
- r:=cancel_b2b_order_v5(o,'Tracking disabled after pickup',k);
+ r:=cancel_b2b_order_v6(o,'Tracking disabled after pickup',k);
  INSERT INTO untracked_checks SELECT 'true to false replay preserves counter',current_stock=4 AND (r->>'idempotent_replay')::boolean FROM products WHERE id=p;
 
  r:=create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',3)),NULL,NULL,gen_random_uuid());o:=(r->>'order_id')::uuid;
  PERFORM update_b2b_pickup_v4(o,NULL,true);
  UPDATE products SET track_inventory=true WHERE id=p;
- k:=gen_random_uuid();PERFORM cancel_b2b_order_v5(o,'Tracking enabled after pickup',k);
+ k:=gen_random_uuid();PERFORM cancel_b2b_order_v6(o,'Tracking enabled after pickup',k);
  INSERT INTO untracked_checks SELECT 'false to true cancellation follows current tracked counter policy',current_stock=7 FROM products WHERE id=p;
  INSERT INTO untracked_checks SELECT 'false to true cancellation restores ledger quantities',sum(quantity)=0 FROM stock_movements WHERE reference_id=o;
- r:=cancel_b2b_order_v5(o,'Tracking enabled after pickup',k);
+ r:=cancel_b2b_order_v6(o,'Tracking enabled after pickup',k);
  INSERT INTO untracked_checks SELECT 'false to true replay never adds compensation',current_stock=7 AND (r->>'idempotent_replay')::boolean FROM products WHERE id=p;
 END $test$;
 CREATE TEMP TABLE untracked_tap(seq serial,line text);

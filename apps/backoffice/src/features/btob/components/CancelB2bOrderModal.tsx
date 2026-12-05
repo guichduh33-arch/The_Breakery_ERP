@@ -13,6 +13,7 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 const ERROR_COPY: Record<string, string> = {
   order_has_payments:    'This invoice already has a payment allocated — handle the payment first.',
   order_not_cancellable: 'Only unpaid b2b_pending invoices can be cancelled.',
+  delivered_owner_only:  'This order was already delivered or collected. Only the business owner can cancel it.',
   reason_required:       'A reason of at least 3 characters is required.',
   permission_denied:     'You do not have permission to cancel B2B invoices (needs b2b.order.cancel).',
   fiscal_period_closed:  'The fiscal period of this invoice is closed.',
