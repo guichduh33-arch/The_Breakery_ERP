@@ -25,8 +25,9 @@ export interface OfflineFireItem {
   unit_price: number;
   modifiers: BusModifierLine[];
   combo_components?: { product_id: string; quantity: number }[];
-  /** Remise de ligne AUTORISÉE EN LIGNE avant la coupure (le PIN a été validé
-   *  à l'application) — rejouée telle quelle, l'authorizer regagné serveur. */
+  /** Remise de ligne. Format conservé en LECTURE pour les anciens intents :
+   *  depuis le lot antifraude 1 (2026-12-05), l'interface n'en écrit plus et
+   *  le serveur refuse toute remise au rejeu (23514 → quarantaine, ADR-018). */
   discount_amount?: number;
 }
 
@@ -50,8 +51,9 @@ export interface OfflineFireIntent extends OfflineIntentBase {
   order_type: string;
   table_number: string | null;
   items: OfflineFireItem[];
-  /** user_profiles.id du manager ayant autorisé une remise de ligne (capturé
-   *  online avant la coupure) — p_discount_authorized_by au replay. */
+  /** user_profiles.id du manager d'une remise de ligne. Lecture seule des
+   *  anciens intents : le rejeu le transmet, le serveur le refuse (lot
+   *  antifraude 1, 2026-12-05). */
   discount_authorized_by?: string;
 }
 

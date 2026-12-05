@@ -103,12 +103,12 @@ DECLARE v_order uuid; v_session uuid := current_setting('transfer.receiving')::u
 BEGIN
   SELECT id INTO v_order FROM transfer_cases WHERE label = 'tablet';
   -- La production et le développement ont des money-path différents.
-  IF EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'pay_existing_order_v26') THEN
-    EXECUTE 'SELECT public.pay_existing_order_v26(p_order_id := $1, p_payment := $2,
+  IF EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'pay_existing_order_v27') THEN
+    EXECUTE 'SELECT public.pay_existing_order_v27(p_order_id := $1, p_payment := $2,
       p_idempotency_key := $3, p_session_id := $4)'
       USING v_order, '{"method":"cash","amount":100,"cash_received":100}'::jsonb, gen_random_uuid(), v_session;
   ELSE
-    EXECUTE 'SELECT public.pay_existing_order_v26(p_order_id := $1, p_payment := $2, p_idempotency_key := $3)'
+    EXECUTE 'SELECT public.pay_existing_order_v27(p_order_id := $1, p_payment := $2, p_idempotency_key := $3)'
       USING v_order, '{"method":"cash","amount":100,"cash_received":100}'::jsonb, gen_random_uuid();
   END IF;
 END;

@@ -21,7 +21,7 @@ SELECT is(md5(pg_get_functiondef('stock_private.pay_existing_order_v23(uuid,json
 SELECT ok(NOT has_function_privilege('authenticated','stock_private.pay_existing_order_v23(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean,boolean)','EXECUTE') AND NOT has_function_privilege('anon','stock_private.pay_existing_order_v23(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean,boolean)','EXECUTE'),'pay_existing_order_v23 remains private to its definer');
 SELECT ok((SELECT prosecdef FROM pg_proc WHERE oid='stock_private.pay_existing_order_v23(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean,boolean)'::regprocedure),'pay_existing_order_v23 retains its SECURITY DEFINER contract');
 SELECT ok(to_regprocedure('public.record_production_v12(uuid,numeric,uuid,text,numeric,text,uuid,boolean,numeric,numeric,text,boolean,waste_reason)') IS NOT NULL,'Production wrapper remains published');
-SELECT ok(to_regprocedure('public.pay_existing_order_v26(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean,uuid,boolean)') IS NOT NULL,'Payment wrapper remains published');
+SELECT ok(to_regprocedure('public.pay_existing_order_v27(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean,uuid,boolean)') IS NOT NULL,'Payment wrapper remains published');
 -- Une ancienne API simulée dans cette transaction doit disparaître sans toucher au privé.
 CREATE FUNCTION public.record_production_v8() RETURNS integer LANGUAGE sql AS 'SELECT 1';
 \ir ../migrations/20261105000038_antifraud_retire_native_bypasses.sql

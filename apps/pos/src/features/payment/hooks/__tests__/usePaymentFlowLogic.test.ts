@@ -261,6 +261,28 @@ describe('usePaymentFlowLogic — dispatch hors-ligne (ADR-015)', () => {
     expect(result.current.attemptLocked).toBe(false);
   });
 
+  // Lot antifraude 1 (2026-12-05) : le rejeu serveur refuse toute remise.
+  it('refuse une ligne remisée SANS rien mettre en file', async () => {
+    useCartStore.setState((s) => ({
+      cart: {
+        ...s.cart,
+        items: [{
+          id: 'l1', product_id: 'p1', name: 'Latte', unit_price: 25_000, quantity: 1, modifiers: [],
+          discount: { type: 'fixed_amount', value: 5_000, amount: 5_000, reason: 'regular customer', authorized_by: 'mgr-1' },
+        }],
+      },
+    }));
+    usePaymentStore.setState({
+      tenders: [{ method: 'cash', amount: 20_000, cash_received: 20_000 }],
+    });
+    const { result } = renderHook(() => usePaymentFlowLogic(), { wrapper });
+    await act(async () => { await result.current.handleProcess(); });
+
+    expect(outboxMock.enqueueIntent).not.toHaveBeenCalled();
+    expect(result.current.success).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith('Line discounts unavailable offline — remove them before checkout');
+  });
+
   it('refuse tout encaissement quand le réglage est OFF (fail-closed), sans mise en file', async () => {
     offlineGateMock.current = { offlineMode: true, paymentsAllowed: false, blockedReason: 'payments_disabled' };
     usePaymentStore.setState({

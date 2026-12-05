@@ -218,6 +218,11 @@ export function usePaymentFlowLogic() {
     if (snapshot.context.appliedPromotions.length > 0 || snapshot.cart.cartDiscount !== undefined) {
       throw new Error('Promotions and order discounts unavailable offline — remove before checkout');
     }
+    // Lot antifraude 1 (2026-12-05) : le rejeu hors ligne refuse toute remise,
+    // de commande comme de ligne (pas de jeton PIN manager hors ligne).
+    if (snapshot.cart.items.some((item) => !item.is_cancelled && item.discount)) {
+      throw new Error('Line discounts unavailable offline — remove them before checkout');
+    }
     if ((snapshot.cart.loyaltyPointsToRedeem ?? 0) > 0) {
       throw new Error('Points redemption unavailable offline');
     }
