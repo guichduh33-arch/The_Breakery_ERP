@@ -155,7 +155,7 @@ casse silencieusement un parcours entier (B2B, tablette, ou mise en attente).
 | `cancel_order_item_rpc` | v6 | ADR-010 — annulation d'une ligne, perte obligatoire si verrouillée (`p_waste_qty`). Passe par l'EF `cancel-item` (call-site `useCancelOrderItem`). |
 | `hold_fired_order` | v1 | **La seule** mise en attente : pose `is_held` sur une commande DÉJÀ envoyée en cuisine. |
 | `reopen_held_order` | v1 | Réouverture sur le terminal. |
-| `discard_held_order` | v1 | Rejet ; couvre aussi les commandes caisse non payées (`created_via = 'pos'`). |
+| `discard_held_order` | v3 | Suppression en dur ; EXECUTE retiré aux rôles applicatifs le 2026-12-05 (lot antifraude 3), aucun appelant. |
 | `transfer_order_table` | v1 | Changement de table, audité `order.table_transfer`. Call-site `useTransferOrderTable`. |
 | `close_cancelled_tablet_order` | v1 | ADR-010 — **constate** une annulation tablette (refuse en P0014 hors du cas prévu). Sa migration `20260731000003` DROP `cancel_tablet_order`. |
 | `mark_item_served` | (sans version) | KDS/tablette — marque l'item servi. Call-site `useMarkItemServed`. |

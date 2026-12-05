@@ -29,7 +29,7 @@ describe('tablette reprise : changement de shift', () => {
   it('transmet la session au hold', async () => {
     const { result } = renderHook(() => useHoldFiredOrder(), { wrapper });
     await result.current.mutateAsync('tablet-id');
-    expect(mocks.rpc).toHaveBeenCalledWith('hold_fired_order_v5', { p_order_id: 'tablet-id', p_session_id: 'session-current' });
+    expect(mocks.rpc).toHaveBeenCalledWith('hold_fired_order_v6', { p_order_id: 'tablet-id', p_session_id: 'session-current' });
   });
   it('transmet la session au reopen sans remplacer le panier si refuse', async () => {
     const cart = useCartStore.getState().cart;

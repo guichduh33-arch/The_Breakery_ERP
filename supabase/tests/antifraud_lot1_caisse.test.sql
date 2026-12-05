@@ -1,7 +1,7 @@
 -- supabase/tests/antifraud_lot1_caisse.test.sql
 --
 -- Lot antifraude 1 (2026-12-05) — migration 20261205000004.
---   fire_counter_order_v14 : remise refusée au rejeu hors ligne ; prix serveur à
+--   fire_counter_order_v15 : remise refusée au rejeu hors ligne ; prix serveur à
 --     l'appoint du checkout, prix de la caisse repris et tracé s'il n'est plus
 --     calculable (ADR-022 déc. 2) ; écart de prix tracé au rejeu hors ligne.
 --   pay_existing_order_v27 : en ligne, session ouverte de l'appelant ; au rejeu,
@@ -46,14 +46,14 @@ BEGIN
   -- T1 : fire, rejeu hors ligne, remise de ligne → refus.
   refused := false;
   BEGIN
-    PERFORM fire_counter_order_v14(gen_random_uuid(), own_session,
+    PERFORM fire_counter_order_v15(gen_random_uuid(), own_session,
       jsonb_build_array(line || jsonb_build_object('discount_amount', 1000)),
       p_discount_authorized_by := profile, p_tolerate_unsellable := true, p_offline_replay := true);
   EXCEPTION WHEN SQLSTATE '23514' THEN refused := SQLERRM = 'discount_unavailable_offline'; END;
   INSERT INTO lot1_results VALUES ('T1 fire offline replay refuses a line discount', refused);
 
   -- T2-T3 : appoint du checkout en ligne → prix serveur, aucune trace d'écart.
-  envelope := fire_counter_order_v14(gen_random_uuid(), own_session, jsonb_build_array(line),
+  envelope := fire_counter_order_v15(gen_random_uuid(), own_session, jsonb_build_array(line),
     p_tolerate_unsellable := true);
   v_order := (envelope->>'order_id')::uuid;
   INSERT INTO lot1_results VALUES
@@ -64,7 +64,7 @@ BEGIN
 
   -- T4 : appoint du checkout, option inconnue → pas de blocage (ADR-022 déc. 2) ;
   -- prix de base serveur, surcharge de la caisse, événement tracé.
-  envelope := fire_counter_order_v14(gen_random_uuid(), own_session,
+  envelope := fire_counter_order_v15(gen_random_uuid(), own_session,
     jsonb_build_array(line || jsonb_build_object('modifiers', jsonb_build_array(
       jsonb_build_object('group_name', 'Ghost', 'option_label', 'Gone', 'price_adjustment', 500)))),
     p_tolerate_unsellable := true);
@@ -75,7 +75,7 @@ BEGIN
       AND metadata->>'source' = 'checkout_append_fallback' AND metadata->>'server_unit_price' IS NULL));
 
   -- T5 : rejeu hors ligne → prix caisse gardé, écart tracé avec le prix serveur.
-  envelope := fire_counter_order_v14(gen_random_uuid(), own_session, jsonb_build_array(line),
+  envelope := fire_counter_order_v15(gen_random_uuid(), own_session, jsonb_build_array(line),
     p_tolerate_unsellable := true, p_offline_replay := true);
   v_order := (envelope->>'order_id')::uuid;
   INSERT INTO lot1_results VALUES ('T5 offline replay keeps the till price and traces the gap',
@@ -127,7 +127,9 @@ BEGIN
   -- T11 : en ligne, commande sur la session ouverte d'un autre → refus.
   own_session := gen_random_uuid();
   INSERT INTO pos_sessions(id, opened_by, opening_cash, status) VALUES (own_session, profile, 0, 'open');
-  envelope := fire_counter_order_v14(gen_random_uuid(), foreign_session, jsonb_build_array(line));
+  -- Depuis le lot 3, seul un rejeu hors ligne pose une commande sur la session d'un autre.
+  envelope := fire_counter_order_v15(gen_random_uuid(), foreign_session, jsonb_build_array(line),
+    p_tolerate_unsellable := true, p_offline_replay := true);
   v_order := (envelope->>'order_id')::uuid;
   SELECT SUM(line_total) INTO v_amount FROM order_items WHERE order_id = v_order;
   refused := false;
@@ -152,7 +154,7 @@ BEGIN
   -- rattrapage tracé, mais jamais sous le prix de base serveur du combo.
   INSERT INTO products(id, sku, name, category_id, retail_price, product_type, track_inventory, combo_base_price)
     VALUES(combo, 'LOT1C-' || left(combo::text,8), 'Lot1 combo fixture', category, 40000, 'combo', false, 40000);
-  envelope := fire_counter_order_v14(gen_random_uuid(), own_session,
+  envelope := fire_counter_order_v15(gen_random_uuid(), own_session,
     jsonb_build_array(jsonb_build_object('product_id', combo, 'quantity', 1, 'unit_price', 1000,
       'modifiers', '[]'::jsonb, 'combo_components', jsonb_build_array(
         jsonb_build_object('product_id', product, 'quantity', 1)))),
@@ -166,10 +168,10 @@ BEGIN
   -- (le court-circuit précède le refus de remise).
   INSERT INTO discount_authorizations(id, manager_profile_id, scope, expires_at)
     VALUES(nonce, profile, 'discount', now() + interval '5 minutes');
-  envelope := fire_counter_order_v14(fire_key, own_session,
+  envelope := fire_counter_order_v15(fire_key, own_session,
     jsonb_build_array(line || jsonb_build_object('discount_amount', 1000)),
     p_discount_authorized_by := profile, p_discount_auth_id := nonce);
-  envelope := fire_counter_order_v14(fire_key, own_session,
+  envelope := fire_counter_order_v15(fire_key, own_session,
     jsonb_build_array(line || jsonb_build_object('discount_amount', 1000)),
     p_discount_authorized_by := profile, p_tolerate_unsellable := true, p_offline_replay := true);
   INSERT INTO lot1_results VALUES ('T14 an already-applied discounted fire replays idempotently',
@@ -180,8 +182,8 @@ $test$;
 SELECT ok(passed, name) FROM lot1_results;
 
 SELECT is(has_function_privilege('anon',
-  'public.fire_counter_order_v14(uuid,uuid,jsonb,uuid,text,order_type,uuid,boolean,text,uuid,uuid,boolean)', 'EXECUTE'),
-  false, 'T15 anon cannot execute fire_counter_order_v14');
+  'public.fire_counter_order_v15(uuid,uuid,jsonb,uuid,text,order_type,uuid,boolean,text,uuid,uuid,boolean)', 'EXECUTE'),
+  false, 'T15 anon cannot execute fire_counter_order_v15');
 SELECT is(has_function_privilege('anon',
   'public.pay_existing_order_v27(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean,uuid,boolean)', 'EXECUTE'),
   false, 'T16 anon cannot execute pay_existing_order_v27');

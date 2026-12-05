@@ -50,13 +50,13 @@ BEGIN
     ('BOGO has no second monetary discount',(evaluated#>>'{applied_promotions,0,discount_amount}')::numeric=0);
   evaluated:=public.evaluate_promotions_v3(jsonb_set(payload,'{0,quantity}','4'),NULL,4000);
   INSERT INTO gift_checks VALUES('BOGO quantity formula is unchanged',(evaluated#>>'{applied_promotions,0,free_items,0,quantity}')::numeric=2);
-  fired:=public.fire_counter_order_v14(gen_random_uuid(),shift,payload);
+  fired:=public.fire_counter_order_v15(gen_random_uuid(),shift,payload);
   INSERT INTO gift_checks VALUES
     ('fire persists only ordered items',(SELECT count(*)=1 AND bool_and(NOT is_promo_gift) FROM public.order_items WHERE order_items.order_id=(fired->>'order_id')::uuid)),
     ('fire does not consume gift stock',(SELECT current_stock=100 FROM public.products WHERE id=gift_product));
   refused:=false;
   BEGIN
-    PERFORM public.fire_counter_order_v14(gen_random_uuid(),shift,payload||jsonb_build_array(
+    PERFORM public.fire_counter_order_v15(gen_random_uuid(),shift,payload||jsonb_build_array(
       jsonb_build_object('product_id',gift_product,'quantity',1,'unit_price',0,'is_promo_gift',true,'promotion_id',promo)));
   EXCEPTION WHEN check_violation THEN refused:=SQLERRM LIKE 'promo_gifts_acquired_at_payment:%'; END;
   INSERT INTO gift_checks VALUES('fire refuses a client claim of an acquired gift',refused);
@@ -139,7 +139,7 @@ BEGIN
   INSERT INTO gift_checks VALUES('zero-retail gift still uses the same BOGO quantity',
     (evaluated#>>'{applied_promotions,0,free_items,0,quantity}')::numeric=1);
   -- Un cadeau historique marqué n'est ni remplacé ni doublonné.
-  fired:=public.fire_counter_order_v14(gen_random_uuid(),shift,payload);
+  fired:=public.fire_counter_order_v15(gen_random_uuid(),shift,payload);
   INSERT INTO public.order_items(order_id,product_id,name_snapshot,unit_price,quantity,line_total,
     modifiers,is_promo_gift,promotion_id,is_locked,kitchen_status,sent_to_kitchen_at)
     VALUES((fired->>'order_id')::uuid,gift_product,'Historic gift',0,1,0,'[]',true,promo,true,'pending',now());
@@ -147,7 +147,7 @@ BEGIN
   INSERT INTO gift_checks VALUES('historical marked gift is retained without duplicate',
     (SELECT count(*)=1 AND bool_and(name_snapshot='Historic gift') FROM public.order_items WHERE order_items.order_id=(fired->>'order_id')::uuid AND is_promo_gift));
   FOR before_count IN 1..2 LOOP
-    fired:=public.fire_counter_order_v14(gen_random_uuid(),shift,payload);
+    fired:=public.fire_counter_order_v15(gen_random_uuid(),shift,payload);
     INSERT INTO public.order_items(order_id,product_id,name_snapshot,unit_price,quantity,line_total,
       modifiers,is_promo_gift,promotion_id,is_locked,kitchen_status,sent_to_kitchen_at)
       VALUES((fired->>'order_id')::uuid,gift_product,'Already prepared gift',0,1,0,'[]',true,promo,true,'pending',now());
@@ -163,7 +163,7 @@ BEGIN
     UPDATE public.products SET is_active=true WHERE id=gift_product;
     UPDATE public.product_modifiers SET is_active=false WHERE product_id=gift_product AND group_name='New requirement';
   END LOOP;
-  fired:=public.fire_counter_order_v14(gen_random_uuid(),shift,payload);
+  fired:=public.fire_counter_order_v15(gen_random_uuid(),shift,payload);
   INSERT INTO public.order_items(order_id,product_id,name_snapshot,unit_price,quantity,line_total,
     modifiers,is_promo_gift,is_locked,kitchen_status,sent_to_kitchen_at)
     VALUES((fired->>'order_id')::uuid,gift_product,'Historic zero line',0,1,0,'[]',false,true,'pending',now());
@@ -224,7 +224,7 @@ BEGIN
       AND NOT has_function_privilege('authenticated','public._payment_gift_items_v1(jsonb,jsonb)','EXECUTE')
       AND NOT has_function_privilege('anon','public._pos_order_snapshot_data_v1(uuid)','EXECUTE')
       AND NOT has_function_privilege('authenticated','public._pos_order_snapshot_data_v1(uuid)','EXECUTE'));
-  fired:=public.fire_counter_order_v14(gen_random_uuid(),shift,payload);
+  fired:=public.fire_counter_order_v15(gen_random_uuid(),shift,payload);
   INSERT INTO auth.users(id) VALUES(limited_auth);
   INSERT INTO public.user_profiles(id,auth_user_id,role_code,employee_code,full_name,pin_hash,is_active)
     VALUES(limited_profile,limited_auth,'CASHIER','GIFT-'||left(limited_profile::text,8),'Payment only fixture',hash_pin('854721'),true);

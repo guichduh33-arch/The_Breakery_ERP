@@ -44,7 +44,7 @@ BEGIN
   FOREACH path IN ARRAY ARRAY['complete','existing','b2b'] LOOP
    k:=gen_random_uuid(); expected:=CASE WHEN mode='legacy' THEN 2.002 ELSE 4 END;
    IF path='existing' THEN
-    result:=fire_counter_order_v14(p_client_uuid:=gen_random_uuid(),p_session_id:=f.session_id,p_items:=items,p_order_type:='dine_in',p_table_number:='COMPAT-'||left(k::text,8));
+    result:=fire_counter_order_v15(p_client_uuid:=gen_random_uuid(),p_session_id:=f.session_id,p_items:=items,p_order_type:='dine_in',p_table_number:='COMPAT-'||left(k::text,8));
     oid:=(result->>'order_id')::uuid;
     IF (SELECT recipe_consumption_revision FROM orders WHERE id=oid) IS NOT NULL THEN RAISE EXCEPTION 'fire marked sale prematurely'; END IF;
     IF mode='legacy' THEN result:=pg_temp.pay_order_before_units(p_order_id:=oid,p_payment:=pay,p_idempotency_key:=k);

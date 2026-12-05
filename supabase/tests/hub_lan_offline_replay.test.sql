@@ -1,6 +1,6 @@
 -- supabase/tests/hub_lan_offline_replay.test.sql
 -- Spec 006x lot 5 — chaos « double replay » côté serveur (§7.5) : rejouer
--- fire_counter_order_v14 / pay_existing_order_v20 avec les clés d'idempotence
+-- fire_counter_order_v15 / pay_existing_order_v20 avec les clés d'idempotence
 -- D'ORIGINE est un no-op strict (une seule commande, un seul encaissement),
 -- l'encaissement différé est accepté même rejoué (A4) et tracé
 -- offline_replay:true dans audit_logs. Fixture jwt-claims pattern
@@ -32,7 +32,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_auth)::text, true);
 
-  SELECT id INTO v_sess FROM pos_sessions WHERE status = 'open' ORDER BY opened_at DESC LIMIT 1;
+  -- Lot antifraude 3 : l'envoi en ligne exige la session ouverte de l'appelant.
+  SELECT id INTO v_sess FROM pos_sessions WHERE status = 'open' AND opened_by = v_prof ORDER BY opened_at DESC LIMIT 1;
   IF v_sess IS NULL THEN
     INSERT INTO pos_sessions (opened_by, opening_cash, status)
       VALUES (v_prof, 0, 'open') RETURNING id INTO v_sess;
@@ -60,7 +61,7 @@ END $$;
 
 -- T1 : le fire offline rejoué (client_uuid d'origine) crée la commande.
 SELECT lives_ok($$
-  SELECT fire_counter_order_v14(
+  SELECT fire_counter_order_v15(
     '5a000000-0000-4000-8000-000000000001'::uuid,
     (SELECT session_id FROM _fx),
     jsonb_build_array(jsonb_build_object(
@@ -115,7 +116,7 @@ SELECT is(
 
 -- T7 : DOUBLE REPLAY fire — même client_uuid ⇒ idempotent_replay, même commande.
 SELECT is(
-  ((SELECT fire_counter_order_v14(
+  ((SELECT fire_counter_order_v15(
     '5a000000-0000-4000-8000-000000000001'::uuid,
     (SELECT session_id FROM _fx),
     jsonb_build_array(jsonb_build_object(
@@ -142,7 +143,7 @@ SELECT is(
 DO $$
 DECLARE v_ord UUID;
 BEGIN
-  v_ord := (SELECT (fire_counter_order_v14(
+  v_ord := (SELECT (fire_counter_order_v15(
     '5a000000-0000-4000-8000-000000000003'::uuid,
     (SELECT session_id FROM _fx),
     jsonb_build_array(jsonb_build_object(
@@ -168,7 +169,7 @@ $$, 'P0015', NULL,
 DO $$
 DECLARE v_ord UUID;
 BEGIN
-  v_ord := (SELECT (fire_counter_order_v14(
+  v_ord := (SELECT (fire_counter_order_v15(
     '5a000000-0000-4000-8000-000000000005'::uuid,
     (SELECT session_id FROM _fx),
     jsonb_build_array(jsonb_build_object(

@@ -1,7 +1,7 @@
 -- supabase/tests/source_coded_order_numbers.test.sql
 -- Numérotation par origine (2026-08-16) — <code><DDMMYYYY><NNN> sur la
 -- séquence quotidienne PARTAGÉE (order_sequences). Vérifie :
---   T1. fire_counter_order_v14 numérote P<DDMMYYYY><NNN> (défaut 'P').
+--   T1. fire_counter_order_v15 numérote P<DDMMYYYY><NNN> (défaut 'P').
 --   T2. create_tablet_order_v11 numérote T2… quand la tablette envoie T2.
 --   T3. Séquence partagée : le numéro tablette suit le fire (+1).
 --   T4. Un code invalide est refusé (check_violation).
@@ -30,7 +30,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_auth)::text, true);
 
-  SELECT id INTO v_sess FROM pos_sessions WHERE status = 'open' ORDER BY opened_at DESC LIMIT 1;
+  -- Lot antifraude 3 : l'envoi en ligne exige la session ouverte de l'appelant.
+  SELECT id INTO v_sess FROM pos_sessions WHERE status = 'open' AND opened_by = v_prof ORDER BY opened_at DESC LIMIT 1;
   IF v_sess IS NULL THEN
     INSERT INTO pos_sessions (opened_by, opening_cash, status)
       VALUES (v_prof, 0, 'open') RETURNING id INTO v_sess;
@@ -60,7 +61,7 @@ DO $$
 DECLARE
   v_fire JSONB; v_tablet UUID;
 BEGIN
-  v_fire := fire_counter_order_v14(
+  v_fire := fire_counter_order_v15(
     gen_random_uuid(),
     (SELECT session_id FROM _fx),
     jsonb_build_array(jsonb_build_object(
@@ -105,7 +106,7 @@ SELECT is(
 
 -- T4 : code hors ^(P|T[0-9]+|BO)$ refusé.
 SELECT throws_ok(
-  $$SELECT fire_counter_order_v14(
+  $$SELECT fire_counter_order_v15(
       gen_random_uuid(),
       (SELECT session_id FROM _fx),
       jsonb_build_array(jsonb_build_object(
@@ -122,13 +123,13 @@ DECLARE
   v_uuid UUID := gen_random_uuid();
   v_first JSONB; v_second JSONB;
 BEGIN
-  v_first := fire_counter_order_v14(
+  v_first := fire_counter_order_v15(
     v_uuid,
     (SELECT session_id FROM _fx),
     jsonb_build_array(jsonb_build_object(
       'product_id', (SELECT product_id FROM _fx), 'quantity', 1, 'unit_price', 35000, 'modifiers', '[]'::jsonb))
   );
-  v_second := fire_counter_order_v14(v_uuid, (SELECT session_id FROM _fx), '[]'::jsonb);
+  v_second := fire_counter_order_v15(v_uuid, (SELECT session_id FROM _fx), '[]'::jsonb);
   PERFORM set_config('test.src_replay_first', v_first->>'order_number', true);
   PERFORM set_config('test.src_replay_second', v_second->>'order_number', true);
   PERFORM set_config('test.src_replay_flag', v_second->>'idempotent_replay', true);

@@ -59,9 +59,9 @@ SELECT is(create_tablet_order_v12(current_setting('wa.key')::uuid,current_settin
 SELECT set_config('request.jwt.claim.sub',current_setting('wa.cashier_auth'),true);
 SELECT set_config('request.jwt.claims',current_setting('wa.cashier_claims'),true);
 SELECT is((SELECT count(*)::int FROM orders WHERE id=current_setting('wa.order')::uuid AND created_via='tablet' AND status='pending_payment'),1,'commande visible avec les droits caisse');
-SELECT lives_ok(format('SELECT pickup_tablet_order_v2(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'reprise caisse autorisée');
+SELECT lives_ok(format('SELECT pickup_tablet_order_v3(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'reprise caisse autorisée');
 SELECT ok((SELECT status='pending_payment' AND session_id=current_setting('wa.session')::uuid FROM orders WHERE id=current_setting('wa.order')::uuid),'reprise : statut pending_payment conservé, session posée');
-SELECT throws_ok(format('SELECT pickup_tablet_order_v2(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'P0012',NULL,'seconde reprise refusée');
+SELECT throws_ok(format('SELECT pickup_tablet_order_v3(%L::uuid,%L::uuid)',current_setting('wa.order'),current_setting('wa.session')),'P0012',NULL,'seconde reprise refusée');
 
 SELECT set_config('request.jwt.claim.sub',current_setting('wa.waiter_auth'),true);
 SELECT set_config('request.jwt.claims',current_setting('wa.waiter_claims'),true);

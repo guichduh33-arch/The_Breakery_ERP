@@ -1,5 +1,5 @@
 -- supabase/tests/reopen_held_order_v1_behavior.test.sql
--- Spec A, Bloc 2/3 — BEHAVIORAL round-trip for hold_fired_order_v5 +
+-- Spec A, Bloc 2/3 — BEHAVIORAL round-trip for hold_fired_order_v6 +
 -- reopen_held_order_v8 under a real authenticated CASHIER context.
 --
 -- Controller-run only (MCP execute_sql against the V3 dev cloud) — it sets
@@ -79,7 +79,7 @@ BEGIN
   v_expected_type := current_setting('reopen.expected_type');
 
   -- hold → is_held=true
-  PERFORM hold_fired_order_v5(v_oid,current_setting('reopen.receiving_session')::uuid);
+  PERFORM hold_fired_order_v6(v_oid,current_setting('reopen.receiving_session')::uuid);
   SELECT is_held INTO v_held FROM orders WHERE id = v_oid;
   IF v_held IS NOT TRUE THEN RAISE EXCEPTION 'FAIL: hold did not set is_held=true'; END IF;
 

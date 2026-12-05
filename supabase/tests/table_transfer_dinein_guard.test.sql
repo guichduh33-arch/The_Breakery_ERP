@@ -1,5 +1,5 @@
 -- supabase/tests/table_transfer_dinein_guard.test.sql
--- Fiche 02 D2.5 — transfer_order_table_v1 (_121) + gardes fire_counter_order_v14 (_122) :
+-- Fiche 02 D2.5 — transfer_order_table_v1 (_121) + gardes fire_counter_order_v15 (_122) :
 -- table obligatoire à la création dine-in, audit order.fire_appended sur append,
 -- audit order.table_transfer sur transfert.
 -- Run via MCP execute_sql (BEGIN..ROLLBACK envelope carried by this file).
@@ -21,8 +21,11 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_auth)::text, true);
 
+  -- Lot antifraude 3 : l'envoi en ligne exige la session OUVERTE de l'appelant.
+  UPDATE pos_sessions SET status='closed', closed_at=now(), closed_by=v_profile, closing_cash=0
+   WHERE opened_by = v_profile AND status='open';
   INSERT INTO pos_sessions (opened_by, opening_cash, status)
-    VALUES (v_profile, 0, 'closed') RETURNING id INTO v_session;
+    VALUES (v_profile, 0, 'open') RETURNING id INTO v_session;
 
   SELECT id INTO v_cat FROM categories WHERE deleted_at IS NULL LIMIT 1;
   INSERT INTO products (sku, name, category_id, retail_price, cost_price, unit, current_stock)
@@ -140,7 +143,7 @@ END $$;
 
 -- T7 : fire v4 CRÉATION dine_in SANS table → P0011 table_required_for_dine_in.
 DO $$ BEGIN
-  PERFORM fire_counter_order_v14(
+  PERFORM fire_counter_order_v15(
     gen_random_uuid(), current_setting('d25.session')::uuid,
     jsonb_build_array(jsonb_build_object('product_id', current_setting('d25.prod'), 'quantity', 1, 'unit_price', 30000)),
     NULL, NULL, 'dine_in'::order_type, NULL);
@@ -153,7 +156,7 @@ END $$;
 
 -- T8 : fire v4 CRÉATION dine_in AVEC table → OK, table posée sur la commande.
 DO $$ DECLARE v_res JSONB; BEGIN
-  v_res := fire_counter_order_v14(
+  v_res := fire_counter_order_v15(
     gen_random_uuid(), current_setting('d25.session')::uuid,
     jsonb_build_array(jsonb_build_object('product_id', current_setting('d25.prod'), 'quantity', 1, 'unit_price', 30000)),
     NULL, 'TST-TRF-A', 'dine_in'::order_type, NULL);
@@ -167,7 +170,7 @@ END $$;
 
 -- T9 : fire v4 take_out sans table → toujours accepté (non-régression).
 DO $$ DECLARE v_res JSONB; BEGIN
-  v_res := fire_counter_order_v14(
+  v_res := fire_counter_order_v15(
     gen_random_uuid(), current_setting('d25.session')::uuid,
     jsonb_build_array(jsonb_build_object('product_id', current_setting('d25.prod'), 'quantity', 1, 'unit_price', 30000)),
     NULL, NULL, 'take_out'::order_type, NULL);
@@ -179,7 +182,7 @@ END $$;
 -- T10 : fire v4 APPEND (p_order_id de T8) → audit order.fire_appended écrit
 --       (le « adding order » du KOT devient un fait DB), et pas de re-garde table.
 DO $$ DECLARE v_res JSONB; BEGIN
-  v_res := fire_counter_order_v14(
+  v_res := fire_counter_order_v15(
     gen_random_uuid(), current_setting('d25.session')::uuid,
     jsonb_build_array(jsonb_build_object('product_id', current_setting('d25.prod'), 'quantity', 2, 'unit_price', 30000)),
     current_setting('d25.o8')::uuid, NULL, 'dine_in'::order_type, NULL);
