@@ -10895,7 +10895,7 @@ export type Database = {
         Returns: string
       }
       record_kitchen_production_v3: { Args: { p_request: Json }; Returns: Json }
-      record_pin_failure_v1: {
+      record_pin_failure_v2: {
         Args: { p_source?: string; p_user_id: string }
         Returns: Json
       }

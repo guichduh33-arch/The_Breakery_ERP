@@ -1,5 +1,5 @@
 -- supabase/tests/pin_lockout.test.sql
--- S38 Wave A Task A3 (SEC-06) — _verify_pin_with_lockout + record_pin_failure_v1 + gate P0004.
+-- S38 Wave A Task A3 (SEC-06) — _verify_pin_with_lockout + record_pin_failure (v2, politique configurable) + gate P0004.
 -- Exécuter via MCP execute_sql (BEGIN..ROLLBACK).
 --
 -- Les refus métier JSON conservent désormais les compteurs. Ce fichier garde
@@ -24,6 +24,8 @@ BEGIN
      SET pin_hash = extensions.crypt('424242', extensions.gen_salt('bf')),
          failed_login_attempts = 0, locked_until = NULL
    WHERE id = v_prof;
+  -- T1 à T6 supposent la politique par défaut (5 échecs, 15 minutes).
+  UPDATE business_config SET pin_max_failed = 5, pin_lockout_minutes = 15 WHERE id = 1;
 
   -- S77 (D-7) : clôture transactionnelle d'une éventuelle session ouverte
   -- fuitée pour ce profil (annulée par le ROLLBACK final).
@@ -106,23 +108,29 @@ SELECT throws_ok(
 SELECT is(
   (SELECT has_function_privilege('authenticated', 'public._verify_pin_with_lockout(uuid, text)', 'EXECUTE')
        OR has_function_privilege('anon', 'public._verify_pin_with_lockout(uuid, text)', 'EXECUTE')
-       OR has_function_privilege('authenticated', 'public.record_pin_failure_v1(uuid, text)', 'EXECUTE')
-       OR has_function_privilege('anon', 'public.record_pin_failure_v1(uuid, text)', 'EXECUTE')),
-  false, 'T7 helper + record_pin_failure_v1 revoked from authenticated and anon');
+       OR has_function_privilege('authenticated', 'public.record_pin_failure_v2(uuid, text)', 'EXECUTE')
+       OR has_function_privilege('anon', 'public.record_pin_failure_v2(uuid, text)', 'EXECUTE')),
+  false, 'T7 helper + record_pin_failure_v2 revoked from authenticated and anon');
 
--- T8 : record_pin_failure_v1 — comptage transaction séparée (chemin EF) : 5 appels → locked
+-- T8 : record_pin_failure_v2 suit la politique du propriétaire (lot antifraude 2) :
+-- avec pin_max_failed = 3, le 2e échec ne verrouille pas, le 3e verrouille.
 DO $$
-DECLARE i INT; v_r JSONB;
+DECLARE i INT; v_r JSONB; v_second JSONB;
 BEGIN
+  UPDATE business_config SET pin_max_failed = 3, pin_lockout_minutes = 20 WHERE id = 1;
   UPDATE user_profiles SET failed_login_attempts = 0, locked_until = NULL
    WHERE id = current_setting('breakery.v_prof')::uuid;
-  FOR i IN 1..5 LOOP
-    v_r := record_pin_failure_v1(current_setting('breakery.v_prof')::uuid, 'process-payment');
+  FOR i IN 1..3 LOOP
+    v_r := record_pin_failure_v2(current_setting('breakery.v_prof')::uuid, 'process-payment');
+    IF i = 2 THEN v_second := v_r; END IF;
   END LOOP;
   PERFORM set_config('breakery.t8_ok',
-    ((v_r->>'locked')::boolean = true AND (v_r->>'attempts')::int = 5)::text, true);
+    ((v_second->>'locked')::boolean = false
+     AND (v_r->>'locked')::boolean = true AND (v_r->>'attempts')::int = 3
+     AND (SELECT locked_until > now() + interval '19 minutes' FROM user_profiles
+           WHERE id = current_setting('breakery.v_prof')::uuid))::text, true);
 END $$;
-SELECT is(current_setting('breakery.t8_ok'), 'true', 'T8 record_pin_failure_v1 locks at 5th failure');
+SELECT is(current_setting('breakery.t8_ok'), 'true', 'T8 record_pin_failure_v2 locks at the configured failure count and duration');
 
 -- T9/T10 : non-régression happy path — caller débloqué, bon PIN → zreport signé
 DO $$ DECLARE v_res JSONB;

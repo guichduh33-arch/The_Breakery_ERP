@@ -46,21 +46,27 @@ INSERT INTO vis_results(tap) SELECT ok(NOT has_function_privilege('anon','public
 INSERT INTO vis_results(tap) SELECT ok(NOT has_function_privilege('anon','public.can_view_statements_v1()','EXECUTE'),
  'anon cannot execute can_view_statements_v1');
 
--- Les huit règles restent restrictives et évaluent leur fonction une fois par requête.
+-- Les sept règles restent restrictives et évaluent leur fonction une fois par requête.
 INSERT INTO vis_results(tap) SELECT is((SELECT count(*) FROM pg_policies
  WHERE permissive='RESTRICTIVE' AND cmd='SELECT' AND qual ~ '^\(\s*SELECT\s' AND (
   (policyname IN('confidentiality_stock_movements','confidentiality_display_stock',
-    'confidentiality_display_movements','count_items_owner_only') AND qual ~ 'can_view_stock_v2\(\)')
+    'confidentiality_display_movements') AND qual ~ 'can_view_stock_v2\(\)')
   OR (policyname IN('confidentiality_audit_logs','confidentiality_pos_events','confidentiality_notifications')
     AND qual ~ 'has_permission\(auth\.uid\(\), ''reports\.audit\.read''')
   OR (policyname='confidentiality_zreports' AND qual ~ 'can_view_statements_v1\(\)'))),
- 8::bigint,'The eight confidential policies read a permission through an InitPlan');
+ 7::bigint,'The seven confidential policies read a permission through an InitPlan');
 INSERT INTO vis_results(tap) SELECT is((SELECT count(*) FROM pg_policies
  WHERE qual ~ 'is_business_owner_v1|can_view_business_day_v2' AND policyname IN(
   'confidentiality_stock_movements','confidentiality_display_stock','confidentiality_display_movements',
-  'count_items_owner_only','confidentiality_audit_logs','confidentiality_pos_events',
+  'confidentiality_audit_logs','confidentiality_pos_events',
   'confidentiality_notifications','confidentiality_zreports')),0::bigint,
  'No confidential policy keeps the hard-coded owner test');
+-- Comptage à l'aveugle (ADR-038, lot antifraude 2) : l'attendu d'un comptage en
+-- cours reste au propriétaire ; la permission ne montre que les comptages clos.
+INSERT INTO vis_results(tap) SELECT ok((SELECT qual FROM pg_policies
+ WHERE tablename='inventory_count_items' AND policyname='count_items_owner_only' AND permissive='RESTRICTIVE')
+ ~ 'is_business_owner_v1\(\).*can_view_stock_v2\(\).*finalized',
+ 'Count lines: owner always, permission holders only once the count is closed');
 INSERT INTO vis_results(tap) SELECT ok((SELECT qual FROM pg_policies
  WHERE tablename='audit_logs' AND policyname='admin_read') ~ 'reports\.audit\.read'
  AND (SELECT qual FROM pg_policies WHERE tablename='audit_logs' AND policyname='admin_read') !~ 'get_current_role',
