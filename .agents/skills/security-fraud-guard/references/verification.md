@@ -61,7 +61,8 @@ Lancer une section quand un trou est suspecté. Chaque ligne est un SQL ou un gr
   vérifier ses grants (le clone ne copie jamais `rbac.manage`) et l'audit `role.created`.
 - [ ] **Lockout & rate-limit couvrent tous les chemins d'auth** : `auth-verify-pin` les
   applique, aucun chemin alternatif (kiosk, RPC PIN-in-arg) ne les contourne. Rappel
-  Pattern 11 : le chemin RPC code un 5/15 en dur, désynchronisé du réglage.
+  Pattern 11 : le chemin RPC lit le même réglage que la connexion depuis le lot
+  antifraude 2 (2026-12-05) ; vérifier qu'aucune nouvelle version ne recode un seuil.
 - [ ] **La durée de session est bornée par rôle** : `roles.session_timeout_minutes` renseigné
   (bornes 5..480, CASHIER court) et `useIdleTimeout` monté dans POS et BO. L'édition vit dans
   la fiche rôle (ADR-031), plus dans la page Security des réglages.
@@ -212,7 +213,8 @@ Audit
 Auth / PIN / rate-limit / session
   supabase/functions/auth-verify-pin/index.ts   # bcrypt, lockout configurable, JWT
   supabase/functions/_shared/{idempotency.ts,rate-limit.ts,cors.ts}
-  20260622000010_create_verify_pin_with_lockout_helper.sql   # chemin RPC (5/15 EN DUR)
+  20260622000010_create_verify_pin_with_lockout_helper.sql   # chemin RPC (helper d'origine)
+  20261205000005_antifraud_lot2_droits_directs.sql   # chemin RPC sur le réglage configurable
   *pin_policy*.sql   20260523000010..012_*rate_limit*.sql   20260523000020 (session timeout)
   packages/utils/src/pin-strength.ts   packages/ui/src/hooks/useIdleTimeout.ts
 
