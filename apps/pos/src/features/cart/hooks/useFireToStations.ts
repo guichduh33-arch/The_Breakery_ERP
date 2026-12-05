@@ -1,6 +1,6 @@
 // apps/pos/src/features/cart/hooks/useFireToStations.ts
 // Session 34 — real per-station prep-ticket printing.
-// Session 43 — P0-3 : persist the order via fire_counter_order_v13 BEFORE
+// Session 43 — P0-3 : persist the order via fire_counter_order_v14 BEFORE
 // printing. The DB is the source of truth — a print failure no longer leaves
 // items "unsent" (re-firing them would duplicate the DB lines).
 import { beginOrderSend, finishOrderSend } from '@/stores/orderSendGuard';
@@ -58,7 +58,7 @@ export interface FireContext {
   /**
    * S43 P0-3 — post-payment auto-fire (usePaymentFlowLogic): the order ALREADY
    * exists in the DB — created server-side by complete_order_with_payment_v33
-   * (direct pay) or just paid via pay_existing_order_v26 (pickup / fired order).
+   * (direct pay) or just paid via pay_existing_order_v27 (pickup / fired order).
    * Persisting here would mint an orphan `pending_payment` order (direct pay)
    * or append against a PAID order → P0002 (pickup). When true: skip the RPC
    * and setPickedUpOrderId, just seal (markLocked+markPrinted) and print per
@@ -174,7 +174,7 @@ export function useFireToStations(): UseFireToStationsResult {
       const tableNo =
         saved?.tableNumber ?? tableNumber ?? useCartStore.getState().cart.tableNumber ?? undefined;
 
-      // 2. P0-3 — persist FIRST via fire_counter_order_v13. ALL unprinted
+      // 2. P0-3 — persist FIRST via fire_counter_order_v14. ALL unprinted
       //    non-cancelled items go to the RPC, including station-'none' ones:
       //    they must exist on the DB order for payment, even though they
       //    print nowhere. Skipped in printOnly mode (post-payment auto-fire):
@@ -209,6 +209,12 @@ export function useFireToStations(): UseFireToStationsResult {
           // un APPEND : même identité bus (root_client_uuid + numéro L-),
           // intent séparé (sa propre clé d'idempotence RPC).
           if ((ctx?.forceOffline || isOfflineMode()) && existingOrderId === null) {
+            // Lot antifraude 1 (2026-12-05) : une remise exige un jeton émis en
+            // ligne après le PIN manager. Le rejeu hors ligne la refuse
+            // (fire_counter_order) : on ne met pas en file un envoi remisé.
+            if (toPersist.some((i) => i.discount)) {
+              throw new Error('Line discounts unavailable offline — remove them before sending');
+            }
             const stationByProductId = await getStationMap(queryClient).catch(
               (): Record<string, string[]> => ({}),
             );
@@ -216,7 +222,6 @@ export function useFireToStations(): UseFireToStationsResult {
             const intentUuid = fireClientUuidRef.current;
             const rootUuid = offlineOrder?.clientUuid ?? intentUuid;
             const localNumber = offlineOrder?.localNumber ?? nextLocalOrderNumber();
-            const fireAuthorizer = toPersist.find((i) => i.discount?.authorized_by)?.discount?.authorized_by;
 
             // 1. Outbox durable D'ABORD — si l'écriture échoue, rien n'est
             //    scellé et le fire reste re-tentable (comme un échec RPC).
@@ -237,9 +242,7 @@ export function useFireToStations(): UseFireToStationsResult {
                 unit_price: i.unit_price,
                 modifiers: i.modifiers,
                 ...(i.combo_components ? { combo_components: i.combo_components } : {}),
-                ...(i.discount ? { discount_amount: i.discount.amount } : {}),
               })),
-              ...(fireAuthorizer ? { discount_authorized_by: fireAuthorizer } : {}),
             });
 
             // 2. Publish bus (best effort — l'intent est durable ; un hub qui
@@ -321,7 +324,7 @@ export function useFireToStations(): UseFireToStationsResult {
             const currentAuth = useAuthStore.getState();
             if ((currentAuth.user?.id ?? '') !== actorId || (currentAuth.sessionToken ?? null) !== actorToken
               || useShiftStore.getState().current?.id !== sessionId) throw new Error('Your session changed — resume the saved order send');
-            const { data, error } = await supabase.rpc('fire_counter_order_v13', attempt.args);
+            const { data, error } = await supabase.rpc('fire_counter_order_v14', attempt.args);
             if (error) {
               if (!saved && isDefiniteFireRefusal(error)) clearCounterFire();
               throw Object.assign(new Error(error.message), { details: error });
@@ -421,7 +424,7 @@ export function useFireToStations(): UseFireToStationsResult {
           const printer = printersMap?.get(role);
 
           // Build the identifier: caller-supplied order_number if known, else
-          // the REAL order number minted by fire_counter_order_v13 (always
+          // the REAL order number minted by fire_counter_order_v14 (always
           // caller-supplied in printOnly mode — nothing was persisted here).
           const orderLabel = orderNumber ?? persistedOrderNumber ?? '';
 

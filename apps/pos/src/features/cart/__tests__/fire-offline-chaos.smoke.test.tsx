@@ -201,6 +201,34 @@ describe('offline fire chaos (spec 006x lot 5)', () => {
     expect(useCartStore.getState().offlineOrder?.clientUuid).toBe(root!.root_client_uuid);
   });
 
+  // Lot antifraude 1 (2026-12-05) : pas de jeton PIN manager hors ligne, donc
+  // pas de remise de ligne mise en file (le rejeu serveur la refuserait).
+  it('refuses a discounted line offline: nothing queued, sealed or published', async () => {
+    useCartStore.setState((s) => ({
+      cart: {
+        ...s.cart,
+        items: [{
+          id: 'l1', product_id: 'p-barista', name: 'Latte', unit_price: 30_000, quantity: 1, modifiers: [],
+          discount: { type: 'fixed_amount', value: 5_000, amount: 5_000, reason: 'regular customer', authorized_by: 'mgr-1' },
+        }],
+      },
+    }));
+
+    const { useFireToStations } = await import('../hooks/useFireToStations');
+    const { result } = renderHook(() => useFireToStations(), { wrapper });
+
+    await act(async () => {
+      await expect(result.current.mutation.mutateAsync(undefined)).rejects.toThrow(
+        'Line discounts unavailable offline — remove them before sending',
+      );
+    });
+
+    expect(await getPendingIntents()).toEqual([]);
+    expect(publishMock).not.toHaveBeenCalled();
+    expect(useCartStore.getState().lockedItemIds).toEqual([]);
+    expect(useCartStore.getState().offlineOrder).toBeNull();
+  });
+
   it('outbox write failure: nothing is sealed, the fire stays retryable', async () => {
     outboxChaos.failEnqueue = true;
 

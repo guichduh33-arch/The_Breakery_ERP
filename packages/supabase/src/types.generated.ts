@@ -8269,7 +8269,7 @@ export type Database = {
         Args: { p_count_id: string; p_idempotency_key?: string }
         Returns: Json
       }
-      fire_counter_order_v13: {
+      fire_counter_order_v14: {
         Args: {
           p_client_uuid: string
           p_customer_id?: string
@@ -8780,7 +8780,7 @@ export type Database = {
         }
         Returns: Json
       }
-      pay_existing_order_v26: {
+      pay_existing_order_v27: {
         Args: {
           p_customer_id?: string
           p_discount_amount?: number

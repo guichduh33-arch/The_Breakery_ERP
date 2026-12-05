@@ -2,7 +2,8 @@
 -- ADR-013 Lot 2 D9 — pay_existing_order_v20 : la remise money-path exige un nonce
 -- discount_authorizations à usage unique (miroir complete_order_v19). Le gate
 -- permission-only « nu » (S37, trou E1) est clos : un autorisateur valide SANS
--- nonce est désormais REFUSÉ (P0003). Bypass au replay offline (p_offline_replay).
+-- nonce est désormais REFUSÉ (P0003). Au rejeu hors ligne, la remise est refusée
+-- (lot antifraude 1, 2026-12-05) : p_offline_replay ne remplace plus le nonce.
 -- Exécuter via MCP execute_sql (BEGIN..ROLLBACK).
 BEGIN;
 SELECT plan(7);
@@ -77,7 +78,7 @@ END $$;
 
 -- T1 : discount > 0 sans authorizer → P0014 (ADR-013 Lot 3 : ERRCODE dédié, ex-P0001)
 SELECT throws_ok(
-  $$ SELECT pay_existing_order_v26(
+  $$ SELECT pay_existing_order_v27(
        p_order_id := current_setting('breakery.v_o1')::uuid,
        p_payment := jsonb_build_object('method','cash','amount',17000,'cash_received',17000),
        p_discount_amount := 3000, p_idempotency_key := gen_random_uuid()) $$,
@@ -85,7 +86,7 @@ SELECT throws_ok(
 
 -- T2 : authorizer sans sales.discount → P0003
 SELECT throws_ok(
-  $$ SELECT pay_existing_order_v26(
+  $$ SELECT pay_existing_order_v27(
        p_order_id := current_setting('breakery.v_o2')::uuid,
        p_payment := jsonb_build_object('method','cash','amount',17000,'cash_received',17000),
        p_discount_amount := 3000,
@@ -94,7 +95,7 @@ SELECT throws_ok(
 
 -- T3 : authorizer VALIDE mais AUCUN nonce (E1 clos) → P0003 'Invalid manager PIN'
 SELECT throws_ok(
-  $$ SELECT pay_existing_order_v26(
+  $$ SELECT pay_existing_order_v27(
        p_order_id := current_setting('breakery.v_o3')::uuid,
        p_payment := jsonb_build_object('method','cash','amount',17000,'cash_received',17000),
        p_discount_amount := 3000,
@@ -105,7 +106,7 @@ SELECT throws_ok(
 -- T4 : nonce valide → succès + total réel + audit pin_gated=true + nonce consommé.
 DO $$ DECLARE v_res JSONB; v_audit INT; v_consumed TIMESTAMPTZ;
 BEGIN
-  v_res := pay_existing_order_v26(
+  v_res := pay_existing_order_v27(
     p_order_id := current_setting('breakery.v_o4')::uuid,
     p_payment := jsonb_build_object('method','cash','amount',17000,'cash_received',20000,'change_given',3000),
     p_discount_amount := 3000,
@@ -126,19 +127,24 @@ SELECT is(current_setting('breakery.t4_ok'), 'true', 'T4 nonce valide → succè
 SELECT is(current_setting('breakery.t4_audit'), 'true', 'T5 audit order.discount_applied pin_gated=true');
 SELECT is(current_setting('breakery.t4_consumed'), 'true', 'T6 nonce consommé (consumed_at renseigné)');
 
--- T7 : offline_replay bypass — discount SANS nonce mais p_offline_replay=true → succès.
-DO $$ DECLARE v_res JSONB;
+-- T7 : lot antifraude 1 (2026-12-05) — discount SANS nonce sous
+-- p_offline_replay=true → refus 23514 (le drapeau ne remplace plus le nonce).
+DO $$ DECLARE v_res JSONB; v_refused BOOLEAN := false;
 BEGIN
-  v_res := pay_existing_order_v26(
+  BEGIN
+  v_res := pay_existing_order_v27(
     p_order_id := current_setting('breakery.v_o5')::uuid,
     p_payment := jsonb_build_object('method','cash','amount',17000,'cash_received',17000),
     p_discount_amount := 3000,
     p_discount_reason := 'pgTAP T7 offline',
     p_discount_authorized_by := current_setting('breakery.v_mgr')::uuid,
     p_offline_replay := true, p_idempotency_key := gen_random_uuid());
-  PERFORM set_config('breakery.t7_ok', ((v_res->>'total')::numeric = 17000)::text, true);
+  EXCEPTION WHEN SQLSTATE '23514' THEN
+    v_refused := SQLERRM = 'discount_unavailable_offline';
+  END;
+  PERFORM set_config('breakery.t7_ok', v_refused::text, true);
 END $$;
-SELECT is(current_setting('breakery.t7_ok'), 'true', 'T7 offline_replay bypass le nonce → succès');
+SELECT is(current_setting('breakery.t7_ok'), 'true', 'T7 offline_replay ne remplace pas le nonce → refus');
 
 SELECT * FROM finish();
 ROLLBACK;
