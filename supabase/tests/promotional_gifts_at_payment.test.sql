@@ -232,11 +232,13 @@ BEGIN
     SELECT limited_profile,code,code='payments.process','Payment-only transactional fixture' FROM public.permissions;
   PERFORM set_config('request.jwt.claim.sub',limited_auth::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',limited_auth)::text,true);
+  -- Lot antifraude 1 : en ligne, l'encaissement exige une session ouverte de l'appelant.
+  INSERT INTO public.pos_sessions(opened_by, opening_cash, status) VALUES(limited_profile, 0, 'open') RETURNING id INTO shift;
   key:=gen_random_uuid();
-  result:=public.pay_existing_order_v27((fired->>'order_id')::uuid,payment,p_idempotency_key:=key);
+  result:=public.pay_existing_order_v27((fired->>'order_id')::uuid,payment,p_idempotency_key:=key,p_session_id:=shift);
   INSERT INTO gift_checks VALUES('payment-only operator can still pay an existing order',
     result->'order_snapshot'->>'order_id'=fired->>'order_id');
-  replay:=public.pay_existing_order_v27((fired->>'order_id')::uuid,payment,p_idempotency_key:=key);
+  replay:=public.pay_existing_order_v27((fired->>'order_id')::uuid,payment,p_idempotency_key:=key,p_session_id:=shift);
   INSERT INTO gift_checks VALUES('payment-only operator can replay the confirmed payment',
     (replay->>'idempotent_replay')::boolean AND replay->'order_snapshot'=result->'order_snapshot');
   refused:=false;
