@@ -31,6 +31,7 @@ export const ORDER_HISTORY_LABELS: Readonly<Record<string, string>> = {
   'order.fire_appended': 'Items added at POS',
   'order.tablet_appended': 'Items added from tablet',
   'order.offline_fire_replayed': 'Offline items synchronized',
+  'order.offline_replay_foreign_session': 'Offline payment on a closed or other shift',
   'order.item.add': 'Item added',
   'order.item.update_qty': 'Item quantity changed',
   'order.item.remove': 'Item removed',
