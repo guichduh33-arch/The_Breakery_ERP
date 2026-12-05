@@ -214,6 +214,6 @@ Le travail : rendre chacun de ces gestes indélébile et exiger un second acteur
     `supabase/functions/auth-verify-pin/index.ts`). Jeton de session : UUIDv4 côté client,
     SHA-256 dans `user_sessions.session_token_hash` ; timeout d'inactivité par rôle via
     `useIdleTimeout` + `roles.session_timeout_minutes` (édité dans la fiche rôle, ADR-031).
-    ⚠️ **Divergence connue, à traiter comme un finding** : la politique configurable ne vaut
-    que pour le chemin EF ; le helper SQL `_verify_pin_with_lockout` (`20260622000010`), qui
-    couvre les RPC prenant le PIN en argument, code **5/15 en dur**.
+    Le helper SQL `_verify_pin_with_lockout`, qui couvre les RPC prenant le PIN en argument,
+    codait 5/15 en dur jusqu'au lot antifraude 2 (`20261205000005`, 2026-12-05) : il lit
+    depuis le même réglage que la connexion, via la famille `record_pin_failure`.
