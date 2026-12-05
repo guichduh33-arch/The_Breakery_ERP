@@ -37,7 +37,7 @@ export function useSubmitExpense() {
 
   const mutation = useMutation<SubmitResult, Error, { id: string }>({
     mutationFn: async ({ id }) => {
-      const { data, error } = await supabase.rpc('submit_expense_v3', {
+      const { data, error } = await supabase.rpc('submit_expense_v4', {
         p_expense_id: id,
         p_idempotency_key: idempotencyKey.current,
       });

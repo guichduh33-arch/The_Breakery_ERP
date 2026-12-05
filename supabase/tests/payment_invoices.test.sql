@@ -7,7 +7,9 @@ CREATE TEMP TABLE iv_actor(kind text PRIMARY KEY,auth_id uuid,profile_id uuid);
 INSERT INTO iv_actor SELECT k,gen_random_uuid(),gen_random_uuid() FROM unnest(ARRAY['owner','payer','stranger']) k;
 INSERT INTO auth.users(id) SELECT auth_id FROM iv_actor;
 INSERT INTO user_profiles(id,auth_user_id,role_code,employee_code,full_name,pin_hash,is_active)
- SELECT profile_id,auth_id,'CASHIER','IV-'||left(profile_id::text,8),'Invoice fixture '||kind,hash_pin('285741'),true FROM iv_actor;
+ SELECT profile_id,auth_id,CASE WHEN kind='owner' THEN 'SUPER_ADMIN' ELSE 'CASHIER' END,'IV-'||left(profile_id::text,8),'Invoice fixture '||kind,hash_pin('285741'),true FROM iv_actor;
+-- ADR-055 règle 4 : l'approbation d'office sans étape est réservée au SUPER_ADMIN ;
+-- les surcharges ci-dessous bornent quand même ses droits de dépense et d'achat.
 INSERT INTO user_permission_overrides(user_profile_id,permission_code,is_granted,reason)
  SELECT a.profile_id,p.code,CASE WHEN a.kind='owner' THEN p.code IN ('expenses.create','expenses.read','purchasing.po.create','purchasing.po.read','purchasing.po.pay')
  WHEN a.kind='payer' THEN p.code IN ('expenses.pay','expenses.read') ELSE false END,'Invoice fixture'
@@ -37,7 +39,7 @@ GRANT SELECT ON iv_actor TO authenticated;
 GRANT SELECT,INSERT,UPDATE ON iv_vars TO authenticated;
 DO $$ BEGIN PERFORM pg_temp.authenticate_pin((SELECT auth_id FROM iv_actor WHERE kind='owner')); END $$;
 SET LOCAL ROLE authenticated;
-SELECT throws_ok($q$SELECT submit_expense_v3((SELECT id FROM iv_vars WHERE k='cash'))$q$,'22023','invoice_required_before_approval',
+SELECT throws_ok($q$SELECT submit_expense_v4((SELECT id FROM iv_vars WHERE k='cash'))$q$,'22023','invoice_required_before_approval',
  'cash auto-approval refuses missing invoice');
 SELECT is((SELECT status FROM expenses WHERE id=(SELECT id FROM iv_vars WHERE k='cash')),'draft','failed cash validation leaves draft');
 SELECT throws_ok($q$SELECT set_po_invoice_v2((SELECT id FROM iv_vars WHERE k='po'),(SELECT path FROM iv_vars WHERE k='attach'),NULL,
@@ -79,10 +81,10 @@ INSERT INTO storage.objects(bucket_id,name,owner_id,metadata)
 UPDATE expenses e SET receipt_url=o.name FROM storage.objects o WHERE o.bucket_id='expense-receipts'
  AND o.name LIKE 'expenses/'||e.id||'/%' AND e.id IN (SELECT id FROM iv_vars WHERE k IN ('cash','legacy','submitted'));
 SET LOCAL ROLE authenticated;
-SELECT lives_ok($q$SELECT submit_expense_v3((SELECT id FROM iv_vars WHERE k='cash'))$q$,'valid JPEG allows cash auto-approval');
-SELECT throws_ok($q$SELECT submit_expense_v3((SELECT id FROM iv_vars WHERE k='legacy'))$q$,
+SELECT lives_ok($q$SELECT submit_expense_v4((SELECT id FROM iv_vars WHERE k='cash'))$q$,'valid JPEG allows cash auto-approval');
+SELECT throws_ok($q$SELECT submit_expense_v4((SELECT id FROM iv_vars WHERE k='legacy'))$q$,
  '22023','invoice_required_before_approval','PNG remains readable but does not justify new cash validation');
-SELECT lives_ok($q$SELECT submit_expense_v3((SELECT id FROM iv_vars WHERE k='transfer'))$q$,'transfer expense can be validated before invoice');
+SELECT lives_ok($q$SELECT submit_expense_v4((SELECT id FROM iv_vars WHERE k='transfer'))$q$,'transfer expense can be validated before invoice');
 RESET ROLE;
 DO $$ BEGIN PERFORM pg_temp.authenticate_pin((SELECT auth_id FROM iv_actor WHERE kind='payer')); END $$;
 SET LOCAL ROLE authenticated;

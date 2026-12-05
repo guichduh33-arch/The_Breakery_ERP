@@ -2,9 +2,9 @@
 -- Session 28 / Wave 4.A — pgTAP suite for Expense Governance (18 asserts T1-T18)
 --
 -- Tests cover:
---   T1  : submit_expense_v3 amount=50k → auto_approved=true
---   T2  : submit_expense_v3 amount=500k → snapshot has 1 step
---   T3  : submit_expense_v3 amount=2M → snapshot has 2 steps
+--   T1  : submit_expense_v4 amount=50k par le SUPER_ADMIN → auto_approved=true
+--   T2  : submit_expense_v4 amount=500k → snapshot has 1 step
+--   T3  : submit_expense_v4 amount=2M → snapshot has 2 steps
 --   T4  : approve_expense_v2 by created_by → P0001 sod_creator_block
 --   T5  : approve_expense_v2 by CASHIER → 42501 perm gate
 --   T6  : after step 1 by SUPER_ADMIN → current_approval_step=1
@@ -78,16 +78,19 @@ VALUES
    2000000, 0, 'transfer', 'T3 2-step', CURRENT_DATE,
    (SELECT id FROM user_profiles WHERE auth_user_id = '00000000-0000-0000-0000-000000000004' LIMIT 1), 'draft', pg_temp.expense_term_fixture('aaaaaaaa-0000-0000-0000-000000000001', 'T3 2-step'));
 
-SELECT submit_expense_v3('eeeeeeee-0000-0000-0000-000000000001');
-SELECT submit_expense_v3('eeeeeeee-0000-0000-0000-000000000002');
-SELECT submit_expense_v3('eeeeeeee-0000-0000-0000-000000000003');
+-- ADR-055 règle 4 : l'approbation d'office sous 100k est réservée au SUPER_ADMIN.
+SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000001"}';
+SELECT submit_expense_v4('eeeeeeee-0000-0000-0000-000000000001');
+SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
+SELECT submit_expense_v4('eeeeeeee-0000-0000-0000-000000000002');
+SELECT submit_expense_v4('eeeeeeee-0000-0000-0000-000000000003');
 
 -- Approve T3 step 1 ONLY as EMP000 (SUPER_ADMIN) — step 2 left pending for T6/T7/T8
 SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000001"}';
 SELECT approve_expense_v5('eeeeeeee-0000-0000-0000-000000000003', '123456');
 
 -- Category-specific threshold [100k, 1M) 2 steps (used by T9/T11/T15/T17)
-SELECT set_expense_threshold_v3(
+SELECT set_expense_threshold_v4(
   NULL, 'aaaaaaaa-0000-0000-0000-000000000001', 100000, 1000000,
   '[{"role_codes":["MANAGER","ADMIN","SUPER_ADMIN"],"label":"Manager approval"},
     {"role_codes":["ADMIN","SUPER_ADMIN"],"label":"Owner approval"}]'::jsonb
@@ -100,7 +103,7 @@ INSERT INTO expenses (id, expense_number, category_id, amount, vat_amount, payme
 VALUES ('eeeeeeee-0000-0000-0000-000000000011', 'EXP-GOV28-011', 'aaaaaaaa-0000-0000-0000-000000000001',
         500000, 0, 'transfer', 'T11', CURRENT_DATE,
         (SELECT id FROM user_profiles WHERE auth_user_id = '00000000-0000-0000-0000-000000000004' LIMIT 1), 'draft', pg_temp.expense_term_fixture('aaaaaaaa-0000-0000-0000-000000000001', 'T11'));
-SELECT submit_expense_v3('eeeeeeee-0000-0000-0000-000000000011');
+SELECT submit_expense_v4('eeeeeeee-0000-0000-0000-000000000011');
 
 -- T15: 100k boundary inclusive lower in T_GOV28_CAT
 INSERT INTO expenses (id, expense_number, category_id, amount, vat_amount, payment_method,
@@ -108,7 +111,7 @@ INSERT INTO expenses (id, expense_number, category_id, amount, vat_amount, payme
 VALUES ('eeeeeeee-0000-0000-0000-000000000015', 'EXP-GOV28-015', 'aaaaaaaa-0000-0000-0000-000000000001',
         100000, 0, 'transfer', 'T15', CURRENT_DATE,
         (SELECT id FROM user_profiles WHERE auth_user_id = '00000000-0000-0000-0000-000000000004' LIMIT 1), 'draft', pg_temp.expense_term_fixture('aaaaaaaa-0000-0000-0000-000000000001', 'T15'));
-SELECT submit_expense_v3('eeeeeeee-0000-0000-0000-000000000015');
+SELECT submit_expense_v4('eeeeeeee-0000-0000-0000-000000000015');
 
 -- T16: legacy NULL snapshot (pre-S28 row inserted directly as submitted)
 INSERT INTO expenses (id, expense_number, category_id, amount, vat_amount, payment_method,
@@ -193,7 +196,7 @@ SELECT is(
 -- T9: overlapping NULL-category range [50k, 200k) conflicts with existing [0, 100k)
 SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000001"}';
 SELECT throws_ok(
-  $$ SELECT set_expense_threshold_v3(NULL, NULL, 50000, 200000, '[]'::jsonb) $$,
+  $$ SELECT set_expense_threshold_v4(NULL, NULL, 50000, 200000, '[]'::jsonb) $$,
   'P0002', NULL,
   'T9 : overlapping NULL-category range → P0002 threshold_overlap'
 );
@@ -201,7 +204,7 @@ SELECT throws_ok(
 -- T10: MANAGER missing expenses.thresholds.write
 SET LOCAL "request.jwt.claims" = '{"sub":"00000000-0000-0000-0000-000000000004"}';
 SELECT throws_ok(
-  $$ SELECT set_expense_threshold_v3(NULL, NULL, 10000000, 20000000, '[]'::jsonb) $$,
+  $$ SELECT set_expense_threshold_v4(NULL, NULL, 10000000, 20000000, '[]'::jsonb) $$,
   '42501', NULL,
   'T10 : MANAGER missing expenses.thresholds.write → 42501'
 );
@@ -305,8 +308,8 @@ SELECT ok(
 SELECT is(
   (SELECT bool_and(NOT has_function_privilege('anon', oid, 'EXECUTE'))
    FROM pg_proc
-   WHERE proname IN ('submit_expense_v3', 'approve_expense_v5',
-                     'set_expense_threshold_v3', 'delete_expense_threshold_v2')),
+   WHERE proname IN ('submit_expense_v4', 'approve_expense_v5',
+                     'set_expense_threshold_v4', 'delete_expense_threshold_v2')),
   true,
   'T18 : anon REVOKEd on all 4 S28 RPCs (approve now v4)'
 );

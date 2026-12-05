@@ -105,8 +105,8 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('expenses — RPC cycle 
     });
     expect(replayId).toBe(expenseId);
 
-    // 3. Submit (admin). submit_expense_v3 — p_idempotency_key is optional.
-    const { error: sErr } = await sbAdm.rpc('submit_expense_v3', { p_expense_id: expenseId });
+    // 3. Submit (admin). submit_expense_v4 — p_idempotency_key is optional.
+    const { error: sErr } = await sbAdm.rpc('submit_expense_v4', { p_expense_id: expenseId });
     expect(sErr).toBeNull();
 
     // 4. Approve (manager EMP003 — approve_expense_v5 verifies the caller's own PIN).
@@ -168,7 +168,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('expenses — RPC cycle 
 
     await attachInvoice(sbAdm, expenseId);
 
-    await sbAdm.rpc('submit_expense_v3', { p_expense_id: expenseId });
+    await sbAdm.rpc('submit_expense_v4', { p_expense_id: expenseId });
 
     const { data: approveData } = await sbMgr.rpc('approve_expense_v5', {
       p_expense_id:  expenseId,

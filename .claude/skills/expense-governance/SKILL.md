@@ -82,6 +82,13 @@ Les règles d’CLAUDE.md restent applicables. Les liens ci-dessous sont conditi
    migration. Vérifier la version live avant de s'y fier, et partir du corps live
    (`pg_get_functiondef`), jamais du fichier de migration d'origine.
 
+9. **Palier sans étape : approbation d'office pour le SUPER_ADMIN seul** (ADR-055 règles 4
+   et 5, lot antifraude 4, 2026-12-05). `submit_expense` impose une étape « Manager
+   approval » à tout autre rôle quand le palier résolu n'a pas d'étape ; la trace est
+   `approver_required_by_policy` dans `expense.submitted`. `set_expense_threshold` refuse
+   un palier sans étape hors SUPER_ADMIN (`threshold_steps_required`, 42501). La prévision
+   BO de la chaîne suit le rôle de la personne qui soumet.
+
 ## Qualité de restitution
 
 Répondre d’abord au problème demandé. Distinguer fait observé, intention métier et hypothèse ; ancrer les constats dans le code lu ou le résultat mesuré. Un ancien relevé n’est pas une preuve actuelle. Donner impact, correction ou décision attendue, vérification effectuée et limite éventuelle ; ne pas remplir des rubriques sans résultat utile. Une consigne de skill n’élargit pas l’autorisation donnée par Mamat.

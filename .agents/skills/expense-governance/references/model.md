@@ -40,6 +40,8 @@ submit_expense                  approve_expense                  pay_expense
   ↓   NULLS LAST LIMIT 1          ↓ SOD block 1 (créateur)         ↓   synchro de caisse
   ↓ freeze snapshot JSONB         ↓   relâché pour SUPER_ADMIN     ↓ le cash sort du
   ↓ → steps=[] → auto-approve     ↓ SOD block 2 (UNIQUE approver)  ↓   coffre 1111
+  ↓   (SUPER_ADMIN seul, sinon    ↓                                ↓
+  ↓    1 étape imposée)           ↓                                ↓
   ↓ → steps>0  → 'submitted'      ↓ role gate (step.role_codes)    ↓   (EXPENSE_CASH_OUT)
   ↓ emit JE (auto-approve)        ↓ step=final → 'approved' + JE
   ↓ audit: expense.auto_approved  ↓ audit: expense.approved_step
@@ -54,7 +56,8 @@ submit_expense                  approve_expense                  pay_expense
 - `current_approval_step SMALLINT NOT NULL DEFAULT 0` — compteur 0-based. Égale
   `jsonb_array_length(snapshot)` quand approuvé.
 - `auto_approved BOOLEAN NOT NULL DEFAULT false` — true si `steps=[]` (montant sous le
-  seuil le plus bas).
+  seuil le plus bas) ET soumission par un SUPER_ADMIN, depuis le lot antifraude 4
+  (2026-12-05, ADR-055 règle 4).
 
 **`expense_approval_thresholds`** — configurable per-category
 - `category_id UUID NULL` (NULL = default global)
