@@ -46,7 +46,7 @@ SELECT throws_ok(format('SELECT public.hold_fired_order_v6(%L,%L)',order_id,gen_
 SELECT throws_ok(format('SELECT public.reopen_held_order_v11(%L,%L)',order_id,gen_random_uuid()),'P0001','no_open_shift','reopen session inexistante refuse') FROM tablet_fx;
 SELECT throws_ok(format('SELECT public.hold_fired_order_v6(%L)',order_id),'P0001','no_open_shift','hold sans session refuse') FROM tablet_fx;
 SELECT throws_ok(format('SELECT public.reopen_held_order_v11(%L)',order_id),'P0001','no_open_shift','reopen sans session refuse') FROM tablet_fx;
-SELECT throws_ok(format('SELECT public.fire_counter_order_v15(%L,%L,%L::jsonb,%L)',gen_random_uuid(),gen_random_uuid(),jsonb_build_array(jsonb_build_object('product_id',product_id,'quantity',1)),order_id),'P0002','Order not found or not appendable','append autre session refuse') FROM tablet_fx;
+SELECT throws_ok(format('SELECT public.fire_counter_order_v15(%L,%L,%L::jsonb,%L)',gen_random_uuid(),gen_random_uuid(),jsonb_build_array(jsonb_build_object('product_id',product_id,'quantity',1)),order_id),'P0001','no_open_shift','append autre session refuse') FROM tablet_fx;
 -- Une tablette non reprise n'a pas de session (le statut reste pending_payment).
 UPDATE public.orders SET session_id=NULL, is_held=false WHERE id=(SELECT order_id FROM tablet_fx);
 SELECT throws_ok(format('SELECT public.fire_counter_order_v15(%L,%L,%L::jsonb,%L)',gen_random_uuid(),session_id,jsonb_build_array(jsonb_build_object('product_id',product_id,'quantity',1)),order_id),'P0002','Order not found or not appendable','tablette non reprise refusee') FROM tablet_fx;

@@ -127,7 +127,9 @@ BEGIN
   -- T11 : en ligne, commande sur la session ouverte d'un autre → refus.
   own_session := gen_random_uuid();
   INSERT INTO pos_sessions(id, opened_by, opening_cash, status) VALUES (own_session, profile, 0, 'open');
-  envelope := fire_counter_order_v15(gen_random_uuid(), foreign_session, jsonb_build_array(line));
+  -- Depuis le lot 3, seul un rejeu hors ligne pose une commande sur la session d'un autre.
+  envelope := fire_counter_order_v15(gen_random_uuid(), foreign_session, jsonb_build_array(line),
+    p_tolerate_unsellable := true, p_offline_replay := true);
   v_order := (envelope->>'order_id')::uuid;
   SELECT SUM(line_total) INTO v_amount FROM order_items WHERE order_id = v_order;
   refused := false;

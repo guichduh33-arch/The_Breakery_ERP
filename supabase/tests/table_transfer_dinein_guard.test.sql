@@ -21,8 +21,11 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_auth)::text, true);
 
+  -- Lot antifraude 3 : l'envoi en ligne exige la session OUVERTE de l'appelant.
+  UPDATE pos_sessions SET status='closed', closed_at=now(), closed_by=v_profile, closing_cash=0
+   WHERE opened_by = v_profile AND status='open';
   INSERT INTO pos_sessions (opened_by, opening_cash, status)
-    VALUES (v_profile, 0, 'closed') RETURNING id INTO v_session;
+    VALUES (v_profile, 0, 'open') RETURNING id INTO v_session;
 
   SELECT id INTO v_cat FROM categories WHERE deleted_at IS NULL LIMIT 1;
   INSERT INTO products (sku, name, category_id, retail_price, cost_price, unit, current_stock)
