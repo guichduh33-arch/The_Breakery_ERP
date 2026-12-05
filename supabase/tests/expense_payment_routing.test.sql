@@ -73,7 +73,7 @@ BEGIN
 
   -- Palier citant CASHIER seul : refusé (CASHIER n'a pas expenses.approve).
   BEGIN
-    PERFORM set_expense_threshold_v3(NULL, v_free_cat, 0, 100000,
+    PERFORM set_expense_threshold_v4(NULL, v_free_cat, 0, 100000,
       jsonb_build_array(jsonb_build_object('label','Impossible','role_codes',jsonb_build_array('CASHIER'))));
     PERFORM set_config('breakery.cashier_step', 'no_raise', true);
   EXCEPTION WHEN OTHERS THEN
@@ -83,7 +83,7 @@ BEGIN
   -- CONTRÔLE POSITIF : le même palier avec MANAGER passe. Sans lui, une fonction qui
   -- refuserait TOUT palier passerait les tests de refus.
   BEGIN
-    PERFORM set_expense_threshold_v3(NULL, v_free_cat, 0, 100000,
+    PERFORM set_expense_threshold_v4(NULL, v_free_cat, 0, 100000,
       jsonb_build_array(jsonb_build_object('label','OK','role_codes',jsonb_build_array('MANAGER'))));
     PERFORM set_config('breakery.manager_step', 'ok', true);
   EXCEPTION WHEN OTHERS THEN
@@ -93,7 +93,7 @@ BEGIN
 
   -- Rôle inexistant : refusé aussi.
   BEGIN
-    PERFORM set_expense_threshold_v3(NULL, v_free_cat, 200000, 300000,
+    PERFORM set_expense_threshold_v4(NULL, v_free_cat, 200000, 300000,
       jsonb_build_array(jsonb_build_object('label','Ghost','role_codes',jsonb_build_array('WIZARD'))));
     PERFORM set_config('breakery.ghost', 'no_raise', true);
   EXCEPTION WHEN OTHERS THEN

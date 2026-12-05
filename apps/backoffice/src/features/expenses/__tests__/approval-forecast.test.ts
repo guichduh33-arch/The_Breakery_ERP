@@ -72,9 +72,19 @@ describe('resolveApprovalForecast — palier trouvé', () => {
   });
 
   it('résout l’auto-approbation quand steps = [] — et ce n’est PAS « aucun palier »', () => {
-    const f = resolveApprovalForecast(DEFAULTS, { categoryId: 'cat-1', amount: 50_000 });
+    const f = resolveApprovalForecast(DEFAULTS, { categoryId: 'cat-1', amount: 50_000, submitterRole: 'SUPER_ADMIN' });
     expect(f.status).toBe('auto-approve');
     expect(f.matched?.id).toBe('auto');
+  });
+
+  // ADR-055 règle 4 : hors SUPER_ADMIN, le serveur impose une étape.
+  it('impose une étape d’approbation hors SUPER_ADMIN, rôle inconnu compris', () => {
+    for (const submitterRole of ['MANAGER', 'ADMIN', null, undefined]) {
+      const f = resolveApprovalForecast(DEFAULTS, { categoryId: 'cat-1', amount: 50_000, submitterRole });
+      expect(f.status).toBe('chain');
+      expect(f.matched?.id).toBe('auto');
+      expect(f.steps.map((s) => s.label)).toEqual(['Manager approval']);
+    }
   });
 
   it('applique l’intervalle DEMI-OUVERT : un montant égal à amount_max tombe dans le palier suivant', () => {

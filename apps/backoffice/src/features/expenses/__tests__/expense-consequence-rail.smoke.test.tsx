@@ -13,6 +13,7 @@ import { formatCurrency } from '@breakery/utils';
 import { MemoryRouter } from 'react-router-dom';
 import { ExpenseConsequenceRail } from '@/features/expenses/components/ExpenseConsequenceRail.js';
 import type { ExpenseThresholdRow } from '@/features/settings/expense-thresholds/hooks/useExpenseThresholds.js';
+import { useAuthStore } from '@/stores/authStore.js';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 vi.mock('@/features/settings/expense-thresholds/hooks/useExpenseThresholds.js', () => ({
@@ -153,12 +154,25 @@ describe('ExpenseConsequenceRail — chaîne d’approbation', () => {
     expect(screen.queryByTestId('forecast-unconfigured')).not.toBeInTheDocument();
   });
 
-  it('steps = [] est une AUTO-APPROBATION, distincte de « aucun palier »', () => {
+  it('steps = [] est une AUTO-APPROBATION pour le SUPER_ADMIN, distincte de « aucun palier »', () => {
+    useAuthStore.setState({ user: { id: 'u-sa', full_name: 'Owner', employee_code: 'E0', role_code: 'SUPER_ADMIN' } });
     setThresholds([{ ...TWO_STEP, id: 'auto', amount_min: 0, amount_max: 100_000, steps: [] }]);
     renderRail({ amount: '50000' });
 
     expect(screen.getByTestId('forecast-auto')).toHaveTextContent('Approved on submit');
     expect(screen.queryByTestId('forecast-unconfigured')).not.toBeInTheDocument();
+    useAuthStore.setState({ user: null });
+  });
+
+  // ADR-055 règle 4 : hors SUPER_ADMIN, le même palier exige une approbation.
+  it('steps = [] prévoit une étape d’approbation pour un manager', () => {
+    useAuthStore.setState({ user: { id: 'u-m', full_name: 'Manager', employee_code: 'E3', role_code: 'MANAGER' } });
+    setThresholds([{ ...TWO_STEP, id: 'auto', amount_min: 0, amount_max: 100_000, steps: [] }]);
+    renderRail({ amount: '50000' });
+
+    expect(screen.queryByTestId('forecast-auto')).not.toBeInTheDocument();
+    expect(screen.getByTestId('forecast-chain')).toHaveTextContent('Manager approval');
+    useAuthStore.setState({ user: null });
   });
 
   it('dit que la prévision n’est pas la décision', () => {

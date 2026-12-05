@@ -12,7 +12,7 @@
 -- format create_user_v1 réel (id <> auth_user_id, cf.
 -- close_shift_v8_closed_by_profile.test.sql:27-40) — un créateur SUPER_ADMIN et un
 -- approbateur ADMIN — et exerce les SEPT RPCs versionnées (create_expense_v4,
--- submit_expense_v3, approve_expense_v5, reject_expense_v2, pay_expense,
+-- submit_expense_v4, approve_expense_v5, reject_expense_v2, pay_expense,
 -- set_expense_threshold, delete_expense_threshold_v2) plus le helper interne
 -- _emit_expense_je (appelé en place par submit/approve).
 --
@@ -28,9 +28,9 @@
 --   T1  : create_expense_v4 par le créateur SUPER_ADMIN → lives_ok (RED attendu : 23503
 --         avant fix / "does not exist" avant migration).
 --   T2  : audit_logs.actor_id pour action='expense.create' = profil créateur (pas l'auth id).
---   T3a : submit_expense_v3 sur ce même montant (bracket [0,100k) → auto-approve) → lives_ok.
+--   T3a : submit_expense_v4 sur ce même montant (bracket [0,100k) → auto-approve) → lives_ok.
 --   T3b : journal_entries.created_by (reference_type='expense') = profil créateur.
---   T4a : submit_expense_v3 (bracket [100k,1M) 1 step) puis approve_expense_v5 par
+--   T4a : submit_expense_v4 (bracket [100k,1M) 1 step) puis approve_expense_v5 par
 --         l'approbateur ADMIN → lives_ok.
 --   T4b : audit_logs.actor_id pour action='expense.approved_step' = profil approbateur.
 --   T4c : journal_entries.created_by (reference_type='expense', 2e dépense) = profil approbateur.
@@ -99,7 +99,7 @@ VALUES (
   'a7a70000-0000-0000-0000-0000000000b1', 'draft'
 , pg_temp.expense_term_fixture('a7a70000-0000-0000-0000-0000000000c1', 'ACTORPROF T4 one-step'));
 
-SELECT submit_expense_v3('a7a70000-0000-0000-0000-0000000000e2');
+SELECT submit_expense_v4('a7a70000-0000-0000-0000-0000000000e2');
 
 -- ============================================================================
 -- T5 fixture : 3e dépense, direct INSERT en draft (500k, même bracket), soumise ici.
@@ -114,7 +114,7 @@ VALUES (
   'a7a70000-0000-0000-0000-0000000000b1', 'draft'
 , pg_temp.expense_term_fixture('a7a70000-0000-0000-0000-0000000000c1', 'ACTORPROF T5 reject'));
 
-SELECT submit_expense_v3('a7a70000-0000-0000-0000-0000000000e3');
+SELECT submit_expense_v4('a7a70000-0000-0000-0000-0000000000e3');
 
 -- ============================================================================
 -- T1 : create_expense_v4 par le créateur — la toute première écriture audit_logs du
@@ -143,8 +143,8 @@ SELECT is(
 -- T3a/T3b : submit the T1 expense (50k → auto-approve bracket [0,100k)) → JE created_by.
 
 SELECT lives_ok(
-  $$ SELECT submit_expense_v3((SELECT id FROM expenses WHERE description = 'ACTORPROF T1 create')) $$,
-  'T3a : submit_expense_v3 auto-approve path lives (creator profile.id <> auth_user_id)'
+  $$ SELECT submit_expense_v4((SELECT id FROM expenses WHERE description = 'ACTORPROF T1 create')) $$,
+  'T3a : submit_expense_v4 auto-approve path lives (creator profile.id <> auth_user_id)'
 );
 
 SELECT is(
@@ -206,7 +206,11 @@ VALUES (
   'a7a70000-0000-0000-0000-0000000000b2', 'draft'
 , pg_temp.expense_term_fixture('a7a70000-0000-0000-0000-0000000000c1', 'ACTORPROF T6 pay'));
 
-SELECT submit_expense_v3('a7a70000-0000-0000-0000-0000000000e4');
+-- ADR-055 règle 4 : sous le premier seuil, seul le SUPER_ADMIN approuve d'office ;
+-- la soumission passe donc par le créateur SUPER_ADMIN, le paiement reste à l'approbateur.
+DO $$ BEGIN PERFORM set_config('request.jwt.claim.sub', 'a7a70000-0000-0000-0000-0000000000a1', TRUE); END $$;
+SELECT submit_expense_v4('a7a70000-0000-0000-0000-0000000000e4');
+DO $$ BEGIN PERFORM set_config('request.jwt.claim.sub', 'a7a70000-0000-0000-0000-0000000000a2', TRUE); END $$;
 -- pay_expense_v6 exige une session PIN active (ADR-037).
 SELECT pg_temp.authenticate_pin('a7a70000-0000-0000-0000-0000000000a2');
 SELECT pay_expense_v6('a7a70000-0000-0000-0000-0000000000e4', 'transfer');
@@ -230,7 +234,7 @@ SELECT is(
 
 -- T7 : set_expense_threshold by the approver (ADMIN has expenses.thresholds.write).
 
-SELECT set_expense_threshold_v3(
+SELECT set_expense_threshold_v4(
   NULL, 'a7a70000-0000-0000-0000-0000000000c1'::uuid, 5000000, 6000000,
   '[{"role_codes":["ADMIN","SUPER_ADMIN"],"label":"ActorProf test step"}]'::jsonb
 );
@@ -284,9 +288,9 @@ SELECT is(
   (SELECT bool_and(NOT has_function_privilege('anon', p.oid, 'EXECUTE'))
    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname = 'public' AND p.proname IN (
-     'create_expense_v4', 'submit_expense_v3', 'approve_expense_v5',
+     'create_expense_v4', 'submit_expense_v4', 'approve_expense_v5',
      'reject_expense_v2', 'pay_expense_v6',
-     'set_expense_threshold_v3', 'delete_expense_threshold_v2'
+     'set_expense_threshold_v4', 'delete_expense_threshold_v2'
    )),
   true,
   'T10 : anon REVOKEd on all 7 new actor-profile-fix RPC versions'

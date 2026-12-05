@@ -19,8 +19,10 @@ describe('thresholdRangeCheck', () => {
   });
 
   it('translates the server refusal', () => {
-    expect(thresholdSaveErrorMessage('set_expense_threshold_v3: threshold_overlap — another row covers part of [0, 5) for this category'))
+    expect(thresholdSaveErrorMessage('set_expense_threshold_v4: threshold_overlap — another row covers part of [0, 5) for this category'))
       .toMatch(/already covers part of this range/);
+    expect(thresholdSaveErrorMessage('set_expense_threshold_v4: threshold_steps_required — only SUPER_ADMIN can save a bracket without approval steps'))
+      .toMatch(/at least one approval step/);
     expect(thresholdSaveErrorMessage('other')).toBe('other');
   });
 

@@ -24,6 +24,10 @@
 //     `no threshold matches amount=… category=…`. « Aucune approbation requise »
 //     serait un mensonge — c'est `steps = []` qui veut dire auto-approbation.
 //
+// ADR-055 règle 4 (2026-12-05) : un palier sans étape n'approuve d'office que le
+// SUPER_ADMIN. Pour tout autre rôle, le serveur impose une étape « Manager
+// approval » ; la prévision suit le rôle de la personne qui soumet.
+//
 // Le résultat reste une PRÉVISION : l'autorité est au serveur (PRODUCT.md,
 // Product Principle « Le serveur est l'autorité, jamais le client »).
 
@@ -32,6 +36,7 @@ import {
   type ApprovalStep,
   type ExpenseThresholdRow,
 } from '@/features/settings/expense-thresholds/hooks/useExpenseThresholds.js';
+import { useAuthStore } from '@/stores/authStore.js';
 
 export type ApprovalForecastStatus =
   /** Pas assez d'information pour affirmer quoi que ce soit. */
@@ -66,7 +71,15 @@ export interface ApprovalForecastInput {
   categoryId: string;
   /** Montant saisi, déjà parsé. `null` / NaN / <= 0 → aucune affirmation. */
   amount: number | null;
+  /** Rôle de la personne qui soumettra ; inconnu = pas d'approbation d'office. */
+  submitterRole?: string | null | undefined;
 }
+
+/** Étape imposée par le serveur hors SUPER_ADMIN (miroir de `submit_expense`). */
+export const POLICY_APPROVAL_STEP: ApprovalStep = {
+  label: 'Manager approval',
+  role_codes: ['MANAGER', 'ADMIN', 'SUPER_ADMIN'],
+};
 
 /** Résolution pure — testable sans réseau ni React. */
 export function resolveApprovalForecast(
@@ -104,6 +117,9 @@ export function resolveApprovalForecast(
   }
 
   const steps = Array.isArray(matched.steps) ? matched.steps : [];
+  if (steps.length === 0 && input.submitterRole !== 'SUPER_ADMIN') {
+    return { status: 'chain', matched, overridden, steps: [POLICY_APPROVAL_STEP], caveat };
+  }
   return {
     status: steps.length === 0 ? 'auto-approve' : 'chain',
     matched,
@@ -121,8 +137,9 @@ export interface UseApprovalForecastResult {
 
 export function useApprovalForecast(input: ApprovalForecastInput): UseApprovalForecastResult {
   const { data, isLoading, isError } = useExpenseThresholds();
+  const currentRole = useAuthStore((s) => s.user?.role_code ?? null);
   return {
-    forecast: resolveApprovalForecast(data, input),
+    forecast: resolveApprovalForecast(data, { ...input, submitterRole: input.submitterRole ?? currentRole }),
     isLoading,
     isError,
   };

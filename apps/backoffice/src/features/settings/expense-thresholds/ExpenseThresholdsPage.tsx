@@ -147,7 +147,7 @@ export default function ExpenseThresholdsPage(): JSX.Element {
                   </td>
                   <td className="px-3 py-2">
                     {row.steps.length === 0 ? (
-                      <span className="text-text-secondary italic">Auto-approve</span>
+                      <span className="text-text-secondary italic">Auto-approve (Super Admin only)</span>
                     ) : (
                       <span>{row.steps.length}</span>
                     )}

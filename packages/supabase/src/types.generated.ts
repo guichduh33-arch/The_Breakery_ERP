@@ -11232,7 +11232,7 @@ export type Database = {
         }
         Returns: Json
       }
-      set_expense_threshold_v3: {
+      set_expense_threshold_v4: {
         Args: {
           p_amount_max?: number
           p_amount_min?: number
@@ -11334,7 +11334,7 @@ export type Database = {
       }
       storage_path_to_po_id_v1: { Args: { p_path: string }; Returns: string }
       storage_path_to_expense_id: { Args: { p_name: string }; Returns: string }
-      submit_expense_v3: {
+      submit_expense_v4: {
         Args: { p_expense_id: string; p_idempotency_key?: string }
         Returns: Json
       }
