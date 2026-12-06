@@ -26,6 +26,55 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 6 décembre 2026, 15 h 30 — antifraude (#824 à #829) et tablette (#818) en production côté base et back-office `786c915c` ; caisse non installée
+
+Relevé du 6 décembre 2026, de 10 h 50 à 15 h 30, UTC+8. Base de production,
+base de dev et back-office ; aucune Edge Function, aucun paquet caisse, aucune
+APK. Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : mettre en production ce qui est fusionné sur `master` (PR #818, #824 à
+#829, retraits du lot C et de #819). La partie caisse est reportée par Mamat :
+elle demande la boutique fermée.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `786c915c` | `ci.yml` run `47598918176` (push) vert. `pgtap-pr.yml` run `47600150427` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | Aucune des 22 nouvelles fonctions n'existait. Aucun brouillon tablette. Une session de caisse ouverte, dernière commande à 11 h 15. `_verify_pin_with_lockout` : même corps qu'en dev, à l'appel de `record_pin_failure` près (v1 au lieu de v2) | — |
+| Migrations additives | Onze migrations sans leurs retraits, de `20261206112347` `tablet_pickup_keeps_pending_payment_additive` à `20261206113113` `antifraud_lot4_second_profil_additive_2`. Les 22 fonctions créées ou remplacées (dont `fire_counter_order_v15`, `pay_existing_order_v27`, `_verify_pin_with_lockout`, `submit_expense_v4`, `create_manual_je_v3`, `list_second_approvers_v1`) ont le même corps (`md5`, sans CR), les mêmes droits et un commentaire comme en dev | Le bloc de données de #818 et les droits de table de #825 ne sont pas appliqués : ils font partie des retraits différés |
+| Publication | `production-backoffice.yml`, run `47603719943`, approuvé par Mamat, job `publish` vert à 15 h 22 | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-DUsIE5m-.js`. Sur 366 fichiers JS parcourus : les 17 nouvelles versions des familles du back-office citées, aucune des 16 anciennes. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Retrait ciblé | Après la relecture du bundle, migration `20261206152938` `retire_old_versions_bo_d1` : `DROP` des anciennes versions du lot C (`get_stock_variance_v6`, `get_stock_movement_ledger_v5`, `get_wastage_report_v4`), de #819 (`create_purchase_order_v3`, `import_purchases_v2`, `receive_purchase_order_v8`), de #827, #828 et #829 (`submit_expense_v3`, `set_expense_threshold_v3`, `cancel_b2b_order_v5`, `close_fiscal_period_v3`, `close_fiscal_year_v3`, `record_po_payment_v3`, `record_supplier_payment_v2`, `record_cash_wallet_movement_v3`, `adjust_b2b_balance_v3`). `create_manual_je_v2` reste, réservée à `postgres` et `service_role`, avec le même corps, les mêmes droits et le même commentaire qu'en dev. Avant : aucune fonction de la base, aucune Edge Function du dépôt, ni le bundle servi ni la caisse `bda02a30` ne citaient ces versions ; les trois appelants de `create_manual_je_v2` (`create_manual_je_v3`, `bank_reconciliation_post_v8`, `apply_cash_journal_import_v4`) sont `SECURITY DEFINER` | — |
+| Base de dev | `get_stock_variance_v6`, `get_stock_movement_ledger_v5` et `get_wastage_report_v4` y existent encore, alors que les migrations `20261205000001` à `20261205000003` les retirent | Écart non expliqué ; non retirées ce jour |
+
+### Non installé au 6 décembre 2026, 15 h 30
+
+La caisse installée n'est pas relue ici : le dernier état observé est celui du
+complément du 28 novembre, 1 h 04 (caisse `bda02a30`, APK 1.26). Aucun paquet
+caisse ni aucune APK construits sur `786c915c` ne sont installés.
+
+Les retraits différés ne sont pas appliqués. Ce sont les `DROP`, `REVOKE`,
+`ALTER POLICY` et blocs de données des migrations `20261203000001` et
+`20261205000004` à `20261205000006` que les migrations additives n'ont pas
+repris. Les versions qu'ils suppriment et qui existent encore en production :
+`pickup_tablet_order`, `fire_counter_order_v12` et `v13`, `hold_fired_order_v3`,
+`reopen_held_order_v10`, `pay_existing_order_v25` et `v26`, `defer_pos_order_v1`
+et `v5`, `settle_pos_outstanding_v1`, `record_pin_failure_v1`,
+`stock_private.pay_existing_order_v23`, `pos_deferred_private.finalize_order_v3`.
+`discard_held_order_v3` n'est pas supprimée : son droit d'exécution est
+révoqué. Le bloc de données `$fix$` de `20261203000001` passe les brouillons
+tablette ouverts en `pending_payment` ; il s'arrête si l'un d'eux est sur une
+journée publiée.
+
+`_receive_pos_outstanding_v1`, `_assert_pos_credit_v1` et
+`_post_pos_outstanding_v1` existent en dev et sont absentes de la production.
+Aucune migration du dépôt ne les crée. `pay_existing_order_v25` à `v27`
+appellent `_receive_pos_outstanding_v1` ; `stock_private.pay_existing_order_v23`
+et `v24` appellent les deux autres. La branche ardoise (crédit client) de ces
+fonctions échoue donc en production. Ce défaut est antérieur à ce relevé ;
+il n'est pas corrigé.
+
+Les restes du lot C (PDF de `generate-pdf`) sont inchangés.
+
 ## Complément du 6 décembre 2026 — lot C de l'audit des rapports publié (PR #823), back-office `c268c5a5` ; fusions non publiées
 
 Relevé du 6 décembre 2026, UTC+8, en lecture seule : aucune écriture en base,
