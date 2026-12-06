@@ -45,11 +45,35 @@ du bloc « qualité des rapports », `S3-19` à `S3-24`, sur demande de Mamat.)*
 
 ---
 
+## Avancement au 2026-12-06
+
+Relevé du 2026-12-06 sur `master` à `21f3c47c`, tiré des paragraphes **État**,
+de `../runbooks/etat-environnements.md`, des PR fusionnées et de l'ascendance
+Git des paquets installés. Il se périme au prochain lot : la vérité de chaque
+tâche reste son propre paragraphe **État**. « Livrée » veut dire en production,
+ou fusionnée pour un livrable de document (`S1-20`, `S3-18`). Une tâche livrée
+peut garder un reste à constater, écrit dans son paragraphe.
+
+| Sprint | Livrée | En partie | Non commencée | Reportée ou retirée | Total |
+|---|---|---|---|---|---|
+| Sprint 1 | 20 | 1 | 0 | 1 | 22 |
+| Sprint 2 | 11 | 0 | 2 | 0 | 13 |
+| Sprint 3 | 19 | 2 | 2 | 1 | 24 |
+| Sprint 4 | 0 | 0 | 11 | 0 | 11 |
+| **Total** | **50** | **3** | **15** | **2** | **70** |
+
+- **En partie** : `S1-01` (PITR, restauration éprouvée, copie Google Drive et
+  constat des nuits suivantes restent), `S3-22` (autres rapports de vente de
+  l'étape 2, ventes du jour à trancher), `S3-23` (un graphique sur sept).
+- **Non commencée** : `S2-06`, `S2-12`, `S3-08`, `S3-24`, `S4-01` à `S4-11`.
+- **Reportée ou retirée** : `S1-19` (retirée), `S3-16` (reportée par Mamat).
+  `R-01` reste en réserve, hors décompte.
+
 ## Avancement au 2026-11-15 au soir
 
-Relevé du 2026-11-15, tiré des paragraphes **État** de chaque tâche et de
-`../runbooks/etat-environnements.md`. Il se périme au prochain lot : la
-vérité de chaque tâche reste son propre paragraphe **État**.
+Relevé historique du 2026-11-15, remplacé par celui du 2026-12-06 ci-dessus.
+Il était tiré des paragraphes **État** de chaque tâche et de
+`../runbooks/etat-environnements.md`.
 
 | Sprint | En production | En cours | Retirée | Restent | Total |
 |---|---|---|---|---|---|
@@ -1281,6 +1305,12 @@ de lecture. Ces deux restes partent au prochain changement de version de chaque
 fonction.
 **En production le 2026-11-19 vers 0 h 10**, avec `S2-01` : colonne de seuil
 retirée, back-office de `47ac4756` publié.
+**Relevé du 2026-12-06** : la PR #823 (lot C de l'audit des rapports), publiée
+avec le back-office `c268c5a5` le 2026-12-04 à 18 h 52 UTC, retire de l'écran
+d'efficacité de production la tuile « Variances explained » et la colonne des
+motifs. Les deux restes en base demeurent : le paramètre de motif de la
+fonction de production, et l'indicateur servi par la fonction de lecture du
+rapport d'efficacité, dont la version n'a pas changé.
 
 ---
 
@@ -1335,6 +1365,8 @@ Types régénérés.
 `S2-03`. Comptage à zéro relevé en production le même jour, avant toute
 suppression. Retirés : la table, ses deux déclencheurs, la fonction de garde
 et la fonction de suggestion.
+**En production le 2026-11-18 vers 11 h** (UTC+8), avec `S2-03` : voir son
+paragraphe.
 
 ---
 
@@ -1357,6 +1389,8 @@ silencieusement.
 deux tâches planifiées, et lues par aucune fonction applicative. Retirées avec
 leurs deux fonctions de rafraîchissement et ces deux tâches. La vue du stock
 `mv_stock_variance`, vivante, reste.
+**En production le 2026-11-18 vers 11 h** (UTC+8), avec `S2-03` : voir son
+paragraphe.
 
 ---
 
@@ -1392,6 +1426,9 @@ orphelins).
 crochet `useSetProductTestFlag.ts` est supprimé, sans importeur. Le drapeau, sa
 fonction serveur et l'exclusion des rapports restent, comme l'ADR-035 le
 décide.
+**Fusionné le 2026-11-18** (PR #729, `a2d3a285`) et **en production** avec le
+back-office `a2d3a285`, publié vers 12 h 53 (UTC+8) : voir le paragraphe de
+`S2-03`.
 
 ---
 
@@ -1438,6 +1475,8 @@ il passera à 160. Retirés aussi de la liste des codes du paquet partagé et de
 la base de départ. Les paquets de `S1-08` qui redistribuent les contrôles sont
 en production ; les fonctions d'écriture restantes de `S1-08` ne citent aucun
 des trois codes.
+**En production le 2026-11-18 vers 11 h** (UTC+8), avec `S2-03` : le catalogue
+compte 160 permissions ; voir le paragraphe de `S2-03`.
 
 ---
 
@@ -1460,6 +1499,9 @@ code reste dormant** ; c'est la *promesse* qu'on retire.
 pages de réglage des notifications et des modèles d'e-mail disent désormais
 qu'aucun e-mail n'est envoyé ; la checklist du skill de stock aussi. Les Edge
 Functions et les tables restent, dormantes.
+**Fusionné le 2026-11-18** (PR #729, `a2d3a285`) et **en production** avec le
+back-office `a2d3a285`, publié vers 12 h 53 (UTC+8), textes servis : voir le
+paragraphe de `S2-03`.
 
 ---
 
@@ -1480,6 +1522,11 @@ types de mouvement et le type de fidélité `refund` manquaient aussi. Les sept
 listes ne sont plus recopiées : elles dérivent des énumérations générées.
 `enums.test.ts` les compare une à une (7 cas verts). Seule la liste des moyens
 de paiement a un consommateur, et ses valeurs sont inchangées.
+**Fusionné le 2026-11-18** (PR #729, `a2d3a285`) et **en production** avec le
+back-office `a2d3a285`, publié vers 12 h 53 (UTC+8), puis dans le paquet caisse
+`6854931a`, installé le même soir : `a2d3a285` en est un ancêtre (relevé Git du
+2026-12-06 ; `../runbooks/etat-environnements.md`, complément du 18 novembre,
+19 h 25).
 
 ---
 
@@ -1553,6 +1600,11 @@ verts, 1 test ignoré (un `it.skip` préexistant de `suppliers-crud.smoke.test.t
 non touché) ; tests POS des dossiers touchés 90 fichiers, 557 tests, 0 ignoré ;
 primitives de `packages/ui` 16 fichiers, 52 tests. Suite POS complète : CI
 seulement. Revue indépendante : aucun bloquant, remarques corrigées.
+**Fusionné le 2026-11-17** (PR #720, `6125a5f8`) et **en production** : ce
+commit est un ancêtre du back-office `60c20d79`, publié le 2026-11-17 (run
+`44080901277`), et du paquet caisse `6854931a`, installé le 2026-11-18 (relevé
+Git du 2026-12-06 ; `../runbooks/etat-environnements.md`). La clé de cache
+inerte et les fichiers gardés ci-dessus restent.
 
 ---
 
@@ -1603,6 +1655,11 @@ de caisse rechargée ; la connexion par PIN est constatée à l'écran
 `20261119000003`, qui attend une APK tablette tirée de ce paquet (les tablettes
 en 1.23 ouvrent encore par écriture directe) ; l'ouverture d'une session à
 l'écran.
+**Relevé du 2026-12-06** : le retrait `20261119000003` est appliqué en
+production le 2026-11-28, après l'APK 1.24
+(`../runbooks/etat-environnements.md`, complément du 28 novembre, 22 h 38,
+écrit par la PR #789).
+Reste : l'ouverture d'une session à l'écran.
 
 **Fichiers**
 - `supabase/migrations/<nouveau>` — unicité par terminal, terminal obligatoire
@@ -1646,6 +1703,9 @@ de la clôture d'une autre session comprise.
 caisse `e7c43cfd` clôture par `close_shift_v15`. **Non fait** : le retrait
 `20261119000006`, qui attend la même APK tablette que `S3-01` (la 1.23 clôture
 encore par `close_shift_v14`) ; une clôture à l'écran.
+**Relevé du 2026-12-06** : le retrait `20261119000006` est appliqué en
+production le 2026-11-28 (`../runbooks/etat-environnements.md`, complément
+du 28 novembre, 22 h 38, écrit par la PR #789). Reste : une clôture à l'écran.
 
 **Fichiers**
 - `supabase/migrations/<nouveau>` — colonnes de totaux par moyen de paiement,
@@ -1742,6 +1802,11 @@ une clôture automatique.
 La liste des sessions en cours marque une session ouverte depuis plus de 24 h ;
 24 h pile ne déclenche rien. Tests du domaine et de la liste verts en local.
 Non livré, non vu dans un navigateur.
+**Relevé du 2026-12-06** : fusionné le 2026-11-18 (PR #738, `288dcd5e`). Ce
+commit est un ancêtre du paquet caisse `e7c43cfd`, installé le 2026-11-20, et de
+l'APK 1.24 tirée de ce paquet (`../runbooks/etat-environnements.md`, complément
+du 21 novembre, 21 h 07). La preuve vient de Git et de l'installation : l'alerte
+n'est pas vue à l'écran.
 
 **Fichiers**
 - `apps/pos/src/features/shift/LiveSessionsModal.tsx`
@@ -2042,6 +2107,9 @@ back-office et **jamais appliqué** : le POS trie par nom.
 Le POS range les combos par l'ordre saisi, puis par nom, dans tous les onglets
 de la grille. Aucune migration : la colonne arrivait déjà au POS. Tests verts en
 local. Non livré, non vu dans un navigateur.
+**Relevé du 2026-12-06** : fusionné le 2026-11-18 (PR #738, `288dcd5e`), ancêtre
+du paquet caisse `e7c43cfd`, installé le 2026-11-20, et de l'APK 1.24, comme
+`S3-04`. L'ordre n'est pas vu à l'écran.
 
 **Fichiers** — La grille de combos du POS et son crochet (chemins dans
 `01_CARTOGRAPHIE...` §4).
@@ -2134,6 +2202,10 @@ règlement est en quarantaine ; le rejeu la rafraîchit aussitôt. Les formats d
 la file sont inchangés. Tests verts en local, sur le repli localStorage de jsdom
 et non sur un vrai IndexedDB. Non livré : le hors ligne reste désarmé en
 production.
+**Relevé du 2026-12-06** : fusionné le 2026-11-18 (PR #738, `288dcd5e`), ancêtre
+du paquet caisse `e7c43cfd`, installé le 2026-11-20, et de l'APK 1.24, comme
+`S3-04`. Le code est donc installé ; l'alerte n'est pas vue à l'écran. L'état
+du hors ligne en production n'est pas relu par ce relevé.
 
 **Fichiers**
 - `apps/pos/src/features/.../offlineReplay.ts` et son consommateur
@@ -2167,6 +2239,7 @@ ses statuts d'erreur des deux fonctions de PIN suivent le code relu le même
 jour. Relecture indépendante appliquée (imprimante de reçus à déclarer pour le
 tiroir, capacités par défaut des appareils). Garde des liens relatifs verte le
 2026-11-20. **Reste** : la preuve sur un poste neuf.
+**Fusionné le 2026-11-20** (PR #747, `6748904c`).
 
 **Fichiers**
 - `docs/runbooks/<nouveau>-hub-reseau-mise-en-service.md`
@@ -2463,6 +2536,12 @@ socle).
 **pas** alignée ; elle reste gardée par la seule permission des rapports de
 vente. La puce « aligner » des fichiers ci-dessous est donc close sans
 changement.
+**Ventes par heure — publié en production le 2026-12-04** (PR #820, lot A de
+l'audit des rapports, back-office `c735def2`) : la page porte les trois filtres
+de commande et lit toute la période. Relevé dans
+`../runbooks/etat-environnements.md`, complément du 4 décembre. Restent sur
+l'étape 2 les autres rapports de vente et les ventes du jour, toujours à
+trancher par Mamat.
 
 **Fichiers**
 - `apps/backoffice/src/features/reports/components/` — une barre de filtres
@@ -2523,6 +2602,11 @@ complète verte.
 
 **Dépend de** — `S3-22`.
 
+**État — en partie, relevé du 2026-12-06.** Ventes par heure : la page lit
+toute la période et porte la carte heure × jour de semaine, publiée en
+production le 2026-12-04 (PR #820, back-office `c735def2`). Les six autres
+graphiques de la liste ne sont pas faits : aucune PR trouvée.
+
 ---
 
 ### `[S3-24]` Arbitrer les rapports qui se recouvrent et ranger le hub
@@ -2559,6 +2643,12 @@ back-office complète verte.
 **Dépend de** — `S2-01` (retrait des lots, pour le rapport des pertes), `S2-02`
 (les causes d'écart de rendement disparaissent des pages de production),
 `S2-08`, `S3-19`.
+
+**État — non commencée, relevé du 2026-12-06.** Aucune décision de Mamat n'est
+enregistrée pour les paires ci-dessus : aucune fusion n'est faite. Le point des
+lots avance : la PR #823, publiée avec le back-office `c268c5a5` le 2026-12-04,
+retire du rapport des pertes la colonne Lot et les tuiles Manual et Spoilage.
+Les lignes de péremption ne sont pas relues par ce relevé.
 
 ---
 
