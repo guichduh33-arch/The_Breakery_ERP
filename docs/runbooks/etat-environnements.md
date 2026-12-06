@@ -26,6 +26,57 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 6 décembre 2026 — lot C de l'audit des rapports publié (PR #823), back-office `c268c5a5` ; fusions non publiées
+
+Relevé du 6 décembre 2026, UTC+8, en lecture seule : aucune écriture en base,
+aucune publication, aucune installation. Ce relevé constate une publication du
+5 décembre qui n'avait pas de complément. Base de production, base de dev et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK relus.
+
+Motif : le lot C (PR #823) corrige les rapports de stock et de production :
+Stock Variance valorisé en IDR, solde réel du grand livre des mouvements,
+pertes par motif.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Publication | `production-backoffice.yml`, run `47402290782`, sur `c268c5a5` (fusion de #823), conclusion `success`, créé le 2026-12-04 à 18 h 52 UTC (5 décembre, 2 h 52 UTC+8). C'est le dernier run de ce workflow | Rapporté par GitHub. L'approbation et les preuves CI de `c268c5a5` ne sont pas relues ici |
+| Migrations de production | `schema_migrations` porte trois migrations additives : `20261205020637` `stock_variance_v7_valued_additive`, `20261205020703` `stock_movement_ledger_v6_true_balance_additive`, `20261205020736` `wastage_report_v5_by_reason_additive`. Aucune migration après elles | Corps non comparés à ceux du dev |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-BrN_OxuO.js`. Sur ce fichier et 339 fichiers JS chargés par lui : `get_stock_variance_v7`, `get_stock_movement_ledger_v6`, `get_wastage_report_v5`, et les trois RPC de #819 ; aucune ancienne version de ces six familles. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Anciennes versions en production | `get_stock_variance_v6`, `get_stock_movement_ledger_v5` et `get_wastage_report_v4` existent encore, comme `create_purchase_order_v3`, `receive_purchase_order_v8` et `import_purchases_v2` (#819) | Retraits non faits. Le bundle ne les cite plus ; les autres appelants ne sont pas relus |
+| Base de dev | Les trois anciennes versions du lot C existent encore à côté de `get_stock_variance_v7`. Les anciennes versions de #819 n'y sont plus | — |
+
+Restes de ce lot, rapportés par les PR #821 et #823 : le PDF Stock Variance
+n'imprime ni Other ni l'unité, le PDF du P&L dit encore « Adjustments ». Ils
+demandent de redéployer l'Edge Function `generate-pdf`. Ce n'est pas fait.
+
+### Fusionné sur `master`, non installé au 6 décembre 2026
+
+`master` est à `21f3c47c`. Les PR suivantes sont fusionnées et ne sont pas
+installées en production : la base de production garde les versions listées.
+#824 à #829 sont fusionnées après la publication de `c268c5a5`. #818 est
+antérieure : son code est dans l'ascendance de `c268c5a5`, mais sa migration
+et sa partie caisse ne sont pas en production. Les paquets caisse et les APK
+installés ne sont pas relus ici ; le dernier état observé est celui du
+complément du 28 novembre, 1 h 04 (caisse `bda02a30`, APK 1.26).
+
+| PR | Sujet | Migration | Ce que la production garde |
+|---|---|---|---|
+| #818 | La tablette reprise garde `pending_payment` | Antérieure à `c268c5a5` | Entre autres `pickup_tablet_order`, `fire_counter_order_v12`, `hold_fired_order_v3`, `pay_existing_order_v25` (schéma `public` seul relu). Demande la migration et un paquet caisse ensemble |
+| #824 | Antifraude, lot 1 : remise, session et prix de la caisse | `20261205000004` | `fire_counter_order_v12`, `pay_existing_order_v25` |
+| #825 | Antifraude, lot 2 : droits directs de la base | `20261205000005` | `record_pin_failure_v1` ; droits de table non relus en production |
+| #826 | Antifraude, lot 3 : session de la caisse | `20261205000006` | `pickup_tablet_order`, `hold_fired_order_v3`, `fire_counter_order_v12` |
+| #827 | Antifraude, lot 4 : dépenses sans approbateur | `20261205000007` | `submit_expense_v3`, `set_expense_threshold_v3` ; le bundle servi appelle ces deux versions |
+| #828 | Antifraude, lot 4 : comptabilité et B2B | `20261205000008` | `cancel_b2b_order_v5`, `record_po_payment_v3`, `record_supplier_payment_v2`, `close_fiscal_period_v3`, `close_fiscal_year_v3` |
+| #829 | Antifraude, lot 4 : second profil au-dessus de 1 000 000 IDR | `20261205000009` | `create_manual_je_v2`, `record_cash_wallet_movement_v3`, `adjust_b2b_balance_v3` |
+
+Les migrations de #818, #824 et #826 se suivent sur les mêmes familles
+(`fire_counter_order`, `hold_fired_order`, `pickup_tablet_order`,
+`pay_existing_order`) : chacune retire la version créée par la précédente.
+Elles s'appliquent dans l'ordre de leur numéro.
+
+`complete_order_with_payment_v32` existe toujours en production à côté de la
+v33 : son retrait reste différé.
+
 ## Complément du 4 décembre 2026, 20 h 40 — audit des rapports, lots A et B (PR #820, #821), back-office `c735def2`
 
 Relevé du 4 décembre 2026, de 17 h 30 à 20 h 40, UTC+8. Base de production et
