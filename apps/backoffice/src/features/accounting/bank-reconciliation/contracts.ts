@@ -14,7 +14,7 @@ export interface GlLine { id: string; entry_date: string; entry_number: string; 
 export interface BankMatch { id: string; bank_line_ids: string[]; gl_line_ids: string[]; amount: string; removed_at: string | null; removal_reason: string }
 export interface BankEntry {
   id: string; kind: string; journal_entry_id: string; fee_amount: string; bank_line_ids: string[];
-  reversed_at: string | null; reversal_reason: string; reversal_journal_entry_id: string | null;
+  reversed_at: string | null; reversal_reason: string; reversal_journal_entry_id: string | null; reversal_match_id: string | null;
 }
 export interface BankDetail {
   reconciliation: BankReconciliation; bank_lines: BankLine[]; gl_lines: GlLine[]; matches: BankMatch[];
@@ -80,7 +80,8 @@ export function parseDetail(value: unknown): BankDetail {
     imports: rows(v.imports).map((entry) => { const i = record(entry); return { id: id(i.id), file_name: string(i.file_name), source_sha256: string(i.source_sha256), sheet_name: string(i.sheet_name) }; }),
     entries: rows(v.entries).map((entry): BankEntry => { const e = record(entry); return { id: id(e.id), kind: string(e.kind), journal_entry_id: id(e.journal_entry_id), fee_amount: amount(e.fee_amount),
       bank_line_ids: e.bank_line_ids == null ? [] : rows(e.bank_line_ids).map(id), reversed_at: e.reversed_at == null ? null : string(e.reversed_at),
-      reversal_reason: optionalText(e.reversal_reason), reversal_journal_entry_id: e.reversal_journal_entry_id == null ? null : id(e.reversal_journal_entry_id) }; }),
+      reversal_reason: optionalText(e.reversal_reason), reversal_journal_entry_id: e.reversal_journal_entry_id == null ? null : id(e.reversal_journal_entry_id),
+      reversal_match_id: e.reversal_match_id == null ? null : id(e.reversal_match_id) }; }),
     balances: { bank_opening: nullableAmount(balances.bank_opening), bank_closing: nullableAmount(balances.bank_closing), gl_opening: amount(balances.gl_opening), gl_closing: amount(balances.gl_closing), bank_total: amount(balances.bank_total) },
     source_integrity: integrity ? { state: string(integrity.state), recorded_gl_closing: integrity.recorded_gl_closing == null ? null : amount(integrity.recorded_gl_closing), current_gl_closing: integrity.current_gl_closing == null ? null : amount(integrity.current_gl_closing) } : null,
     next_bank_after: cursor(v.next_bank_after), next_gl_after: v.next_gl_after == null ? null : id(v.next_gl_after), match_history_truncated: v.match_history_truncated === true };

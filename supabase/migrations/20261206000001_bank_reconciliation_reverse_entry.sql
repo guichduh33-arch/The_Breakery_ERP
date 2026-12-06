@@ -261,6 +261,13 @@ BEGIN
  IF EXISTS(SELECT 1 FROM public.bank_reconciliations r WHERE r.account_id=rec.account_id
   AND r.status='finalized' AND v_today BETWEEN r.period_start AND r.period_end) THEN
   RAISE EXCEPTION 'reconciliation_bank_period_finalized' USING ERRCODE='22023'; END IF;
+ -- La liaison active de l'écriture d'origine (celle qu'a posée la famille post,
+ -- ou une liaison manuelle ultérieure) sera retirée. Elle porte sur le même compte,
+ -- donc sous le même verrou ; un relevé finalisé est figé : on refuse avant d'écrire.
+ SELECT c.match_id INTO released FROM public.bank_reconciliation_gl_claims c WHERE c.gl_line_id=e.bank_gl_line_id;
+ IF released IS NOT NULL AND EXISTS(SELECT 1 FROM public.bank_reconciliation_matches m
+  JOIN public.bank_reconciliations r ON r.id=m.reconciliation_id WHERE m.id=released AND r.status<>'draft') THEN
+  RAISE EXCEPTION 'bank_entry_match_finalized' USING ERRCODE='22023'; END IF;
  SELECT jsonb_agg(jsonb_build_object('account_id',l.account_id,'debit',l.credit,'credit',l.debit,
   'description','Reversal: '||coalesce(nullif(trim(l.description),''),orig.entry_number)) ORDER BY l.id)
  INTO lines FROM public.journal_entry_lines l WHERE l.journal_entry_id=orig.id;
@@ -275,9 +282,7 @@ BEGIN
   WHERE id=orig.id;
  SELECT l.id INTO STRICT rev_bank_gl FROM public.journal_entry_lines l
   WHERE l.journal_entry_id=rev_je AND l.account_id=rec.account_id;
- -- La liaison active de l'écriture d'origine (celle qu'a posée la famille post,
- -- ou une liaison manuelle ultérieure) est retirée : ses lignes redeviennent libres.
- SELECT c.match_id INTO released FROM public.bank_reconciliation_gl_claims c WHERE c.gl_line_id=e.bank_gl_line_id;
+ -- Retrait de la liaison active repérée plus haut : ses lignes redeviennent libres.
  IF released IS NOT NULL THEN
   PERFORM 1 FROM public.bank_reconciliation_matches WHERE id=released FOR UPDATE;
   UPDATE public.bank_reconciliation_matches SET removed_at=now(),removed_by=actor,

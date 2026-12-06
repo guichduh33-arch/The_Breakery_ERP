@@ -3,8 +3,9 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import { BANK_LABEL, BANK_TH } from './bankUi.js';
 import { bankMoney, decimalCents } from './money.js';
 /** `outsidePeriod` (ADR-053) : écriture datée hors du relevé, signalée sous sa date. */
-/** `reserved` (ADR-057) : ligne de relevé tenue par une écriture non contre-passée, sans liaison active. */
-export interface BankDisplayLine { id: string; date: string; label: string; reference: string; amount: string; matchId: string | null; outsidePeriod?: boolean; reserved?: boolean }
+/** `reserved` (ADR-057) : ligne de relevé tenue par une écriture non contre-passée, sans liaison active.
+ * `locked` (ADR-057) : liaison nulle d'une contre-passation, qu'aucun retrait ne défait. */
+export interface BankDisplayLine { id: string; date: string; label: string; reference: string; amount: string; matchId: string | null; outsidePeriod?: boolean; reserved?: boolean; locked?: boolean }
 /** Un relevé exporte souvent ses libellés entre guillemets : on les retire à l'affichage, jamais à la donnée. */
 const clean = (text: string) => text.replace(/^"+|"+$/g, '').trim();
 export function BankLinesTable({ title, lines, selected, editable, onToggle, onUnmatch }: {
@@ -26,11 +27,12 @@ export function BankLinesTable({ title, lines, selected, editable, onToggle, onU
           <td className="whitespace-nowrap px-1 py-2.5 align-top font-data text-xs tabular-nums">{line.date}
             {line.outsidePeriod && <p className="font-sans text-xs text-warning">Outside period</p>}</td>
           <td className="break-words px-3.5 py-2.5 align-top"><p className={line.matchId ? '' : 'text-text-primary'}>{clean(line.label) || 'No description'}</p>
-            {line.reference && <p className="font-data text-xs text-text-muted">{line.reference}</p>}</td>
+            {line.reference && <p className="font-data text-xs text-text-muted">{line.reference}</p>}
+            {line.reserved && <p className="text-xs text-warning">Held by a posted bank entry. Reverse that entry to free this line.</p>}</td>
           <td className="px-3.5 py-2.5 text-right align-top"><span className={`whitespace-nowrap font-data tabular-nums ${line.matchId ? '' : negative ? 'text-text-primary' : 'text-success'}`}>{bankMoney(line.amount)}</span>
             {line.matchId && <p className={BANK_LABEL}>Matched</p>}
-            {line.reserved && <p className="text-xs text-warning">Held by a posted bank entry. Reverse that entry to free this line.</p>}
-            {line.matchId && editable && <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-xs" onClick={() => onUnmatch(line.matchId!)}>Remove match</Button>}</td>
+            {line.locked && <p className="text-xs text-text-muted">Reversed entry</p>}
+            {line.matchId && editable && !line.locked && <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-xs" onClick={() => onUnmatch(line.matchId!)}>Remove match</Button>}</td>
         </tr>;
       })}</tbody>
     </table>

@@ -40,7 +40,9 @@ Aucun geste ne permettait de compenser le frais et de rendre la ligne.
   `bank_reconciliation_post` : `accounting.bank.settle`,
   `accounting.bank.manage` et `accounting.je.create_manual`. Rapprochement en
   brouillon seulement ; refus si un rapprochement finalisé du même compte
-  couvre le jour de la contre-passation (réserve d'ADR-048).
+  couvre le jour de la contre-passation (réserve d'ADR-048). Refus aussi si
+  l'association active de l'écriture appartient à un rapprochement finalisé :
+  un rapprochement finalisé ne change plus.
 - **Une seule transaction.** Écriture inverse, retrait de l'association active
   éventuelle, libération des réservations (lignes de relevé, lignes de
   compensation, sources du compte banque), puis liaison de montant nul entre
@@ -54,7 +56,8 @@ Aucun geste ne permettait de compenser le frais et de rendre la ligne.
   retirées dans la même migration.
 - **Écran.** L'historique du relevé porte l'action « Reverse » sur chaque
   écriture non contre-passée. Une ligne de relevé tenue par une écriture non
-  contre-passée est marquée et ne se sélectionne plus.
+  contre-passée est marquée et ne se sélectionne plus. La liaison d'une
+  contre-passation n'offre pas de retrait.
 
 ## Conséquences
 

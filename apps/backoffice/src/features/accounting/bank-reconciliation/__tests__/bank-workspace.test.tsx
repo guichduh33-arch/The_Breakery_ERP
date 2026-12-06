@@ -67,7 +67,7 @@ describe('bank workspace',() => {
   it('marks a bank line held by a posted entry and offers to reverse that entry (ADR-057)',() => {
     const value = structuredClone(bankDetailFixture);
     value.entries = [{ id: fixtureMatch,kind: 'net_fee',journal_entry_id: fixtureGl,fee_amount: '99900.00',bank_line_ids: [value.bank_lines[0]!.id],
-      reversed_at: null,reversal_reason: '',reversal_journal_entry_id: null }];
+      reversed_at: null,reversal_reason: '',reversal_journal_entry_id: null,reversal_match_id: null }];
     state.detail = value;
     render(<BankWorkspace reconciliationId={fixtureRec} catalog={bankCatalogFixture} />,{ wrapper });
     expect(screen.getByText(/Held by a posted bank entry/)).toBeInTheDocument();
@@ -84,9 +84,13 @@ describe('bank workspace',() => {
   it('frees the line and hides the action once the entry is reversed',() => {
     const value = structuredClone(bankDetailFixture);
     value.entries = [{ id: fixtureMatch,kind: 'net_fee',journal_entry_id: fixtureGl,fee_amount: '99900.00',bank_line_ids: [value.bank_lines[0]!.id],
-      reversed_at: '2026-12-06T10:00:00+08:00',reversal_reason: 'Fee posted by mistake',reversal_journal_entry_id: fixtureAccount }];
+      reversed_at: '2026-12-06T10:00:00+08:00',reversal_reason: 'Fee posted by mistake',reversal_journal_entry_id: fixtureAccount,reversal_match_id: fixtureMatch }];
+    value.gl_lines[0]!.match_id = fixtureMatch;
     state.detail = value;
     render(<BankWorkspace reconciliationId={fixtureRec} catalog={bankCatalogFixture} />,{ wrapper });
+    fireEvent.click(screen.getByRole('checkbox',{ name: 'Unmatched only' }));
+    expect(screen.getByText('Reversed entry')).toBeInTheDocument();
+    expect(screen.queryByRole('button',{ name: 'Remove match' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Held by a posted bank entry/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button',{ name: 'Reverse' })).not.toBeInTheDocument();
     expect(screen.getByText(/Reversed: Fee posted by mistake/)).toBeInTheDocument();

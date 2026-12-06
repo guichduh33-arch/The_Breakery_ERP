@@ -61,6 +61,7 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
   // ADR-057 : une ligne de relevé tenue par une écriture non contre-passée reste
   // réservée même sans liaison active ; le serveur la refuse à toute écriture.
   const reserved = new Set(data.entries.filter((e) => !e.reversed_at).flatMap((e) => e.bank_line_ids));
+  const locked = new Set(data.entries.flatMap((e) => e.reversal_match_id ? [e.reversal_match_id] : []));
   const selectedBank = bank.filter((line) => bankIds.includes(line.id) && !line.match_id && !reserved.has(line.id));
   const selectedGl = gl.filter((line) => glIds.includes(line.id) && !line.match_id);
   const bankSum = selectedBank.reduce((sum,line) => sum + decimalCents(line.amount),0n);
@@ -114,7 +115,7 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
             <span className="text-xs text-text-muted">{allLoaded ? 'All lines loaded.' : 'Filters apply to loaded lines.'}</span></div>
           <div className="grid min-w-0 gap-4 2xl:grid-cols-2">
             <BankLinesTable title="Bank statement" lines={displayBank.map((l) => ({ id: l.id,date: l.transaction_date,label: l.description,reference: l.reference,amount: l.amount,matchId: l.match_id,reserved: !l.match_id && reserved.has(l.id) }))} selected={bankIds} editable={editable} onToggle={toggle(setBankIds)} onUnmatch={setUnmatch} />
-            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${l.reference_type}`,amount: l.amount,matchId: l.match_id,outsidePeriod: l.outside_period === true }))} selected={glIds} editable={editable} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
+            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${l.reference_type}`,amount: l.amount,matchId: l.match_id,outsidePeriod: l.outside_period === true,locked: l.match_id !== null && locked.has(l.match_id) }))} selected={glIds} editable={editable} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
           </div>
           {query.hasNextPage && <Button variant="secondary" disabled={query.isFetchingNextPage} onClick={() => { void query.fetchNextPage(); }}>{query.isFetchingNextPage ? 'Loading…' : 'Load more statement and ledger lines'}</Button>}
         </section>

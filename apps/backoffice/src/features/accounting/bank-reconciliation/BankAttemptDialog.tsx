@@ -80,6 +80,7 @@ const BANK_ERROR_HELP: Record<string, string> = {
   match_reversal_locked: 'This association links a bank entry to its reversal. It cannot be removed.',
   bank_entry_already_reversed: 'This bank entry is already reversed.',
   bank_entry_journal_already_reversed: 'The journal entry of this bank entry is already reversed.',
+  bank_entry_match_finalized: 'This bank entry is matched in a finalized statement. A finalized statement cannot change.',
 };
 export function explainBankError(message: string): string { return BANK_ERROR_HELP[message] ?? message; }
 

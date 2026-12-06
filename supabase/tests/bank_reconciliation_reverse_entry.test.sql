@@ -114,5 +114,38 @@ SELECT ok((SELECT m.removed_at IS NOT NULL AND m.removal_reason LIKE 'Bank entry
  'active association removed with the reversal');
 SELECT is((SELECT count(*)::int FROM public.bank_reconciliation_bank_claims c,rev_fixture f WHERE c.bank_line_id=ANY(f.bank_ids)),0,
  'bank line open again after reversing an active entry');
+
+-- Finalisation : les deux liaisons nulles (contre-passations datées du jour,
+-- donc avant la période 2097) n'ont rien à reporter. Solde d'ouverture attendu :
+-- le grand livre avant la période, moins ce que relient ce relevé ou un suivant.
+UPDATE rev_fixture SET posted=pg_temp.post_fee(gen_random_uuid());
+SELECT ok((SELECT (posted->>'ok')::boolean FROM rev_fixture),'third fee posted on the freed line');
+DO $$ DECLARE o numeric;BEGIN
+ SELECT coalesce(sum(l.debit-l.credit),0) INTO o FROM public.journal_entry_lines l
+ JOIN public.journal_entries j ON j.id=l.journal_entry_id,rev_fixture f
+ WHERE l.account_id=f.bank AND public._bank_gl_effective(j.status,j.reference_type,j.reference_id) AND j.entry_date<'2097-02-01'
+  AND NOT EXISTS(SELECT 1 FROM public.bank_reconciliation_gl_claims c JOIN public.bank_reconciliation_matches m ON m.id=c.match_id
+   JOIN public.bank_reconciliations r ON r.id=m.reconciliation_id WHERE c.gl_line_id=l.id AND r.period_end>='2097-02-01');
+ PERFORM public.bank_reconciliation_balances_v2(f.rec,o,o+98000,gen_random_uuid()) FROM rev_fixture f;
+END $$;
+SELECT is((SELECT public.bank_reconciliation_finalize_v5(rec,'[]',gen_random_uuid())->>'status' FROM rev_fixture),'finalized',
+ 'statement with zero reversal matches finalizes without transit');
+
+-- Une liaison figée dans un relevé finalisé ne se retire pas : l'écriture
+-- est rattachée ici à un relevé brouillon ultérieur pour exercer la garde.
+DO $$ DECLARE r jsonb;BEGIN
+ INSERT INTO public.fiscal_periods(period_start,period_end,status,notes) VALUES('2097-04-01','2097-04-30','open','Bank reversal pgTAP');
+ SELECT public.bank_reconciliation_import_v2(jsonb_build_object('account_id',f.bank,'period_start','2097-04-01','period_end','2097-04-30',
+  'currency','IDR','source_sha256',repeat('d',64),'sheet_name','Sheet1','file_name','reverse-next.csv','rows',jsonb_build_array(
+   jsonb_build_object('source_row',2,'date','2097-04-03','amount',1,'description','Next statement line','reference','REV-B'))),
+  gen_random_uuid(),true) INTO r FROM rev_fixture f;
+ UPDATE public.bank_reconciliation_entries e SET reconciliation_id=(r->>'reconciliation_id')::uuid
+ FROM rev_fixture f WHERE e.id=(f.posted->>'entry_id')::uuid;
+END $$;
+SELECT throws_ok($q$SELECT public.bank_reconciliation_reverse_entry_v1((posted->>'entry_id')::uuid,'Too late',
+ '285741',gen_random_uuid()) FROM rev_fixture$q$,'22023','bank_entry_match_finalized',
+ 'a match frozen by a finalized statement blocks the reversal');
+SELECT is((SELECT count(*)::int FROM public.journal_entries j,rev_fixture f WHERE j.metadata->>'reverses'=(f.posted->>'je_id')),0,
+ 'refused reversal posts no journal entry');
 SELECT * FROM finish();
 ROLLBACK;
