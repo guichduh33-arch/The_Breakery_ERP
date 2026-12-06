@@ -16,6 +16,8 @@ export interface BankPostSnapshot {
   reconciliationId: string; kind: 'settlement' | 'net_fee' | 'fee' | 'interest' | 'rounding'; bankIds: string[];
   clearingIds: string[]; bankGlIds: string[]; counterAccountId: string | null; fee: string; date: string; description: string;
 }
+/** ADR-057 : contre-passation d'une écriture du rapprochement (même opération `bank_post`, même PIN). */
+export interface BankReverseSnapshot { kind: 'reverse'; reconciliationId: string; entryId: string; entryLabel: string; reason: string }
 export interface BankFinalizeSnapshot { reconciliationId: string; transit: { gl_line_id: string; reason: string }[] }
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const keys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).every((key) => allowed.includes(key));
@@ -64,6 +66,8 @@ export function validBankPayload(operation: string, target: string, value: unkno
     return value.kind === 'balances' && keys(value,['kind','reconciliationId','opening','closing']) && money(value.opening,true) && money(value.closing,true);
   }
   if (!bankUuid(target) || value.reconciliationId !== target) return false;
+  if (operation === 'bank_post' && value.kind === 'reverse') return keys(value,['kind','reconciliationId','entryId','entryLabel','reason'])
+    && bankUuid(value.entryId) && text(value.entryLabel,200) && text(value.reason,500,3);
   if (operation === 'bank_post') return keys(value,['kind','reconciliationId','bankIds','clearingIds','bankGlIds','counterAccountId','fee','date','description'])
     && ['settlement','net_fee','fee','interest','rounding'].includes(String(value.kind)) && ids(value.bankIds,1) && ids(value.clearingIds) && ids(value.bankGlIds)
     && (value.counterAccountId === null || bankUuid(value.counterAccountId)) && money(value.fee) && decimalCents(value.fee) >= 0n

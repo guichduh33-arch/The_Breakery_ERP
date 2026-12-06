@@ -1,5 +1,5 @@
 import { PAYMENT_METHODS } from '@breakery/supabase';
-import { validBankPayload, type BankManageSnapshot, type BankPostSnapshot, type BankFinalizeSnapshot } from './bankAttemptSchema.js';
+import { validBankPayload, type BankManageSnapshot, type BankPostSnapshot, type BankReverseSnapshot, type BankFinalizeSnapshot } from './bankAttemptSchema.js';
 import type { B2bPaymentMethod } from '@/features/btob/hooks/useRecordB2bPayment.js';
 
 export interface RefundSnapshot {
@@ -45,7 +45,7 @@ export interface B2bEditSnapshot {
 export interface FinancialPayloads {
   b2bEdit: B2bEditSnapshot;
   bank_manage: BankManageSnapshot;
-  bank_post: BankPostSnapshot;
+  bank_post: BankPostSnapshot | BankReverseSnapshot;
   bank_finalize: BankFinalizeSnapshot;
   expense_creation: ExpenseCreationSnapshot;
   expense_receipt: ExpenseReceiptSnapshot;

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { bankCatalogFixture, bankDetailFixture, fixtureMatch, fixtureRec } from './fixtures.js';
+import { bankCatalogFixture, bankDetailFixture, fixtureAccount, fixtureGl, fixtureMatch, fixtureRec } from './fixtures.js';
 import { financialTestAuth, installFinancialBrowser, resetFinancialSession } from '@/lib/__tests__/financialAttemptTestUtils.js';
 const state = vi.hoisted<{ hasNextPage: boolean; isFetching: boolean; detail: unknown }>(() => ({ hasNextPage: false,isFetching: false,detail: null }));
 vi.mock('@/stores/authStore.js',async () => ({ useAuthStore: (await import('@/lib/__tests__/financialAttemptTestUtils.js')).financialTestAuth }));
@@ -63,6 +63,34 @@ describe('bank workspace',() => {
     fireEvent.click(screen.getByRole('checkbox',{ name: 'Unmatched only' }));
     expect(screen.getAllByRole('checkbox').filter((node) => node.getAttribute('aria-label')?.startsWith('Select'))).toHaveLength(2);
     screen.getAllByRole('checkbox').filter((node) => node.getAttribute('aria-label')?.startsWith('Select')).forEach((node) => expect(node).toBeDisabled());
+  });
+  it('marks a bank line held by a posted entry and offers to reverse that entry (ADR-057)',() => {
+    const value = structuredClone(bankDetailFixture);
+    value.entries = [{ id: fixtureMatch,kind: 'net_fee',journal_entry_id: fixtureGl,fee_amount: '99900.00',bank_line_ids: [value.bank_lines[0]!.id],
+      reversed_at: null,reversal_reason: '',reversal_journal_entry_id: null }];
+    state.detail = value;
+    render(<BankWorkspace reconciliationId={fixtureRec} catalog={bankCatalogFixture} />,{ wrapper });
+    expect(screen.getByText(/Held by a posted bank entry/)).toBeInTheDocument();
+    const bankCheck = screen.getAllByRole('checkbox').find((node) => node.getAttribute('aria-label')?.startsWith('Select Bank statement'));
+    expect(bankCheck).toBeDisabled();
+    fireEvent.click(screen.getByRole('button',{ name: 'Reverse' }));
+    const review = screen.getByRole('button',{ name: 'Review reversal' }); expect(review).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Reason for reversal'),{ target: { value: 'Fee posted by mistake' } });
+    fireEvent.click(review);
+    expect(screen.getByRole('heading',{ name: 'Reverse bank entry' })).toBeInTheDocument();
+    expect(screen.getByText('Reason: Fee posted by mistake')).toBeInTheDocument();
+    expect(screen.getByLabelText('Manager PIN')).toBeInTheDocument();
+  });
+  it('frees the line and hides the action once the entry is reversed',() => {
+    const value = structuredClone(bankDetailFixture);
+    value.entries = [{ id: fixtureMatch,kind: 'net_fee',journal_entry_id: fixtureGl,fee_amount: '99900.00',bank_line_ids: [value.bank_lines[0]!.id],
+      reversed_at: '2026-12-06T10:00:00+08:00',reversal_reason: 'Fee posted by mistake',reversal_journal_entry_id: fixtureAccount }];
+    state.detail = value;
+    render(<BankWorkspace reconciliationId={fixtureRec} catalog={bankCatalogFixture} />,{ wrapper });
+    expect(screen.queryByText(/Held by a posted bank entry/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{ name: 'Reverse' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Reversed: Fee posted by mistake/)).toBeInTheDocument();
+    expect(screen.getByText('Bank fees posted').nextElementSibling).toHaveTextContent('Rp 0');
   });
   it('hides monetary actions for read-only users',() => {
     financialTestAuth.setState({ hasPermission: (permission) => permission === 'accounting.bank.read' });

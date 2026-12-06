@@ -2,7 +2,7 @@ import type { Json } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase.js';
 import { captureFinancialSession } from '@/lib/useFinancialAttempt.js';
 import { FinancialAttemptError } from '@/lib/pendingFinancialAttempts.js';
-import { bankUuid, type BankImportPayload, type BankManageSnapshot, type BankPostSnapshot, type BankFinalizeSnapshot } from '@/lib/bankAttemptSchema.js';
+import { bankUuid, type BankImportPayload, type BankManageSnapshot, type BankPostSnapshot, type BankReverseSnapshot, type BankFinalizeSnapshot } from '@/lib/bankAttemptSchema.js';
 import { amount, id, parseCatalog, parseClearingDay, parseDetail, parseGlLine, parseReconciliation, parseSuggestions, record, rows } from './contracts.js';
 
 type RpcReply = PromiseLike<{ data: unknown; error: { code: string; message: string } | null }>;
@@ -41,8 +41,8 @@ export const previewBankImport = (statement: BankImportPayload) => read(supabase
 /** Seuls les refus transactionnels identifiés libèrent une PREMIÈRE tentative. */
 export function definitiveBankFailure(code: string, message: string): boolean {
   if (code === 'PT401' || code === '42501') return true;
-  if (code === 'P0002') return /^(reconciliation_not_found|match_not_found)$/.test(message);
-  return code === '22023' && /^(invalid_|unique_|eligible_|explicit_|negative_|statement_|transaction_|running_|iso_|source_|potential_|import_|duplicate_|reconciliation_|bank_line_|gl_line_|clearing_line_|match_|reason_|unmatched_|transit_|every_|opening_|closing_|previous_|carried_|matched_|net_fee_|rounding_|settlement_|clearing_lines_|manual_)/.test(message);
+  if (code === 'P0002') return /^(reconciliation_not_found|match_not_found|bank_entry_not_found)$/.test(message);
+  return code === '22023' && /^(invalid_|unique_|eligible_|explicit_|negative_|statement_|transaction_|running_|iso_|source_|potential_|import_|duplicate_|reconciliation_|bank_line_|bank_entry_|gl_line_|clearing_line_|match_|reason_|unmatched_|transit_|every_|opening_|closing_|previous_|carried_|matched_|net_fee_|rounding_|settlement_|clearing_lines_|manual_)/.test(message);
 }
 async function send(request: RpcReply, current: () => boolean, validate: (v: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> {
   const { data, error } = await request;
@@ -61,15 +61,19 @@ export async function sendBankManage(payload: BankManageSnapshot, key: string, c
     case 'import': return send(supabase.rpc('bank_reconciliation_import_v2', { p_payload: payload.statement as unknown as Json, p_idempotency_key, p_confirm: true }),current,
       (v) => bankUuid(v.reconciliation_id) && bankUuid(v.import_id) && Number(v.row_count) === payload.statement.rows.length);
     case 'match': return send(supabase.rpc('bank_reconciliation_match_v3', { p_reconciliation_id: payload.reconciliationId, p_bank_line_ids: payload.bankIds, p_gl_line_ids: payload.glIds, p_idempotency_key }),current,(v) => bankUuid(v.match_id) && typeof amount(v.amount) === 'string');
-    case 'unmatch': return send(supabase.rpc('bank_reconciliation_unmatch_v1', { p_match_id: payload.matchId, p_reason: payload.reason, p_idempotency_key }),current,(v) => v.match_id === payload.matchId && v.removed === true);
+    case 'unmatch': return send(supabase.rpc('bank_reconciliation_unmatch_v2', { p_match_id: payload.matchId, p_reason: payload.reason, p_idempotency_key }),current,(v) => v.match_id === payload.matchId && v.removed === true);
     case 'balances': return send(supabase.rpc('bank_reconciliation_balances_v2', {
       p_reconciliation_id: payload.reconciliationId, p_opening_balance: payload.opening === null ? null! : Number(payload.opening),
       p_closing_balance: payload.closing === null ? null! : Number(payload.closing), p_idempotency_key,
     }),current,(v) => v.reconciliation_id === payload.reconciliationId && (v.opening_balance === null ? null : amount(v.opening_balance)) === payload.opening && (v.closing_balance === null ? null : amount(v.closing_balance)) === payload.closing);
   }
 }
-export async function sendBankPost(payload: BankPostSnapshot, key: string, pin: string, current: () => boolean) {
+export async function sendBankPost(payload: BankPostSnapshot | BankReverseSnapshot, key: string, pin: string, current: () => boolean) {
   assertCurrent(current);
+  // ADR-057 : la contre-passation passe par la même opération sauvegardée et le même PIN.
+  if (payload.kind === 'reverse') return send(supabase.rpc('bank_reconciliation_reverse_entry_v1', {
+    p_entry_id: payload.entryId, p_reason: payload.reason, p_manager_pin: pin, p_idempotency_key: key,
+  }),current,(v) => v.entry_id === payload.entryId && bankUuid(v.je_id) && bankUuid(v.match_id));
   return send(supabase.rpc('bank_reconciliation_post_v8', { p_reconciliation_id: payload.reconciliationId,
     p_kind: payload.kind, p_bank_line_ids: payload.bankIds, p_clearing_line_ids: payload.clearingIds, p_bank_gl_line_ids: payload.bankGlIds,
     p_counter_account_id: payload.counterAccountId ?? null!, p_fee_amount: Number(payload.fee), p_entry_date: payload.date,
@@ -78,7 +82,7 @@ export async function sendBankPost(payload: BankPostSnapshot, key: string, pin: 
 }
 export async function sendBankFinalize(payload: BankFinalizeSnapshot, key: string, current: () => boolean) {
   assertCurrent(current);
-  return send(supabase.rpc('bank_reconciliation_finalize_v4', { p_reconciliation_id: payload.reconciliationId,
+  return send(supabase.rpc('bank_reconciliation_finalize_v5', { p_reconciliation_id: payload.reconciliationId,
     p_transit: payload.transit as unknown as Json, p_idempotency_key: key,
   }),current,(v) => v.reconciliation_id === payload.reconciliationId && v.status === 'finalized'
     && typeof v.snapshot_sha256 === 'string' && /^[a-f\d]{64}$/.test(v.snapshot_sha256));

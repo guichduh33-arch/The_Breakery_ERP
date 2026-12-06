@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred, financialTestAuth, resetFinancialSession } from '@/lib/__tests__/financialAttemptTestUtils.js';
-import type { BankPostSnapshot } from '@/lib/bankAttemptSchema.js';
+import { validBankPayload, type BankPostSnapshot } from '@/lib/bankAttemptSchema.js';
 const mockRpc = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ data: unknown; error: { code: string; message: string } | null }>>());
 vi.mock('@/lib/supabase.js',() => ({ supabase: { rpc: (...args: unknown[]) => mockRpc(...args) } }));
 vi.mock('@/stores/authStore.js',async () => ({ useAuthStore: (await import('@/lib/__tests__/financialAttemptTestUtils.js')).financialTestAuth }));
@@ -33,6 +33,19 @@ describe('bank RPC boundary',() => {
     await sendBankPost(post,rec,'654321',() => true);
     expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_post_v8',expect.objectContaining({ p_kind: 'net_fee',p_bank_gl_line_ids: [match],p_clearing_line_ids: [],p_fee_amount: 2000.29,p_manager_pin: '654321',p_idempotency_key: rec }));
     expect(post).not.toHaveProperty('pin');
+  });
+  it('reverses a bank entry through its own endpoint, PIN as an argument and never in the saved payload (ADR-057)',async () => {
+    const reverse = { kind: 'reverse' as const,reconciliationId: rec,entryId: line,entryLabel: 'net_fee · JE-1',reason: 'Fee posted by mistake' };
+    mockRpc.mockResolvedValue({ data: { ok: true,entry_id: line,je_id: rec,match_id: match },error: null });
+    await sendBankPost(reverse,rec,'654321',() => true);
+    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_reverse_entry_v1',{ p_entry_id: line,p_reason: 'Fee posted by mistake',p_manager_pin: '654321',p_idempotency_key: rec });
+    expect(validBankPayload('bank_post',rec,reverse)).toBe(true);
+    expect(validBankPayload('bank_post',rec,{ ...reverse,pin: '654321' })).toBe(false);
+    expect(validBankPayload('bank_post',rec,{ ...reverse,reason: 'no' })).toBe(false);
+    mockRpc.mockResolvedValueOnce({ data: { ok: true,entry_id: match,je_id: rec,match_id: match },error: null });
+    await expect(sendBankPost(reverse,rec,'654321',() => true)).rejects.toMatchObject({ definitive: false });
+    mockRpc.mockResolvedValueOnce({ data: null,error: { code: '22023',message: 'bank_entry_already_reversed' } });
+    await expect(sendBankPost(reverse,rec,'654321',() => true)).rejects.toMatchObject({ definitive: true });
   });
   it('treats committed invalid PIN refusals as failures, and never invents success from a malformed response',async () => {
     mockRpc.mockResolvedValueOnce({ data: { ok: false,error: 'invalid_pin' },error: null });

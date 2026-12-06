@@ -26,7 +26,8 @@ export function BankRail({ data, explained, total, openCount, openAmount, allLoa
 }) {
   const rec = data.reconciliation;
   const progress = total === 0 ? 100 : Math.round((explained / total) * 100);
-  const feesPosted = data.entries.reduce((sum,entry) => sum + decimalCents(entry.fee_amount),0n);
+  // ADR-057 : un frais contre-passé n'est plus un frais.
+  const feesPosted = data.entries.filter((entry) => !entry.reversed_at).reduce((sum,entry) => sum + decimalCents(entry.fee_amount),0n);
   const delta = data.balances.bank_closing === null ? null : decimalCents(data.balances.gl_closing) - decimalCents(data.balances.bank_closing);
   const balancesEntered = rec.opening_balance !== null && rec.closing_balance !== null;
   const finalized = rec.status === 'finalized';

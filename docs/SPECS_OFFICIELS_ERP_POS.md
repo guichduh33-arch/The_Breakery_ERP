@@ -874,6 +874,13 @@ compte banque datée hors de la période du relevé, avant comme après (ADR-053
 **FAIT** — Livré en production le 2026-12-02 (back-office `cd0051ef`). Aucun
 lien hors période n'y a encore été fait à cette date.
 
+**RÈGLE** — Une écriture posée par le rapprochement bancaire se contre-passe
+depuis le rapprochement ; la contre-passation rend ses lignes de relevé et ses
+lignes du compte banque (décision de Mamat du 2026-12-06, ADR-057).
+**FAIT** — Développée en dev le 2026-12-06 (ADR-057) : action « Reverse » de
+l'historique du relevé, sous PIN et motif. Non publiée en production à cette
+date.
+
 **RÈGLE** — Les comptes d'attente doivent être soldés par le **rapprochement
 bancaire**, mois par mois depuis l'ouverture.
 **À LIVRER** — Les 4 fonctions de rapprochement absentes de la production, puis
