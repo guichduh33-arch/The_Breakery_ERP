@@ -816,6 +816,11 @@ export type Database = {
           journal_entry_id: string
           kind: string
           reconciliation_id: string
+          reversal_journal_entry_id: string | null
+          reversal_match_id: string | null
+          reversal_reason: string | null
+          reversed_at: string | null
+          reversed_by: string | null
         }
         Insert: {
           bank_gl_line_id: string
@@ -829,6 +834,11 @@ export type Database = {
           journal_entry_id: string
           kind: string
           reconciliation_id: string
+          reversal_journal_entry_id?: string | null
+          reversal_match_id?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
         }
         Update: {
           bank_gl_line_id?: string
@@ -842,6 +852,11 @@ export type Database = {
           journal_entry_id?: string
           kind?: string
           reconciliation_id?: string
+          reversal_journal_entry_id?: string | null
+          reversal_match_id?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
         }
         Relationships: [
           {
@@ -870,6 +885,27 @@ export type Database = {
             columns: ["reconciliation_id"]
             isOneToOne: false
             referencedRelation: "bank_reconciliations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_reconciliation_entries_reversal_journal_entry_id_fkey"
+            columns: ["reversal_journal_entry_id"]
+            isOneToOne: true
+            referencedRelation: "journal_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_reconciliation_entries_reversal_match_id_fkey"
+            columns: ["reversal_match_id"]
+            isOneToOne: true
+            referencedRelation: "bank_reconciliation_matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_reconciliation_entries_reversed_by_fkey"
+            columns: ["reversed_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -9548,7 +9584,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_finalize_v4: {
+      bank_reconciliation_finalize_v5: {
         Args: {
           p_idempotency_key: string
           p_reconciliation_id: string
@@ -9593,6 +9629,15 @@ export type Database = {
         }
         Returns: Json
       }
+      bank_reconciliation_reverse_entry_v1: {
+        Args: {
+          p_entry_id: string
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       bank_reconciliation_suggestions_v1: {
         Args: {
           p_after?: number
@@ -9601,7 +9646,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_unmatch_v1: {
+      bank_reconciliation_unmatch_v2: {
         Args: {
           p_idempotency_key: string
           p_match_id: string

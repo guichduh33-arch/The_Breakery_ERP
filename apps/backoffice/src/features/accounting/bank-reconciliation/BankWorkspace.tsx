@@ -7,8 +7,9 @@ import { PageHeader } from '@/components/PageHeader.js';
 import { TOOLBAR_BTN_PRIMARY, TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { useAuthStore } from '@/stores/authStore.js';
-import type { BankManageSnapshot, BankPostSnapshot, BankFinalizeSnapshot } from '@/lib/bankAttemptSchema.js';
-import type { BankCatalog } from './contracts.js';
+import type { BankManageSnapshot, BankPostSnapshot, BankReverseSnapshot, BankFinalizeSnapshot } from '@/lib/bankAttemptSchema.js';
+import type { BankCatalog, BankEntry } from './contracts.js';
+import { BankReverseDialog } from './BankReverseDialog.js';
 import { BankAttemptDialog } from './BankAttemptDialog.js';
 import { BankImportDialog } from './BankImportDialog.js';
 import { BankBalanceDialog } from './BankBalanceDialog.js';
@@ -28,7 +29,7 @@ import { JournalEntryLink } from '../components/JournalEntryLink.js';
 import { useJournalEntryNumbers } from '../hooks/useJournalEntry.js';
 import { formatAccountLabel } from '../utils/financeLabels.js';
 
-type Action = { operation: 'bank_manage'; payload: BankManageSnapshot } | { operation: 'bank_post'; payload: BankPostSnapshot } | { operation: 'bank_finalize'; payload: BankFinalizeSnapshot };
+type Action = { operation: 'bank_manage'; payload: BankManageSnapshot } | { operation: 'bank_post'; payload: BankPostSnapshot | BankReverseSnapshot } | { operation: 'bank_finalize'; payload: BankFinalizeSnapshot };
 export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconciliationId: string; catalog: BankCatalog; onBack?: () => void }) {
   // ADR-053 : fenêtre de dates du grand livre autour de la période du relevé.
   const [outsideDays,setOutsideDays] = useState(0);
@@ -44,6 +45,7 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
   const [form,setForm] = useState<null | 'import' | 'balances' | 'finalize'>(null);
   const [post,setPost] = useState<GroupPost | null>(null);
   const [unmatch,setUnmatch] = useState<string | null>(null);
+  const [reverse,setReverse] = useState<BankEntry | null>(null);
   const [action,setAction] = useState<Action | null>(null);
   const pages = query.data?.pages ?? [];
   const data = pages.at(-1);
@@ -56,7 +58,11 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
   const rec = data.reconciliation;
   const bank = [...new Map(pages.flatMap((p) => p.bank_lines).map((line) => [line.id,line])).values()];
   const gl = [...new Map(pages.flatMap((p) => p.gl_lines).map((line) => [line.id,line])).values()];
-  const selectedBank = bank.filter((line) => bankIds.includes(line.id) && !line.match_id);
+  // ADR-057 : une ligne de relevé tenue par une écriture non contre-passée reste
+  // réservée même sans liaison active ; le serveur la refuse à toute écriture.
+  const reserved = new Set(data.entries.filter((e) => !e.reversed_at).flatMap((e) => e.bank_line_ids));
+  const locked = new Set(data.entries.flatMap((e) => e.reversal_match_id ? [e.reversal_match_id] : []));
+  const selectedBank = bank.filter((line) => bankIds.includes(line.id) && !line.match_id && !reserved.has(line.id));
   const selectedGl = gl.filter((line) => glIds.includes(line.id) && !line.match_id);
   const bankSum = selectedBank.reduce((sum,line) => sum + decimalCents(line.amount),0n);
   const glSum = selectedGl.reduce((sum,line) => sum + decimalCents(line.amount),0n);
@@ -108,8 +114,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
               </Select></label>}
             <span className="text-xs text-text-muted">{allLoaded ? 'All lines loaded.' : 'Filters apply to loaded lines.'}</span></div>
           <div className="grid min-w-0 gap-4 2xl:grid-cols-2">
-            <BankLinesTable title="Bank statement" lines={displayBank.map((l) => ({ id: l.id,date: l.transaction_date,label: l.description,reference: l.reference,amount: l.amount,matchId: l.match_id }))} selected={bankIds} editable={editable} onToggle={toggle(setBankIds)} onUnmatch={setUnmatch} />
-            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${l.reference_type}`,amount: l.amount,matchId: l.match_id,outsidePeriod: l.outside_period === true }))} selected={glIds} editable={editable} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
+            <BankLinesTable title="Bank statement" lines={displayBank.map((l) => ({ id: l.id,date: l.transaction_date,label: l.description,reference: l.reference,amount: l.amount,matchId: l.match_id,reserved: !l.match_id && reserved.has(l.id) }))} selected={bankIds} editable={editable} onToggle={toggle(setBankIds)} onUnmatch={setUnmatch} />
+            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${l.reference_type}`,amount: l.amount,matchId: l.match_id,outsidePeriod: l.outside_period === true,locked: l.match_id !== null && locked.has(l.match_id) }))} selected={glIds} editable={editable} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
           </div>
           {query.hasNextPage && <Button variant="secondary" disabled={query.isFetchingNextPage} onClick={() => { void query.fetchNextPage(); }}>{query.isFetchingNextPage ? 'Loading…' : 'Load more statement and ledger lines'}</Button>}
         </section>
@@ -126,7 +132,9 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
         </div>}
         <details className="rounded-md border border-border-subtle bg-bg-elevated px-4 py-3"><summary className={`cursor-pointer ${BANK_LABEL}`}>Sources, journal entries and match history</summary><div className="mt-3 space-y-3 text-sm">
           {data.imports.map((i) => <p className="break-all" key={i.id}>{i.file_name} · {i.sheet_name}<br /><span className="font-data text-xs text-text-muted">SHA-256 {i.source_sha256}</span></p>)}
-          {data.entries.map((entry) => <p key={entry.id}>{entry.kind} · fee <span className="font-data">{bankMoney(entry.fee_amount)}</span> · {canReadLedger && <Link className={`text-gold underline ${FOCUS_RING}`} to={`/backoffice/accounting/general-ledger?account=${rec.account_id}&start=${rec.period_start}&end=${rec.period_end}`}>View bank ledger</Link>} · <JournalEntryLink entryId={entry.journal_entry_id} entryNumber={entry.journal_entry_id ? entryNumbers.data?.get(entry.journal_entry_id) : undefined} resolveNumber={false} /></p>)}
+          {data.entries.map((entry) => <p key={entry.id}>{entry.kind} · fee <span className="font-data">{bankMoney(entry.fee_amount)}</span> · {canReadLedger && <Link className={`text-gold underline ${FOCUS_RING}`} to={`/backoffice/accounting/general-ledger?account=${rec.account_id}&start=${rec.period_start}&end=${rec.period_end}`}>View bank ledger</Link>} · <JournalEntryLink entryId={entry.journal_entry_id} entryNumber={entry.journal_entry_id ? entryNumbers.data?.get(entry.journal_entry_id) : undefined} resolveNumber={false} />
+            {entry.reversed_at ? <span className="text-text-muted"> · Reversed: {entry.reversal_reason}</span>
+              : canPost && draft && <> · <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={!editable} onClick={() => setReverse(entry)}>Reverse</Button></>}</p>)}
           {data.matches.map((match) => <p key={match.id}><span className="font-data">{bankMoney(match.amount)}</span> · {match.bank_line_ids.length} bank / {match.gl_line_ids.length} ledger · {match.removed_at ? `Removed: ${match.removal_reason}` : 'Active'}</p>)}
           {data.match_history_truncated && <p>Only the 100 most recent associations are shown. Use the audit log for the full history; linked rows can still be unlinked from either panel.</p>}
           {rec.snapshot_sha256 && <p className="break-all font-data text-xs">Frozen snapshot SHA-256 {rec.snapshot_sha256}</p>}
@@ -140,6 +148,9 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
     {post && <BankPostDialog key={`${post.preset.kind}:${post.bankLines.map((l) => l.id).join(',')}`} reconciliation={rec} bankLines={post.bankLines} glLines={post.glLines} preset={post.preset}
       accounts={catalog.counter_accounts} clearingAccounts={catalog.clearing_accounts} onClose={() => setPost(null)} onReady={(payload) => { setPost(null); setAction({ operation: 'bank_post',payload }); }} />}
     {form === 'finalize' && <BankFinalizeDialog reconciliationId={rec.id} unmatched={gl.filter((l) => !l.match_id && !l.outside_period)} onClose={() => setForm(null)} onReady={(payload) => { setForm(null); setAction({ operation: 'bank_finalize',payload }); }} />}
+    {reverse && <BankReverseDialog reconciliationId={rec.id} entryId={reverse.id}
+      entryLabel={`${reverse.kind} · fee ${bankMoney(reverse.fee_amount)} · ${entryNumbers.data?.get(reverse.journal_entry_id) ?? 'journal entry'}`}
+      onClose={() => setReverse(null)} onReady={(payload) => { setReverse(null); setAction({ operation: 'bank_post',payload }); }} />}
     {unmatch && <BankUnmatchDialog reconciliationId={rec.id} matchId={unmatch} onClose={() => setUnmatch(null)} onReady={manage} />}
     {action && <BankAttemptDialog operation={action.operation} target={rec.id} payload={action.payload} onClose={() => setAction(null)} onSuccess={clearSelection} />}
   </div>;

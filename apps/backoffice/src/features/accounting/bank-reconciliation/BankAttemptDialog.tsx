@@ -5,7 +5,7 @@ import { Button, DialogContent, DialogTitle } from '@/components/BackofficeUi.js
 import { PinField } from '@/components/PinField.js';
 import { useFinancialAttempt } from '@/lib/useFinancialAttempt.js';
 import { PENDING_MESSAGE, type FinancialPayloads } from '@/lib/pendingFinancialAttempts.js';
-import type { BankManageSnapshot, BankPostSnapshot, BankFinalizeSnapshot } from '@/lib/bankAttemptSchema.js';
+import type { BankManageSnapshot, BankPostSnapshot, BankReverseSnapshot, BankFinalizeSnapshot } from '@/lib/bankAttemptSchema.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { sendBankFinalize, sendBankManage, sendBankPost } from './api.js';
 import { bankMoney } from './money.js';
@@ -25,18 +25,19 @@ export function BankAttemptDialog<K extends BankOperation>({ operation, target, 
   useEffect(() => { setPin(''); setError(''); },[sessionToken]);
   const canPost = useAuthStore((s) => s.hasPermission('accounting.bank.manage') && s.hasPermission('accounting.je.create_manual'));
   const allowed = attempt.allowed && (operation !== 'bank_post' || canPost);
-  const title = operation === 'bank_post' ? 'Post bank entry' : operation === 'bank_finalize' ? 'Finalize reconciliation' : 'Confirm bank operation';
+  const reversing = operation === 'bank_post' && (effective as { kind?: string } | null)?.kind === 'reverse';
+  const title = reversing ? 'Reverse bank entry' : operation === 'bank_post' ? 'Post bank entry' : operation === 'bank_finalize' ? 'Finalize reconciliation' : 'Confirm bank operation';
   async function confirm() {
     if (!effective || !allowed || attempt.busy) return;
     setError('');
     const outcome = await attempt.submit(effective,async (snapshot,key,current) => {
-      if (operation === 'bank_post') return sendBankPost(snapshot as BankPostSnapshot,key,pin,current);
+      if (operation === 'bank_post') return sendBankPost(snapshot as BankPostSnapshot | BankReverseSnapshot,key,pin,current);
       if (operation === 'bank_finalize') return sendBankFinalize(snapshot as BankFinalizeSnapshot,key,current);
       return sendBankManage(snapshot as BankManageSnapshot,key,current);
     });
     if (!outcome.current) return;
     setPin('');
-    if ('error' in outcome) setError(outcome.error instanceof Error ? outcome.error.message : 'Unable to confirm this operation.');
+    if ('error' in outcome) setError(outcome.error instanceof Error ? explainBankError(outcome.error.message) : 'Unable to confirm this operation.');
     else {
       void qc.invalidateQueries({ queryKey: ['bank-reconciliation'] });
       void qc.invalidateQueries({ queryKey: ['accounting','journal-entries'] });
@@ -72,6 +73,17 @@ function CounterAccountLine({ accountId }: { accountId: string }) {
     : <span className="font-medium">{account.name} · {account.code}</span>}</p>;
 }
 
+/** ADR-057 : les refus qui ont un geste de sortie le nomment ; les autres restent le code serveur. */
+const BANK_ERROR_HELP: Record<string, string> = {
+  bank_line_unavailable_for_posting: 'A selected bank line is still held by a posted bank entry. Reverse that entry under "Sources, journal entries and match history", then try again.',
+  net_fee_gl_source_unavailable: 'A selected ledger line is still used by a posted bank entry. Reverse that entry under "Sources, journal entries and match history", then try again.',
+  match_reversal_locked: 'This association links a bank entry to its reversal. It cannot be removed.',
+  bank_entry_already_reversed: 'This bank entry is already reversed.',
+  bank_entry_journal_already_reversed: 'The journal entry of this bank entry is already reversed.',
+  bank_entry_match_finalized: 'This bank entry is matched in a finalized statement. A finalized statement cannot change.',
+};
+export function explainBankError(message: string): string { return BANK_ERROR_HELP[message] ?? message; }
+
 function AttemptSummary({ operation, payload }: { operation: BankOperation; payload: FinancialPayloads[BankOperation] }) {
   if (operation === 'bank_manage') {
     const v = payload as BankManageSnapshot;
@@ -81,6 +93,11 @@ function AttemptSummary({ operation, payload }: { operation: BankOperation; payl
     if (v.kind === 'balances') return <p className="text-sm">Save opening {bankMoney(v.opening)} and closing {bankMoney(v.closing)}. Missing balances remain unavailable.</p>;
     if (v.kind === 'unmatch') return <div className="text-sm space-y-2"><p>Remove the selected association. Existing journal entries and settlement reservations remain recorded.</p><p>Reason: {v.reason}</p></div>;
     return <p className="text-sm">Match {v.bankIds.length} bank movements with {v.glIds.length} ledger lines. The server requires exactly equal totals and unallocated source lines.</p>;
+  }
+  if (operation === 'bank_post' && (payload as { kind?: string }).kind === 'reverse') {
+    const v = payload as BankReverseSnapshot;
+    return <div className="text-sm space-y-2"><p><strong>Reverse bank entry</strong> · {v.entryLabel}</p><p>Reason: {v.reason}</p>
+      <p>This posts the opposite journal entry, dated today, and frees the bank lines and ledger lines of this entry. The original entry and its reversal stay linked. It cannot be undone.</p></div>;
   }
   if (operation === 'bank_post') {
     const v = payload as BankPostSnapshot;

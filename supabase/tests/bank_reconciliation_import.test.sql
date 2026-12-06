@@ -24,7 +24,7 @@ SELECT ok((SELECT position('public._bank_replay' IN prosrc)<position('FROM publi
  FROM pg_proc WHERE oid='public.bank_reconciliation_post_v8(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])'::regprocedure),
  'post order is profile then replay then fiscal then account then source journal then emitter');
 SELECT ok((SELECT position('public._bank_actor' IN prosrc)<position('LOCK TABLE public.journal_entries' IN prosrc)
- FROM pg_proc WHERE oid='public.bank_reconciliation_finalize_v4(uuid,jsonb,uuid)'::regprocedure),
+ FROM pg_proc WHERE oid='public.bank_reconciliation_finalize_v5(uuid,jsonb,uuid)'::regprocedure),
  'finalization obtains profile before journal table SHARE locks');
 SELECT ok((SELECT bool_and(position('_verify_pin_with_lockout' IN prosrc)<position('FROM fiscal_periods' IN prosrc))
  FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('close_fiscal_period_v4','close_fiscal_year_v4')),

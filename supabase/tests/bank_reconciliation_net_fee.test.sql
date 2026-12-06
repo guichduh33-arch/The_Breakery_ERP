@@ -72,7 +72,7 @@ SELECT ok((pg_temp.net_post()->>'idempotent_replay')::boolean,'net fee replay re
 SELECT throws_ok($q$SELECT pg_temp.net_post(p_fee:=1999)$q$,'22023','idempotency_payload_conflict','net fee key rejects changed fee payload');
 SELECT throws_ok($q$SELECT pg_temp.net_post(gen_random_uuid(),2000,'285741',2)$q$,'22023','net_fee_gl_source_unavailable',
  'same bank sources cannot fund second net fee');
-SELECT public.bank_reconciliation_unmatch_v1((entry_result->>'match_id')::uuid,'Reassign bank matching only',gen_random_uuid()) FROM net_fixture;
+SELECT public.bank_reconciliation_unmatch_v2((entry_result->>'match_id')::uuid,'Reassign bank matching only',gen_random_uuid()) FROM net_fixture;
 SELECT is((SELECT count(*)::int FROM public.bank_reconciliation_net_fee_claims WHERE gl_line_id IN(SELECT id FROM net_sources)),2,
  'unmatch preserves permanent gross bank source reservations');
 SELECT is((SELECT count(*)::int FROM public.journal_entries j,net_fixture f WHERE j.id=(f.entry_result->>'je_id')::uuid),1,

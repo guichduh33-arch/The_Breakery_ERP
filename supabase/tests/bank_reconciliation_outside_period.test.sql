@@ -58,7 +58,7 @@ SELECT ok(to_regprocedure('public.bank_reconciliation_detail_v2(uuid,bigint,uuid
  'previous detail, match, finalize and post versions are dropped');
 SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_detail_v3(uuid,bigint,uuid,integer,integer)','EXECUTE')
  AND NOT has_function_privilege('anon','public.bank_reconciliation_match_v3(uuid,uuid[],uuid[],uuid)','EXECUTE')
- AND NOT has_function_privilege('anon','public.bank_reconciliation_finalize_v4(uuid,jsonb,uuid)','EXECUTE')
+ AND NOT has_function_privilege('anon','public.bank_reconciliation_finalize_v5(uuid,jsonb,uuid)','EXECUTE')
  AND NOT has_function_privilege('anon','public.bank_reconciliation_post_v8(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE'),
  'anon cannot execute the new versions, including through PUBLIC');
 
@@ -81,12 +81,12 @@ SELECT throws_ok($q$SELECT public.bank_reconciliation_match_v3(jan,ARRAY[jan_ban
  '22023','bank_line_unavailable','a matched line is never claimed twice');
 
 -- Finalisation dans l'ordre, soldes justes.
-SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v4(feb,'[]',gen_random_uuid()) FROM op_fixture$q$,'22023',
+SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v5(feb,'[]',gen_random_uuid()) FROM op_fixture$q$,'22023',
  'reconciliations_must_finalize_in_order','February cannot finalize before January');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v4(jan,jsonb_build_array(jsonb_build_object('gl_line_id',
+SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v5(jan,jsonb_build_array(jsonb_build_object('gl_line_id',
  (SELECT id FROM op_gl WHERE label='early30'),'reason','Manual reason')),gen_random_uuid()) FROM op_fixture$q$,'22023',
  'every_unmatched_gl_requires_transit_reason','a line matched later is carried automatically, not by hand');
-UPDATE op_fixture SET jan_final=public.bank_reconciliation_finalize_v4(jan,'[]',gen_random_uuid());
+UPDATE op_fixture SET jan_final=public.bank_reconciliation_finalize_v5(jan,'[]',gen_random_uuid());
 SELECT is((SELECT jan_final->>'status' FROM op_fixture),'finalized','January finalizes with a late and an early booking');
 SELECT is((SELECT (jan_final->>'late_total')::numeric FROM op_fixture),50::numeric,'the late booking is counted at closing');
 SELECT is((SELECT (jan_final->>'auto_transit_count')::int FROM op_fixture),1,'the early booking is carried automatically');
@@ -98,7 +98,7 @@ UPDATE public.journal_entry_lines SET debit=51 WHERE id=(SELECT id FROM op_gl WH
 SELECT is((SELECT public._bank_source_integrity(jan)->>'state' FROM op_fixture),'changed',
  'the frozen fingerprint covers a matched line dated after the period');
 UPDATE public.journal_entry_lines SET debit=50 WHERE id=(SELECT id FROM op_gl WHERE label='late50');
-UPDATE op_fixture SET feb_final=public.bank_reconciliation_finalize_v4(feb,'[]',gen_random_uuid());
+UPDATE op_fixture SET feb_final=public.bank_reconciliation_finalize_v5(feb,'[]',gen_random_uuid());
 SELECT is((SELECT feb_final->>'status' FROM op_fixture),'finalized','February opening counts the line already banked in January');
 SELECT is((SELECT (feb_final->>'early_total')::numeric FROM op_fixture),50::numeric,'early total equals the January late booking');
 
