@@ -4,6 +4,8 @@
 //   Step 2 : lignes (compte + débit/crédit + équilibre + PIN)
 // Lot F3 : l'écran ne dit plus « OD », « JE » ni `entry_date`, et les refus
 // de la RPC passent par `rpcErrorCopy` au lieu de s'afficher en code brut.
+// ADR-055 règle 6 : au-delà de 1 000 000 IDR de débits, un second profil
+// approuve (champ commun `SecondApproverField`, vérifié par le serveur).
 
 import { useMemo, useState, type JSX } from 'react';
 import { Input, Dialog, DialogDescription } from '@breakery/ui';
@@ -14,7 +16,9 @@ import { usePostableAccounts } from '../hooks/usePostableAccounts.js';
 import { useCreateManualJournalEntry, type ManualJELine } from '../hooks/useCreateManualJournalEntry.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { SectionLabel } from '@/components/SectionLabel.js';
-import { PinField } from '@/components/PinField.js';
+import { PIN_LENGTH, PinField } from '@/components/PinField.js';
+import { SecondApproverField } from '@/components/SecondApproverField.js';
+import { needsSecondApprover } from '@/lib/secondApprover.js';
 import { formatAccountLabel } from '../utils/financeLabels.js';
 import { MANUAL_ENTRY_ERRORS, rpcErrorCopy } from '../utils/rpcErrorCopy.js';
 
@@ -52,6 +56,8 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
   const [lines, setLines]               = useState<DraftLine[]>([newDraftLine(), newDraftLine()]);
   const [pin, setPin]                   = useState('');
   const [error, setError]               = useState<string | null>(null);
+  const [approverId, setApproverId]     = useState('');
+  const [approverPin, setApproverPin]   = useState('');
 
   const totals = useMemo(() => {
     let debit = 0, credit = 0;
@@ -75,8 +81,12 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
     }
     if (!totals.balanced) return `Debits and credits differ by ${fmt(Math.abs(totals.debit - totals.credit))}.`;
     if (!/^\d{6}$/.test(pin)) return 'Enter your 6-digit manager PIN.';
+    if (needsSecondApprover(totals.debit)) {
+      if (approverId === '') return 'Above IDR 1,000,000, choose the second person who approves.';
+      if (approverPin.length !== PIN_LENGTH) return 'The second person must enter their 6-digit PIN.';
+    }
     return null;
-  }, [lines, totals, pin]);
+  }, [lines, totals, pin, approverId, approverPin]);
 
   function updateLine(key: string, patch: Partial<DraftLine>) {
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -116,10 +126,16 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
     }));
 
     createJe.mutate(
-      { description: description.trim(), entry_date: entryDate, lines: rpcLines, manager_pin: pin },
+      {
+        description: description.trim(), entry_date: entryDate, lines: rpcLines, manager_pin: pin,
+        ...(needsSecondApprover(totals.debit) ? { approver_id: approverId, approver_pin: approverPin } : {}),
+      },
       {
         onSuccess: () => onClose(),
-        onError:   (e) => setError(rpcErrorCopy(e.message, MANUAL_ENTRY_ERRORS)),
+        onError:   (e) => {
+          setApproverPin('');
+          setError(rpcErrorCopy(e.message, MANUAL_ENTRY_ERRORS));
+        },
       },
     );
   }
@@ -283,6 +299,16 @@ export function CreateManualJEModal({ onClose }: CreateManualJEModalProps): JSX.
                 data-testid="je-modal-pin"
               />
             </label>
+
+            {needsSecondApprover(totals.debit) && (
+              <SecondApproverField
+                permission="accounting.je.create_manual"
+                approverId={approverId}
+                onApproverIdChange={setApproverId}
+                pin={approverPin}
+                onPinChange={setApproverPin}
+              />
+            )}
 
             <p className="rounded border border-border-subtle bg-surface-inert p-3 text-xs text-text-muted" data-testid="je-modal-irreversible">
               Posting is final: the entry goes straight to the ledger and cannot be edited or deleted.

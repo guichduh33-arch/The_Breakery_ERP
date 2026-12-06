@@ -230,7 +230,7 @@ Toutes `SECURITY DEFINER`, la plupart perm-gatées et audit-logged.
 |-----|-----------|------|-------|
 | `close_fiscal_period` | period_id, manager_pin, lock | `accounting.period.close` + PIN ; `lock=true` réservé au SUPER_ADMIN (ADR-055 règle 9, `fiscal_lock_super_admin_only`, refus avant le PIN) | `closed` ou `locked` |
 | `close_fiscal_year` | fiscal_year, manager_pin | `accounting.year.close` + PIN ; SUPER_ADMIN seul (ADR-055 règle 9, `fiscal_year_close_super_admin_only`) | voir clôture annuelle |
-| `create_manual_je` | description, entry_date, lines JSONB, manager_pin | `accounting.je.create_manual` + PIN | lines ≥ 2, Σdebit=Σcredit, debit XOR credit, comptes actifs+postables, fiscal guard |
+| `create_manual_je` | description, entry_date, lines JSONB, manager_pin, approver_id, approver_pin | `accounting.je.create_manual` + PIN ; au-dessus de 1 000 000 IDR de débits, second profil (ADR-055 règle 6) | lines ≥ 2, Σdebit=Σcredit, debit XOR credit, comptes actifs+postables, fiscal guard ; la version interne sert le rapprochement bancaire et l'import du journal de caisse, sans second profil |
 | `get_general_ledger` | account_id, dates, limit, cursor | `accounting.gl.read` | cursor-paginé : `opening_balance` + `lines` + `next_cursor` |
 | `get_trial_balance` | dates | `accounting.tb.read` | flag `balanced` + tous comptes actifs |
 | `get_profit_loss` | dates, section_id | `reports.financial.read` | dédup `sale_void`/refund |
@@ -241,7 +241,7 @@ Toutes `SECURITY DEFINER`, la plupart perm-gatées et audit-logged.
 | `update_account_active` | account_id, is_active | `accounting.coa.write` SUPER_ADMIN | pas d'UPDATE direct sur `accounts` |
 | `update_accounting_mapping` | mapping_key, account_code, is_active, reason | `accounting.mapping.update` | repointe un mapping sans migration |
 | `get_cash_wallet_balances` / `_ledger` / `_analysis` | — / account_code+dates / dates | `accounting.cash.read` (gate SQL vérifiée 2026-08-17 sur les versions live) | coffres 1110/11101/1111/1117 |
-| `record_cash_wallet_movement` | type, amount, date, remark, idempotency_key, wallet_code | `accounting.cash.write` | idempotent |
+| `record_cash_wallet_movement` | type, amount, date, remark, idempotency_key, wallet_code, approver_id, approver_pin | `accounting.cash.write` ; dépôt bancaire au-dessus de 1 000 000 IDR, second profil (ADR-055 règle 6) | idempotent ; retourne `{je_id, idempotent_replay}` |
 | `retry_sale_journal_entry` | order_id | `pos.sale.create` | ré-émet la JE d'une vente dont le trigger a échoué |
 
 ### Clôture annuelle

@@ -9439,6 +9439,15 @@ export type Database = {
         Args: { p_pin: string; p_user_id: string }
         Returns: boolean
       }
+      _verify_second_approver_v1: {
+        Args: {
+          p_approver_id: string
+          p_approver_pin: string
+          p_caller_profile: string
+          p_permission: string
+        }
+        Returns: boolean
+      }
       add_order_item_v6: {
         Args: {
           p_idempotency_key: string
@@ -9449,8 +9458,10 @@ export type Database = {
         }
         Returns: Json
       }
-      adjust_b2b_balance_v3: {
+      adjust_b2b_balance_v4: {
         Args: {
+          p_approver_id?: string
+          p_approver_pin?: string
           p_customer_id: string
           p_delta: number
           p_idempotency_key?: string
@@ -9933,6 +9944,17 @@ export type Database = {
       }
       create_manual_je_v2: {
         Args: {
+          p_description: string
+          p_entry_date: string
+          p_lines: Json
+          p_manager_pin: string
+        }
+        Returns: Json
+      }
+      create_manual_je_v3: {
+        Args: {
+          p_approver_id?: string
+          p_approver_pin?: string
           p_description: string
           p_entry_date: string
           p_lines: Json
@@ -10664,6 +10686,15 @@ export type Database = {
         }[]
       }
       list_recipes_v1: { Args: { p_product_id: string }; Returns: Json[] }
+      list_second_approvers_v1: {
+        Args: { p_permission: string }
+        Returns: {
+          employee_code: string
+          full_name: string
+          id: string
+          role_code: string
+        }[]
+      }
       lives_ok: { Args: { "": string }; Returns: string }
       logout_user_session_v1: {
         Args: { p_session_id: string; p_user_id: string }
@@ -10883,16 +10914,18 @@ export type Database = {
         }
         Returns: Json
       }
-      record_cash_wallet_movement_v3: {
+      record_cash_wallet_movement_v4: {
         Args: {
           p_amount: number
+          p_approver_id?: string
+          p_approver_pin?: string
           p_idempotency_key: string
           p_movement_date: string
           p_movement_type: string
           p_remark: string
           p_wallet_code?: string
         }
-        Returns: string
+        Returns: Json
       }
       record_kitchen_production_v3: { Args: { p_request: Json }; Returns: Json }
       record_pin_failure_v2: {

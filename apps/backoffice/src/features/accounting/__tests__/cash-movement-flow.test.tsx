@@ -1,5 +1,5 @@
 // Lot F1 (audit Finance du 2026-11-30) — l'aperçu d'un mouvement de caisse
-// recopie la table VALUES de `record_cash_wallet_movement_v3`. Ce test fige les
+// recopie la table VALUES de `record_cash_wallet_movement_v4`. Ce test fige les
 // douze lignes : si la RPC change de table, il doit échouer avant l'écran.
 
 import { describe, it, expect, vi } from 'vitest';
@@ -33,7 +33,7 @@ function wrap(ui: ReactNode) {
 }
 
 describe('cash movement flow mirror', () => {
-  it('mirrors the debit/credit table of record_cash_wallet_movement_v3', () => {
+  it('mirrors the debit/credit table of record_cash_wallet_movement_v4', () => {
     expect(CASH_MOVEMENT_FLOW).toEqual({
       undepo_to_petty:   { from: 'CASH_WALLET_UNDEPOSITED', to: 'CASH_WALLET_PETTY' },
       petty_to_undepo:   { from: 'CASH_WALLET_PETTY', to: 'CASH_WALLET_UNDEPOSITED' },

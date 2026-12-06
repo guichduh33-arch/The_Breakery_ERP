@@ -1,4 +1,4 @@
--- S50 Vague 2a-i · T2 — adjust_b2b_balance_v3 : JE de contrepartie + PIN + perm dédiée
+-- S50 Vague 2a-i · T2 — adjust_b2b_balance_v4 : JE de contrepartie + PIN + perm dédiée
 --
 -- A : delta>0 (AR augmente) → JE Dr 1132 / Cr 6520 + balance +delta.
 -- B : delta<0 (write-off)   → JE Dr 6520 / Cr 1132 + balance +delta (négatif).
@@ -24,7 +24,7 @@ CREATE TEMP TABLE _r(name text PRIMARY KEY, pass boolean) ON COMMIT DROP;
 
 -- A : +30000 → Dr 1132 / Cr 6520
 DO $a$ DECLARE v jsonb; je uuid; dr numeric; cr numeric; BEGIN
-  v := adjust_b2b_balance_v3('ccc20001-0000-0000-0000-000000000001', 30000, 'pos adjustment', '112233', gen_random_uuid());
+  v := adjust_b2b_balance_v4('ccc20001-0000-0000-0000-000000000001', 30000, 'pos adjustment', '112233', gen_random_uuid());
   je := (v->>'je_id')::uuid;
   SELECT l.debit  INTO dr FROM journal_entry_lines l JOIN accounts a ON a.id=l.account_id WHERE l.journal_entry_id=je AND a.code='1132';
   SELECT l.credit INTO cr FROM journal_entry_lines l JOIN accounts a ON a.id=l.account_id WHERE l.journal_entry_id=je AND a.code='6520';
@@ -33,7 +33,7 @@ EXCEPTION WHEN OTHERS THEN INSERT INTO _r VALUES ('A', false); END $a$;
 
 -- B : -20000 → Dr 6520 / Cr 1132
 DO $b$ DECLARE v jsonb; je uuid; cr numeric; dr numeric; BEGIN
-  v := adjust_b2b_balance_v3('ccc20001-0000-0000-0000-000000000001', -20000, 'write-off', '112233', gen_random_uuid());
+  v := adjust_b2b_balance_v4('ccc20001-0000-0000-0000-000000000001', -20000, 'write-off', '112233', gen_random_uuid());
   je := (v->>'je_id')::uuid;
   SELECT l.credit INTO cr FROM journal_entry_lines l JOIN accounts a ON a.id=l.account_id WHERE l.journal_entry_id=je AND a.code='1132';
   SELECT l.debit  INTO dr FROM journal_entry_lines l JOIN accounts a ON a.id=l.account_id WHERE l.journal_entry_id=je AND a.code='6520';
@@ -42,14 +42,14 @@ EXCEPTION WHEN OTHERS THEN INSERT INTO _r VALUES ('B', false); END $b$;
 
 -- C : PIN invalide → invalid_pin
 DO $c$ DECLARE v jsonb; BEGIN
-  v := adjust_b2b_balance_v3('ccc20001-0000-0000-0000-000000000001', 1000, 'bad pin', '0000', gen_random_uuid());
+  v := adjust_b2b_balance_v4('ccc20001-0000-0000-0000-000000000001', 1000, 'bad pin', '0000', gen_random_uuid());
   INSERT INTO _r VALUES ('C', v->>'error'='invalid_pin');
 EXCEPTION WHEN OTHERS THEN INSERT INTO _r VALUES ('C', false); END $c$;
 
 -- D : replay idempotent
 DO $d$ DECLARE v1 jsonb; v2 jsonb; k uuid := gen_random_uuid(); BEGIN
-  v1 := adjust_b2b_balance_v3('ccc20001-0000-0000-0000-000000000001', 5000, 'idem', '112233', k);
-  v2 := adjust_b2b_balance_v3('ccc20001-0000-0000-0000-000000000001', 5000, 'idem', '112233', k);
+  v1 := adjust_b2b_balance_v4('ccc20001-0000-0000-0000-000000000001', 5000, 'idem', '112233', k);
+  v2 := adjust_b2b_balance_v4('ccc20001-0000-0000-0000-000000000001', 5000, 'idem', '112233', k);
   INSERT INTO _r VALUES ('D', (v2->>'idempotent_replay')::boolean AND (v1->>'balance_after')=(v2->>'balance_after'));
 EXCEPTION WHEN OTHERS THEN INSERT INTO _r VALUES ('D', false); END $d$;
 

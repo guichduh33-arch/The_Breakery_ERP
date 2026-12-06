@@ -86,7 +86,8 @@ Les règles d’AGENTS.md restent applicables. Les liens ci-dessous sont conditi
     `b2b.balance.adjust` (SUPER_ADMIN/ADMIN/MANAGER), PIN vérifié serveur par
     `_verify_pin_with_lockout`, JE de contrepartie 1132 ⇄ 6520 (`delta>0` : Dr 1132 /
     Cr 6520 ; `delta<0` : Dr 6520 / Cr 1132), `reason` ≥ 3 caractères. **Ce n'est plus
-    un simple audit_logs.**
+    un simple audit_logs.** Un passage en perte au-delà de 1 000 000 IDR exige un second
+    profil porteur de `b2b.balance.adjust` (ADR-055 règle 6, `second_approver_id` tracé).
 12. **REVOKE pair canonique sur TOUTE RPC B2B** (PUBLIC + anon + `ALTER DEFAULT
     PRIVILEGES`), y compris les bumps et les RPC de lecture. Voir AGENTS.md
     §Critical patterns.

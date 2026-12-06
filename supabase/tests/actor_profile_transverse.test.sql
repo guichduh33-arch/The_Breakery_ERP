@@ -34,8 +34,8 @@
 --   T14 import_sales_v2         → orders.served_by = profil (colonne FK, pas seulement la trace)
 --   T15 import_expenses_v3      → audit expenses.imported, actor = profil
 --   T16 import_expenses_v3      → expenses.created_by/submitted_by/approved_by/paid_by = profil
---   T17 record_cash_wallet_movement_v3 → audit cash.wallet_movement, actor = profil
---   T18 record_cash_wallet_movement_v3 → journal_entries.created_by = profil (chemin d'argent)
+--   T17 record_cash_wallet_movement_v4 → audit cash.wallet_movement, actor = profil
+--   T18 record_cash_wallet_movement_v4 → journal_entries.created_by = profil (chemin d'argent)
 --   T19 convert_product_to_parent_v2 → audit products.variant.parent_created, actor = profil
 --   T20 aucune ligne d'audit de ce fixture ne porte un actor NULL
 --   T21 les 32 anciennes versions n'existent plus (versioning monotone)
@@ -125,7 +125,7 @@ BEGIN
   IF NOT (v_rep->>'valid')::boolean THEN RAISE EXCEPTION 'fixture: import_purchases_v3 invalid %', v_rep; END IF;
 
   -- Coffre (chemin d'argent).
-  v_je := record_cash_wallet_movement_v3('undepo_to_petty', 1000, CURRENT_DATE, 'actor transverse', gen_random_uuid(), NULL);
+  v_je := (record_cash_wallet_movement_v4('undepo_to_petty', 1000, CURRENT_DATE, 'actor transverse', gen_random_uuid(), NULL)->>'je_id')::uuid;
 
   -- Variantes (dernier geste : le produit devient une variante).
   PERFORM convert_product_to_parent_v2((v_prod->'product'->>'id')::uuid, 'Regular', 'size', NULL);
@@ -243,12 +243,12 @@ SELECT is(
   (SELECT actor_id FROM audit_logs WHERE action = 'cash.wallet_movement'
      AND entity_id = current_setting('apt.je')::uuid ORDER BY created_at DESC LIMIT 1),
   current_setting('apt.prof')::uuid,
-  'T17: record_cash_wallet_movement_v3 — actor_id = profil');
+  'T17: record_cash_wallet_movement_v4 — actor_id = profil');
 
 SELECT is(
   (SELECT created_by FROM journal_entries WHERE id = current_setting('apt.je')::uuid),
   current_setting('apt.prof')::uuid,
-  'T18: record_cash_wallet_movement_v3 — journal_entries.created_by = profil (RED avant : 23503 sur v1)');
+  'T18: record_cash_wallet_movement_v4 — journal_entries.created_by = profil (RED avant : 23503 sur v1)');
 
 -- T19 : variantes.
 SELECT is(
@@ -290,7 +290,7 @@ SELECT is(
       'create_product_v5','create_variant_v2','delete_category_v2','delete_product_v2','delete_section_v2',
   'delete_variant_v2','discard_held_order_v3','import_catalog_v2','import_expenses_v3','import_purchases_v3',
       'import_sales_v2','import_suppliers_v2','recompute_all_recipe_costs_v3','recompute_recipe_cost_v3',
-      'record_cash_wallet_movement_v3','remove_order_item_v4','reorder_categories_v2','reorder_variants_v2',
+      'record_cash_wallet_movement_v4','remove_order_item_v4','reorder_categories_v2','reorder_variants_v2',
       'set_product_base_unit_v4','set_product_is_test_v2','set_product_sections_v2','set_product_units_v2',
       'update_category_v2','update_order_item_qty_v7','update_product_v6','update_variant_v2',
       'upsert_product_modifiers_v3','upsert_section_v2')),
@@ -304,7 +304,7 @@ SELECT is(
       'create_product_v5','create_variant_v2','delete_category_v2','delete_product_v2','delete_section_v2',
   'delete_variant_v2','discard_held_order_v3','import_catalog_v2','import_expenses_v3','import_purchases_v3',
       'import_sales_v2','import_suppliers_v2','recompute_all_recipe_costs_v3','recompute_recipe_cost_v3',
-      'record_cash_wallet_movement_v3','remove_order_item_v4','reorder_categories_v2','reorder_variants_v2',
+      'record_cash_wallet_movement_v4','remove_order_item_v4','reorder_categories_v2','reorder_variants_v2',
       'set_product_base_unit_v4','set_product_is_test_v2','set_product_sections_v2','set_product_units_v2',
       'update_category_v2','update_order_item_qty_v7','update_product_v6','update_variant_v2',
       'upsert_product_modifiers_v3','upsert_section_v2')
