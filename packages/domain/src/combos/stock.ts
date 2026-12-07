@@ -37,8 +37,8 @@ export function pickedStock(
 
 /**
  * Pièces encore disponibles pour cette option dans ce groupe, une fois déduites
- * les sélections du même composant dans les AUTRES groupes. `null` = pas de
- * limite connue.
+ * les AUTRES sélections du même composant (autres groupes, ou autre option du
+ * même groupe pointant le même produit). `null` = pas de limite connue.
  */
 export function optionStockLeft(
   def: ComboDefinition,
@@ -51,9 +51,9 @@ export function optionStockLeft(
   if (option?.stock_left === undefined || option.stock_left === null) return null;
   let elsewhere = 0;
   for (const g of def.groups) {
-    if (g.id === groupId) continue;
     const chosen = sel.find((s) => s.group_id === g.id)?.option_ids ?? [];
     for (const o of g.options) {
+      if (g.id === groupId && o.id === optionId) continue;
       if (o.component_product_id === option.component_product_id && chosen.includes(o.id)) {
         elsewhere += 1;
       }

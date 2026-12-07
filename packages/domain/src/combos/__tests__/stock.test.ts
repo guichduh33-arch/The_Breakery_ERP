@@ -69,6 +69,16 @@ describe('combo component stock', () => {
     ])).toEqual({ ok: true });
   });
 
+  it('counts another option of the SAME group pointing at the same product', () => {
+    const dup: ComboDefinition = {
+      ...def,
+      groups: [{ ...single('m', [opt('a1', 'p-a', 1), opt('a2', 'p-a', 1)]), group_type: 'multi', max_select: 2 }],
+    };
+    const sel = [{ group_id: 'm', option_ids: ['a1'] }];
+    expect(optionStockLeft(dup, sel, 'm', 'a2')).toBe(0);
+    expect(optionStockLeft(dup, sel, 'm', 'a1')).toBe(1);
+  });
+
   it('counts the other groups when telling what is left for one option', () => {
     const sel = [{ group_id: 'g1', option_ids: ['almond'] }, { group_id: 'g2', option_ids: [] }];
     expect(optionStockLeft(def, sel, 'g2', 'almond')).toBe(0);

@@ -277,7 +277,7 @@ function GroupSection({ def, group, selection, onSelect }: GroupSectionProps): J
               <label
                 className={`flex min-h-[3.5rem] items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
                   soldOut
-                    ? 'cursor-not-allowed border-border-subtle bg-bg-input opacity-50'
+                    ? 'cursor-not-allowed border-border-subtle bg-bg-input'
                     : isChosen
                       ? 'cursor-pointer border-gold bg-gold-soft'
                       : 'cursor-pointer border-border-subtle bg-bg-elevated hover:bg-surface-4'
@@ -306,7 +306,7 @@ function GroupSection({ def, group, selection, onSelect }: GroupSectionProps): J
                     <span className="h-2 w-2 rounded-full bg-bg-base" />
                   )}
                 </span>
-                <span className="flex-1 text-base">{option.label}</span>
+                <span className={`flex-1 text-base ${soldOut ? 'text-text-muted' : ''}`}>{option.label}</span>
                 {stockTag}
                 {option.surcharge > 0 && (
                   <span className="font-mono text-sm text-text-muted">
@@ -318,7 +318,7 @@ function GroupSection({ def, group, selection, onSelect }: GroupSectionProps): J
             <label
               className={`flex min-h-[3.5rem] items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
                 disabledByMax || soldOut
-                  ? 'cursor-not-allowed border-border-subtle bg-bg-input opacity-50'
+                  ? 'cursor-not-allowed border-border-subtle bg-bg-input' + (disabledByMax ? ' opacity-50' : '')
                   : isChosen
                     ? 'cursor-pointer border-gold bg-gold-soft'
                     : 'cursor-pointer border-border-subtle bg-bg-elevated hover:bg-surface-4'
@@ -350,7 +350,7 @@ function GroupSection({ def, group, selection, onSelect }: GroupSectionProps): J
                   </svg>
                 )}
               </span>
-              <span className="flex-1 text-base">{option.label}</span>
+              <span className={`flex-1 text-base ${soldOut ? 'text-text-muted' : ''}`}>{option.label}</span>
               {stockTag}
               {option.surcharge > 0 && (
                 <span className="font-mono text-sm text-text-muted">

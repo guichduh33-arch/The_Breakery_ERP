@@ -38,14 +38,18 @@ export function useComboComponentStock(open: boolean): {
   pending: boolean;
 } {
   const enabled = useSaleQueryEnabled(open);
-  const { data, isPending } = useQuery<ComponentStockMap>({
+  const { data, isPending, fetchStatus } = useQuery<ComponentStockMap>({
     queryKey: ['combo-component-stock'],
     staleTime: 15_000,
     enabled,
+    // Une lecture ratée ne doit pas retenir le caissier : pas de nouvel essai,
+    // et la requête n'attend pas que le navigateur se dise en ligne.
+    retry: 0,
+    networkMode: 'always',
     queryFn: async () => componentStockMap(await getOperationalProducts()),
   });
   return {
     stock: enabled ? (data ?? null) : null,
-    pending: enabled && isPending,
+    pending: enabled && isPending && fetchStatus === 'fetching',
   };
 }
