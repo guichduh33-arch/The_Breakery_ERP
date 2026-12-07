@@ -539,6 +539,9 @@ mise en production de ce lot.
 
 **RÈGLE** — **Le stock de vitrine n'influence pas le stock général : il est
 dissocié. Il sert seulement à éviter les ventes sans stock disponible.**
+Modifiée par l'[ADR-058](adr/058-comptage-vitrine-cloture-et-reserve-delight.md) :
+le blocage de vente ne vaut plus que pour la réserve Delight (voir la règle
+plus bas). La dissociation reste.
 
 **FAIT** — Le code est conforme : aucune des six fonctions de vitrine ne touche
 le stock général, n'écrit de mouvement général ni n'émet d'écriture comptable. Le
@@ -546,6 +549,17 @@ journal de vitrine distingue les quatre gestes.
 
 **FAIT** — Du 2026-10-31 au 2026-11-08 : 1 416 ventes (−1 866,57 unités), 398
 entrées (+2 491), 8 pertes déclarées (−14), **4 recomptages (−30)**.
+
+**RÈGLE** — Le dernier shift du jour ne se clôture pas avant le comptage de la
+vitrine. Le comptage est à l'aveugle ; l'écart est montré ensuite, avec un motif
+et une note par produit perdu. La caisse ne montre aucune quantité de vitrine.
+La vente d'un produit frais n'est plus bloquée par la vitrine : la règle
+ci-dessus (« éviter les ventes sans stock disponible ») ne vaut plus que pour la
+réserve Delight. La production enregistrée alimente la vitrine. Chaque produit
+de vitrine a une règle de fin de journée, et les invendus désignés forment une réserve vendue seulement dans le combo Morning Delight
+([ADR-058](adr/058-comptage-vitrine-cloture-et-reserve-delight.md), décisions
+de Mamat du 2026-12-07).
+**À LIVRER** — La règle ci-dessus.
 
 ### 8.4 Inventaire tournant
 
