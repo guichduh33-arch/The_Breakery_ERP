@@ -61,13 +61,13 @@ export function DelightComboToggle({ comboId, isDelight }: Props): JSX.Element {
           aria-describedby={`${id}-hint`}
           disabled={!owner || mutation.isPending}
           onClick={toggle}
-          className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING} ${
-            value ? 'border-gold bg-gold' : 'border-text-subtle bg-surface-4'
+          className={`inline-flex h-5 w-9 shrink-0 items-center rounded-sm border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING} ${
+            value ? 'border-green bg-green' : 'border-text-subtle bg-surface-4'
           }`}
         >
           <span
             aria-hidden
-            className={`inline-block h-4 w-4 transform rounded-full border border-border-strong bg-bg-elevated transition-transform ${
+            className={`inline-block h-4 w-4 transform rounded-sm border border-border-strong bg-bg-elevated transition-transform ${
               value ? 'translate-x-4' : 'translate-x-0.5'
             }`}
           />
