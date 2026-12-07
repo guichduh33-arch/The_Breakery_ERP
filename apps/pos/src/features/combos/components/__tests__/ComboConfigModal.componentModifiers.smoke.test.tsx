@@ -81,6 +81,10 @@ const MOCK_DEF: ComboDefinition = {
   ],
 };
 
+// Stock vitrine des composants : sans limite connue dans ce test.
+vi.mock('@/features/combos/hooks/useComboComponentStock', () => ({
+  useComboComponentStock: () => ({ stock: null, pending: false }),
+}));
 vi.mock('@/features/combos/hooks/useComboConfig', () => ({
   useComboConfig: () => ({ data: MOCK_DEF, isLoading: false }),
 }));

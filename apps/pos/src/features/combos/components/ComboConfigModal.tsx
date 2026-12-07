@@ -11,7 +11,7 @@
 // raw selection. The plan listed `selection` in the signature but D3 only needs
 // the resolved payload.
 
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   Badge,
   Button,
@@ -22,6 +22,8 @@ import {
 } from '@breakery/ui';
 import {
   configuredPrice,
+  defaultSelection,
+  optionStockLeft,
   validateSelection,
   type ComboComponent,
   type ComboDefinition,
@@ -33,6 +35,11 @@ import {
 } from '@breakery/domain';
 import { formatIdr } from '@breakery/utils';
 import { useComboConfig } from '@/features/combos/hooks/useComboConfig';
+import {
+  useComboComponentStock,
+  type ComponentStockMap,
+} from '@/features/combos/hooks/useComboComponentStock';
+import { modifiersFor, setComponentModifier, setSingle, toggleMulti } from './comboSelectionState';
 
 // ---------------------------------------------------------------------------
 // Public interface
@@ -55,82 +62,21 @@ export interface ComboConfigModalProps {
 // ---------------------------------------------------------------------------
 
 /**
- * Build the default selection from a definition (is_default options).
- *
- * ADR-017 — the combo's own options keep their pre-selection, but a component's
- * modifier groups are deliberately left EMPTY: an answer posted by default is
- * never missing, so the block decision 2 asks for would never fire and the
- * cashier could send a coffee to the bar without saying hot or iced.
+ * Le stock vitrine connu de chaque composant, posé sur ses options. Un
+ * composant hors de la carte n'est pas limité côté client.
  */
-function buildDefaultSelection(def: ComboDefinition): ComboSelection[] {
-  return def.groups.map((g) => ({
-    group_id: g.id,
-    option_ids: g.options.filter((o) => o.is_default).map((o) => o.id),
-  }));
-}
-
-/** Answers currently given for one option of one group. */
-function modifiersFor(sel: ComboSelection[], groupId: string, optionId: string): SelectedModifiers {
-  return sel.find((s) => s.group_id === groupId)?.option_modifiers?.[optionId] ?? [];
-}
-
-/**
- * Record the answer to ONE modifier group of a component. `single_select`
- * replaces the previous answer for that group; `multi_select` toggles it.
- */
-function setComponentModifier(
-  sel: ComboSelection[],
-  groupId: string,
-  optionId: string,
-  groupName: string,
-  option: { option_label: string; price_adjustment: number },
-  multi: boolean,
-): ComboSelection[] {
-  return sel.map((s) => {
-    if (s.group_id !== groupId) return s;
-    const current = s.option_modifiers?.[optionId] ?? [];
-    const isChosen = current.some(
-      (m) => m.group_name === groupName && m.option_label === option.option_label,
-    );
-    const others = current.filter((m) => m.group_name !== groupName);
-    const sameGroup = current.filter((m) => m.group_name === groupName);
-
-    let next: SelectedModifiers;
-    if (multi) {
-      next = isChosen
-        ? current.filter(
-            (m) => !(m.group_name === groupName && m.option_label === option.option_label),
-          )
-        : [...current, { group_name: groupName, ...option }];
-    } else {
-      // Re-tapping the current answer clears it — the cashier can undo a misfire
-      // and the required-group block speaks again.
-      next = isChosen && sameGroup.length === 1
-        ? others
-        : [...others, { group_name: groupName, ...option }];
-    }
-    return { ...s, option_modifiers: { ...s.option_modifiers, [optionId]: next } };
-  });
-}
-
-/** Toggle one optionId in a multi-select group's selection list. */
-function toggleMulti(sel: ComboSelection[], groupId: string, optionId: string): ComboSelection[] {
-  return sel.map((s) => {
-    if (s.group_id !== groupId) return s;
-    const has = s.option_ids.includes(optionId);
-    return {
-      ...s,
-      option_ids: has ? s.option_ids.filter((id) => id !== optionId) : [...s.option_ids, optionId],
-    };
-  });
-}
-
-/** Replace the single selection for a single group. */
-function setSingle(sel: ComboSelection[], groupId: string, optionId: string): ComboSelection[] {
-  return sel.map((s) => {
-    if (s.group_id !== groupId) return s;
-    return { ...s, option_ids: [optionId] };
-  });
+function withStock(def: ComboDefinition, stock: ComponentStockMap | null): ComboDefinition {
+  if (stock === null) return def;
+  return {
+    ...def,
+    groups: def.groups.map((g) => ({
+      ...g,
+      options: g.options.map((o) =>
+        stock.has(o.component_product_id)
+          ? { ...o, stock_left: stock.get(o.component_product_id) ?? 0 }
+          : o),
+    })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -143,17 +89,27 @@ export function ComboConfigModal({
   onConfirm,
   onClose,
 }: ComboConfigModalProps): JSX.Element {
-  const { data: def, isLoading } = useComboConfig(product?.id ?? '');
+  const { data: rawDef, isLoading } = useComboConfig(product?.id ?? '');
+  const { stock, pending: stockPending } = useComboComponentStock(open);
+  // Le stock vitrine se rafraîchit à part : un composant épuisé est signalé et
+  // bloqué ici, au lieu d'échouer au paiement (P0002 côté serveur).
+  const def = useMemo(() => (rawDef ? withStock(rawDef, stock) : undefined), [rawDef, stock]);
 
   // Internal selection state — reset whenever the loaded definition changes
-  // (i.e. when a different product is opened).
+  // (i.e. when a different product is opened). Never on a stock refresh: the
+  // cashier's picks stay, and validation speaks if one ran out meanwhile.
   const [selection, setSelection] = useState<ComboSelection[]>([]);
+  const initialisedFor = useRef<ComboDefinition | null>(null);
 
   useEffect(() => {
-    if (def) {
-      setSelection(buildDefaultSelection(def));
-    }
-  }, [def]);
+    if (!rawDef || stockPending || initialisedFor.current === rawDef) return;
+    initialisedFor.current = rawDef;
+    // ADR-017 — the combo's own options keep their pre-selection (minus the
+    // components out of stock), but a component's modifier groups stay EMPTY:
+    // an answer posted by default is never missing, so the required block
+    // would never fire.
+    setSelection(defaultSelection(withStock(rawDef, stock)));
+  }, [rawDef, stock, stockPending]);
 
   // Validation
   const validation = useMemo(() => {
@@ -213,7 +169,7 @@ export function ComboConfigModal({
           </Badge>
         </DialogHeader>
 
-        {isLoading || !def ? (
+        {isLoading || stockPending || !def ? (
           <div className="py-8 text-center text-text-muted">Loading…</div>
         ) : (
           <>
@@ -221,6 +177,7 @@ export function ComboConfigModal({
               {def.groups.map((group) => (
                 <GroupSection
                   key={group.id}
+                  def={def}
                   group={group}
                   selection={selection}
                   onSelect={setSelection}
@@ -263,12 +220,29 @@ export function ComboConfigModal({
 // ---------------------------------------------------------------------------
 
 interface GroupSectionProps {
+  def: ComboDefinition;
   group: ComboGroup;
   selection: ComboSelection[];
   onSelect: React.Dispatch<React.SetStateAction<ComboSelection[]>>;
 }
 
-function GroupSection({ group, selection, onSelect }: GroupSectionProps): JSX.Element {
+/** Stock shown under this many pieces — same threshold as the product grid. */
+const LOW_STOCK = 3;
+
+function StockTag({ left, over }: { left: number | null; over: boolean }): JSX.Element | null {
+  if (left === null) return null;
+  if (left <= 0 || over) {
+    return (
+      <span className="text-xs font-semibold uppercase tracking-wide text-danger-as-text">
+        Out of stock
+      </span>
+    );
+  }
+  if (left > LOW_STOCK) return null;
+  return <span className="text-xs font-medium text-text-muted">{left} left</span>;
+}
+
+function GroupSection({ def, group, selection, onSelect }: GroupSectionProps): JSX.Element {
   const selForGroup = selection.find((s) => s.group_id === group.id);
   const chosenIds = selForGroup?.option_ids ?? [];
   const atMax = group.group_type === 'multi' && chosenIds.length >= group.max_select;
@@ -289,15 +263,24 @@ function GroupSection({ group, selection, onSelect }: GroupSectionProps): JSX.El
       <div className="space-y-2">
         {group.options.map((option) => {
           const isChosen = chosenIds.includes(option.id);
+          // Pieces left once the same component's picks in OTHER groups are counted.
+          const left = optionStockLeft(def, selection, group.id, option.id);
+          // Not chosen and nothing left: the server would refuse the sale.
+          const soldOut = left !== null && left <= 0 && !isChosen;
+          // Chosen, but another group took the last piece meanwhile.
+          const over = left !== null && isChosen && left < 1;
           // Disable unchecked options when multi group is at max_select
           const disabledByMax = group.group_type === 'multi' && !isChosen && atMax;
+          const stockTag = <StockTag left={left} over={over} />;
 
           const control = group.group_type === 'single' ? (
               <label
-                className={`flex min-h-[3.5rem] cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
-                  isChosen
-                    ? 'border-gold bg-gold-soft'
-                    : 'border-border-subtle bg-bg-elevated hover:bg-surface-4'
+                className={`flex min-h-[3.5rem] items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
+                  soldOut
+                    ? 'cursor-not-allowed border-border-subtle bg-bg-input'
+                    : isChosen
+                      ? 'cursor-pointer border-gold bg-gold-soft'
+                      : 'cursor-pointer border-border-subtle bg-bg-elevated hover:bg-surface-4'
                 }`}
               >
                 <input
@@ -305,6 +288,7 @@ function GroupSection({ group, selection, onSelect }: GroupSectionProps): JSX.El
                   name={`group-${group.id}`}
                   value={option.id}
                   checked={isChosen}
+                  disabled={soldOut}
                   onChange={() =>
                     onSelect((prev) => setSingle(prev, group.id, option.id))
                   }
@@ -322,7 +306,8 @@ function GroupSection({ group, selection, onSelect }: GroupSectionProps): JSX.El
                     <span className="h-2 w-2 rounded-full bg-bg-base" />
                   )}
                 </span>
-                <span className="flex-1 text-base">{option.label}</span>
+                <span className={`flex-1 text-base ${soldOut ? 'text-text-muted' : ''}`}>{option.label}</span>
+                {stockTag}
                 {option.surcharge > 0 && (
                   <span className="font-mono text-sm text-text-muted">
                     +{formatIdr(option.surcharge)}
@@ -331,18 +316,18 @@ function GroupSection({ group, selection, onSelect }: GroupSectionProps): JSX.El
               </label>
           ) : (
             <label
-              className={`flex min-h-[3.5rem] cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
-                disabledByMax
-                  ? 'cursor-not-allowed border-border-subtle bg-bg-input opacity-50'
+              className={`flex min-h-[3.5rem] items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
+                disabledByMax || soldOut
+                  ? 'cursor-not-allowed border-border-subtle bg-bg-input' + (disabledByMax ? ' opacity-50' : '')
                   : isChosen
-                    ? 'border-gold bg-gold-soft'
-                    : 'border-border-subtle bg-bg-elevated hover:bg-surface-4'
+                    ? 'cursor-pointer border-gold bg-gold-soft'
+                    : 'cursor-pointer border-border-subtle bg-bg-elevated hover:bg-surface-4'
               }`}
             >
               <input
                 type="checkbox"
                 checked={isChosen}
-                disabled={disabledByMax}
+                disabled={disabledByMax || soldOut}
                 onChange={() =>
                   onSelect((prev) => toggleMulti(prev, group.id, option.id))
                 }
@@ -365,7 +350,8 @@ function GroupSection({ group, selection, onSelect }: GroupSectionProps): JSX.El
                   </svg>
                 )}
               </span>
-              <span className="flex-1 text-base">{option.label}</span>
+              <span className={`flex-1 text-base ${soldOut ? 'text-text-muted' : ''}`}>{option.label}</span>
+              {stockTag}
               {option.surcharge > 0 && (
                 <span className="font-mono text-sm text-text-muted">
                   +{formatIdr(option.surcharge)}

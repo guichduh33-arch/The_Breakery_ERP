@@ -144,6 +144,16 @@ vi.mock('@/features/combos/hooks/useComboConfig', () => ({
   useComboConfig: (_id: string) => mockQueryResult,
 }));
 
+// Stock vitrine des composants — null = pas de limite connue (défaut).
+const mockStock = vi.hoisted(() => ({
+  stock: null as ReadonlyMap<string, number> | null,
+  pending: false,
+}));
+
+vi.mock('@/features/combos/hooks/useComboComponentStock', () => ({
+  useComboComponentStock: () => mockStock,
+}));
+
 // DEV-S47-D3-02: import the component STATICALLY at the top (after the mock is
 // registered — vi.mock is hoisted above this line). The previous version did
 // `await import('../ComboConfigModal')` inside every test, which re-paid the
@@ -176,6 +186,8 @@ describe('ComboConfigModal', () => {
     mockQueryResult.isLoading = false;
     mockQueryResult.isSuccess = true;
     mockQueryResult.data = MOCK_DEF;
+    mockStock.stock = null;
+    mockStock.pending = false;
   });
 
   // 20s timeout: this is the first test in a heavy module graph (collect ~20s);
@@ -313,6 +325,46 @@ describe('ComboConfigModal', () => {
 
     // onClose called after confirm
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('T6: an out-of-stock default is not pre-selected, shown and disabled', () => {
+    // Americano (default of g1) has 0 left in the display; Latte has 2.
+    mockStock.stock = new Map([['prod-amer', 0], ['prod-latte', 2]]);
+    render(
+      <ComboConfigModal
+        open={true}
+        product={{ id: 'prod-combo-001', name: 'Breakfast Set' }}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { wrapper: makeWrapper() },
+    );
+
+    const americano = screen.getByRole('radio', { name: /americano/i });
+    expect(americano).not.toBeChecked();
+    expect(americano).toBeDisabled();
+    expect(screen.getByText(/out of stock/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 left/i)).toBeInTheDocument();
+    // g1 is required and empty → the sale cannot leave the window.
+    expect(screen.getByRole('button', { name: /confirm/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('radio', { name: /latte/i }));
+    expect(screen.getByRole('button', { name: /confirm/i })).not.toBeDisabled();
+  });
+
+  it('T7: waits for the stock before pre-selecting', () => {
+    mockStock.pending = true;
+    render(
+      <ComboConfigModal
+        open={true}
+        product={{ id: 'prod-combo-001', name: 'Breakfast Set' }}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { wrapper: makeWrapper() },
+    );
+    expect(screen.getByText(/loading/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /confirm/i })).not.toBeInTheDocument();
   });
 
   it('T1: Confirm disabled when required single group has no selection', () => {
