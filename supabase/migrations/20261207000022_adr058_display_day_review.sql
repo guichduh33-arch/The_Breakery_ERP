@@ -2,10 +2,12 @@
 -- 12 — revue d'un jour de comptage de vitrine au back-office.
 --
 -- `get_display_day_review_v1(p_business_day)` (neuve), lecture seule. Droit :
--- propriétaire (famille `is_business_owner`) ou détenteur du droit de voir
--- le stock (famille `can_view_stock`, v2 — celle des politiques RLS de
--- `display_stock` / `display_movements`). Refus `permission_denied` / P0003.
--- Aucune session PIN exigée (écran du back-office).
+-- propriétaire seul (famille `is_business_owner`), doctrine du comptage à
+-- l'aveugle : l'attendu, l'écart et les manques de rejeu (commande, auteur)
+-- ne se montrent qu'au propriétaire, comme `get_display_day_closing_v3`. Un
+-- détenteur du droit de voir le stock n'y accède pas. Refus
+-- `permission_denied` / P0003. Aucune session PIN exigée (écran du
+-- back-office).
 --
 -- Écrite depuis le corps LIVE de `get_display_day_closing_v3` (dev V3,
 -- 2026-12-07) et le schéma réel. Elle rend, pour le jour métier D :
@@ -42,7 +44,7 @@ DECLARE v_first public.display_day_closings%ROWTYPE; v_header public.display_day
  v_active boolean; v_closing jsonb; v_items jsonb; v_history jsonb; v_next jsonb; v_today jsonb; v_short jsonb;
 BEGIN
  IF public.get_current_profile_id() IS NULL
-  OR NOT (public.is_business_owner_v1() OR public.can_view_stock_v2()) THEN
+  OR NOT public.is_business_owner_v1() THEN
   RAISE EXCEPTION 'permission_denied' USING ERRCODE='P0003'; END IF;
  IF p_business_day IS NULL THEN RAISE EXCEPTION 'business_day_required' USING ERRCODE='22023'; END IF;
  SELECT display_count_blocks_close INTO v_active FROM public.business_config ORDER BY id LIMIT 1;
@@ -117,7 +119,10 @@ BEGIN
  INTO v_short FROM public.audit_logs a
  LEFT JOIN public.products p ON p.id=(a.metadata->>'product_id')::uuid
  LEFT JOIN public.orders o ON a.entity_type='order' AND o.id=a.entity_id
- WHERE a.action='delight_reserve.shortfall' AND a.metadata->>'business_day'=p_business_day::text;
+ -- Comparaison en date ; le CASE garantit que le cast ne touche que les
+ -- lignes de manque (l'ordre d'évaluation d'un AND n'est pas garanti).
+ WHERE a.action='delight_reserve.shortfall'
+   AND CASE WHEN a.action='delight_reserve.shortfall' THEN (a.metadata->>'business_day')::date END=p_business_day;
 
  RETURN jsonb_build_object('business_day',p_business_day,'count_active',COALESCE(v_active,false),
   'closing',v_closing,'items',COALESCE(v_items,'[]'::jsonb),

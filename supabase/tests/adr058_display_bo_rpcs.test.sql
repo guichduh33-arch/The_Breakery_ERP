@@ -9,7 +9,7 @@
 -- remarque, une perte de règle, deux réserves Delight et un manque de rejeu.
 -- Aucune ligne existante n'est modifiée ; tout disparaît avec le ROLLBACK.
 BEGIN;
-SELECT plan(25);
+SELECT plan(35);
 
 CREATE TEMP TABLE _r AS SELECT gen_random_uuid() oa, gen_random_uuid() op, gen_random_uuid() ca, gen_random_uuid() cp,
   gen_random_uuid() va, gen_random_uuid() vp,
@@ -88,7 +88,11 @@ SELECT ok(NOT has_function_privilege('anon','public.set_product_display_settings
 SELECT ok(NOT EXISTS(SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a
    WHERE p.oid IN ('public.set_product_display_settings_v1(uuid,display_day_end_rule,integer,display_feed,display_count_mode)'::regprocedure,
                    'public.set_delight_combo_v1(uuid,boolean)'::regprocedure,'public.get_display_day_review_v1(date)'::regprocedure)
-     AND a.grantee=0 AND a.privilege_type='EXECUTE'), 'A2 PUBLIC n''a aucun EXECUTE');
+     AND a.grantee=0 AND a.privilege_type='EXECUTE')
+  AND (SELECT bool_and(proacl IS NOT NULL) FROM pg_proc WHERE oid IN
+   ('public.set_product_display_settings_v1(uuid,display_day_end_rule,integer,display_feed,display_count_mode)'::regprocedure,
+    'public.set_delight_combo_v1(uuid,boolean)'::regprocedure,'public.get_display_day_review_v1(date)'::regprocedure)),
+  'A2 PUBLIC n''a aucun EXECUTE (ACL explicites, non vides)');
 SELECT ok(has_function_privilege('authenticated','public.set_product_display_settings_v1(uuid,display_day_end_rule,integer,display_feed,display_count_mode)','EXECUTE')
   AND has_function_privilege('authenticated','public.set_delight_combo_v1(uuid,boolean)','EXECUTE')
   AND has_function_privilege('authenticated','public.get_display_day_review_v1(date)','EXECUTE'), 'A3 authenticated les exécute');
@@ -103,6 +107,16 @@ SELECT is(pg_temp.probe(format('SELECT public.set_product_display_settings_v1(%L
   'P0003:owner_required', 'B1 un caissier ne règle pas un produit');
 SELECT is(pg_temp.probe(format('SELECT public.set_delight_combo_v1(%L,true)',(SELECT pc FROM _r))),
   'P0003:owner_required', 'B2 un caissier ne pose pas le drapeau Delight');
+SELECT pg_temp.as_user((SELECT va FROM _r));
+SELECT is(pg_temp.probe(format('SELECT public.set_product_display_settings_v1(%L,''discard'',NULL,''manual'',''optional'')',(SELECT pk FROM _r))),
+  'P0003:owner_required', 'B2b un lecteur du stock ne règle pas un produit');
+SELECT is(pg_temp.probe(format('SELECT public.set_delight_combo_v1(%L,true)',(SELECT pc FROM _r))),
+  'P0003:owner_required', 'B2c un lecteur du stock ne pose pas le drapeau Delight');
+SELECT pg_temp.as_user(gen_random_uuid());
+SELECT is(pg_temp.probe(format('SELECT public.set_product_display_settings_v1(%L,''discard'',NULL,''manual'',''optional'')',(SELECT pk FROM _r)))
+  ||' | '||pg_temp.probe(format('SELECT public.set_delight_combo_v1(%L,true)',(SELECT pc FROM _r)))
+  ||' | '||pg_temp.probe(format('SELECT public.get_display_day_review_v1(%L)',(SELECT d FROM _r))),
+  'P0003:owner_required | P0003:owner_required | P0003:permission_denied', 'B2d un appel sans profil est refusé partout');
 
 SELECT pg_temp.as_user((SELECT oa FROM _r));
 CREATE TEMP TABLE _set AS SELECT public.set_product_display_settings_v1((SELECT pk FROM _r),'discard',48,'manual','optional') j;
@@ -125,6 +139,8 @@ SELECT is(pg_temp.probe(format('SELECT public.set_product_display_settings_v1(%L
   '22023:invalid_display_max_age', 'B9 refus d''une durée nulle');
 SELECT is(pg_temp.probe(format('SELECT public.set_product_display_settings_v1(%L,''keep'',NULL,''production'',''required'')',(SELECT pdel FROM _r))),
   'P0002:product_not_found', 'B10 refus d''un produit supprimé');
+SELECT is(pg_temp.probe(format('SELECT public.set_product_display_settings_v1(%L,NULL,NULL,''production'',''required'')',(SELECT pk FROM _r))),
+  '22023:display_settings_required', 'B11 refus d''un réglage manquant');
 
 -- C. Drapeau du combo Delight.
 SELECT is(pg_temp.probe(format('SELECT public.set_delight_combo_v1(%L,true)',(SELECT pk FROM _r))),
@@ -134,6 +150,18 @@ SELECT ok((SELECT is_delight_combo FROM products WHERE id=(SELECT pc FROM _r))
   AND (SELECT count(*)=1 AND bool_and(actor_id=(SELECT op FROM _r) AND payload->'after'->>'is_delight_combo'='true')
        FROM audit_logs WHERE action='product.delight_combo_updated' AND entity_id=(SELECT pc FROM _r)),
   'C3 drapeau posé et tracé au profil');
+SELECT is(public.set_delight_combo_v1((SELECT pc FROM _r),false)->>'changed', 'true', 'C4 le propriétaire retire le drapeau');
+SELECT ok(NOT (SELECT is_delight_combo FROM products WHERE id=(SELECT pc FROM _r))
+  AND (SELECT count(*)=1 AND bool_and(actor_id=(SELECT op FROM _r) AND payload->'before'->>'is_delight_combo'='true'
+         AND payload->'after'->>'is_delight_combo'='false')
+       FROM audit_logs WHERE action='product.delight_combo_updated' AND entity_id=(SELECT pc FROM _r)
+         AND payload->'after'->>'is_delight_combo'='false'),
+  'C5 retrait tracé, avant/après');
+SELECT is(public.set_delight_combo_v1((SELECT pc FROM _r),false)->>'changed', 'false', 'C6 un appel identique ne change rien');
+SELECT is((SELECT count(*)::int FROM audit_logs WHERE action='product.delight_combo_updated' AND entity_id=(SELECT pc FROM _r)), 2,
+  'C7 aucun audit pour l''appel identique');
+SELECT is(pg_temp.probe(format('SELECT public.set_delight_combo_v1(%L,NULL)',(SELECT pc FROM _r))),
+  '22023:delight_flag_required', 'C8 refus d''un drapeau manquant');
 
 -- D. Revue du comptage.
 SELECT pg_temp.as_user((SELECT ca FROM _r));
@@ -141,8 +169,10 @@ SELECT is(pg_temp.probe(format('SELECT public.get_display_day_review_v1(%L)',(SE
   'P0003:permission_denied', 'D1 un caissier sans droit de stock ne lit pas la revue');
 SELECT pg_temp.as_user((SELECT va FROM _r));
 SELECT is(pg_temp.probe(format('SELECT public.get_display_day_review_v1(%L)',(SELECT d FROM _r))),
-  'ok', 'D2 un lecteur du stock lit la revue');
+  'P0003:permission_denied', 'D2 un lecteur du stock (reports.inventory.read) ne lit pas la revue : propriétaire seul');
 SELECT pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+SELECT is(pg_temp.probe('SELECT public.get_display_day_review_v1(NULL)'),
+  '22023:business_day_required', 'D2b refus d''un jour métier manquant');
 CREATE TEMP TABLE _rev AS SELECT public.get_display_day_review_v1((SELECT d FROM _r)) j;
 SELECT ok((SELECT (j->'closing'->>'closing_id')::uuid=(SELECT c1 FROM _r) AND (j->'closing'->>'latest_closing_id')::uuid=(SELECT c2 FROM _r)
    AND (j->'closing'->>'revision')::int=2 AND (j->'closing'->>'recorded_by')::uuid=(SELECT cp FROM _r)
