@@ -13,6 +13,9 @@
 -- commande, même produit) — revient à la réserve du jour de la vente si ce
 -- jour métier n'a pas encore été compté (aucun `display_day_closings` de jour
 -- supérieur ou égal) ; sinon elle ne revient nulle part : la réserve a expiré.
+-- La part rendue se calcule par commande (net des mouvements de réserve de
+-- cette commande, qui ne portent que ce qui a réellement été pris), jamais
+-- sur le total vendu de la réserve.
 -- Le reste revient à la vitrine comme avant. Signature inchangée : les
 -- appelants void/refund ne changent pas.
 --
@@ -107,7 +110,8 @@ BEGIN
            WHERE business_day = v_sale_day AND product_id = p_product_id
            FOR UPDATE;
           IF FOUND THEN
-            v_back := LEAST(v_from_reserve, v_reserve_sold);
+            /* Ce que CETTE commande a pris et pas encore rendu, jamais l'agrégat. */
+            v_back := v_from_reserve;
             IF v_back > 0 THEN
               UPDATE display_delight_reserve
                  SET quantity_sold = quantity_sold - v_back, updated_at = now()

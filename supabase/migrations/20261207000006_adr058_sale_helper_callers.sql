@@ -1,7 +1,7 @@
--- ADR-058, lot L1a, spécification 058x section 5 — tous les appelants du
+-- ADR-058, lot L1a, spécification 058x section 5 — les appelants INTERNES du
 -- helper de vente passent à `_record_sale_stock_v2` ; `_record_sale_stock_v1`
--- est supprimé dans cette même migration (aucun chemin ne garde le refus de
--- vitrine, décision 3).
+-- devient un shim qui délègue à la v2 (source vitrine, sans rejeu), pour les
+-- deux RPC publiées qui l'appellent encore et qu'aucune migration ne réécrit.
 --
 -- Appelants relevés dans les corps live (`pg_proc.prosrc`) du dev V3 le
 -- 2026-12-07 :
@@ -12,10 +12,14 @@
 --   * `pos_deferred_private.finalize_order_v4` — finalisation différée
 --     (appelée par `defer_pos_order_v6`) ;
 --   * `pos_deferred_private.finalize_order_v1` — aucun appelant live, mais
---     corps live qui appelle le helper : basculé pour ne laisser aucun appel
---     vers une fonction supprimée ;
---   * `update_b2b_pickup_v4` — enlèvement B2B ;
---   * `apply_historical_import_v5` — import historique.
+--     corps live qui appelle le helper : basculé avec les autres ;
+--   * `update_b2b_pickup_v4` — enlèvement B2B, RPC publiée : NON réécrite ;
+--   * `apply_historical_import_v5` — import historique, RPC publiée : NON
+--     réécrite.
+-- Les deux RPC publiées gardent leur corps publié et appellent le shim. Le
+-- shim ne refuse plus une vitrine insuffisante (décision 3) ; l'enlèvement
+-- B2B ne touche pas la vitrine (la v2 garde la branche B2B), et le plan
+-- d'import historique refuse encore une vitrine vide avant l'appel.
 -- L'édition B2B et les commandes B2B ne déstockent plus au moment de
 -- l'édition (aucun appel live) ; leur déstockage passe par l'enlèvement.
 --
@@ -23,10 +27,10 @@
 -- normalisés (retours chariot, espaces de fin de ligne), empreinte vérifiée,
 -- substitutions comptées, empreinte du résultat vérifiée, puis
 -- `CREATE OR REPLACE` du même nom et de la même signature. Les quatre
--- fonctions internes (`stock_private`, `pos_deferred_private`) n'ont aucun
--- grant applicatif. `update_b2b_pickup_v4` et `apply_historical_import_v5`
--- sont publiées : leur contrat (arguments, retour, droits) ne change pas,
--- seule la cible interne de l'appel est renommée, avec les mêmes arguments.
+-- fonctions réécrites (`stock_private`, `pos_deferred_private`) sont internes
+-- et n'ont aucun grant applicatif. Le shim remplace en place un helper
+-- interne (même signature, mêmes droits : postgres et service_role ;
+-- précédent 20261114000004).
 --
 -- Substitutions :
 --   1. partout : `_record_sale_stock_v1(` → `_record_sale_stock_v2(` ;
@@ -104,11 +108,7 @@ BEGIN
       ('pos_deferred_private.finalize_order_v4(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean)',
        'pay', '844bcb67d12583617477012e6d19a57a', '629688d4d1bf8059b2826e712be69561'),
       ('pos_deferred_private.finalize_order_v1(uuid,jsonb,uuid,integer,uuid,numeric,text,numeric,text,uuid,uuid,jsonb,jsonb,boolean)',
-       'pay', 'f8f64c0e928c403925ed8884295a5a6d', '5d424261dea4537987e9f54f04a573d4'),
-      ('public.update_b2b_pickup_v4(uuid,date,boolean)',
-       'single', 'eee5fd115f558b3205efcb2352708046', '6aad28d5c7dcc6237c16c6b9f383ea26'),
-      ('public.apply_historical_import_v5(jsonb,text,uuid)',
-       'single', '911ddcd7ba5755f89574b45a51f5bd51', '3632b338f36ecbc4f91727a2655ef39b')
+       'pay', 'f8f64c0e928c403925ed8884295a5a6d', '5d424261dea4537987e9f54f04a573d4')
     ) AS t(sig, kind, src_md5, new_md5)
   LOOP
     v_src := regexp_replace(replace(pg_get_functiondef(r.sig::regprocedure), E'\r', ''),
@@ -123,14 +123,33 @@ BEGIN
     EXECUTE v_new;
   END LOOP;
 
+  -- Seules les deux RPC publiées appellent encore la v1 (le shim ci-dessous).
   IF EXISTS (SELECT 1 FROM pg_proc
               WHERE prosrc ILIKE '%\_record\_sale\_stock\_v1%'
-                AND proname <> '_record_sale_stock_v1'
+                AND proname NOT IN ('_record_sale_stock_v1', 'update_b2b_pickup_v4', 'apply_historical_import_v5')
                 AND pronamespace <> pg_my_temp_schema()) THEN
-    RAISE EXCEPTION 'adr058: a caller of _record_sale_stock_v1 remains';
+    RAISE EXCEPTION 'adr058: an unexpected caller of _record_sale_stock_v1 remains';
   END IF;
 END
 $mig$;
 
-DROP FUNCTION public._record_sale_stock_v1(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean);
 DROP FUNCTION pg_temp.adr058_rewrite(text, text);
+
+-- Shim : même signature, mêmes défauts, mêmes droits ; délègue à la v2 avec
+-- la source vitrine et sans rejeu hors ligne.
+CREATE OR REPLACE FUNCTION public._record_sale_stock_v1(p_product_id uuid, p_quantity numeric, p_reference_id uuid, p_created_by uuid, p_reason text, p_movement_type movement_type DEFAULT 'sale'::movement_type, p_reference_type text DEFAULT 'orders'::text, p_unit text DEFAULT NULL::text, p_allow_negative boolean DEFAULT false)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+BEGIN
+  PERFORM public._record_sale_stock_v2(p_product_id, p_quantity, p_reference_id, p_created_by, p_reason,
+    p_movement_type, p_reference_type, p_unit, p_allow_negative, 'display', false);
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public._record_sale_stock_v1(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._record_sale_stock_v1(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean) TO service_role;
+COMMENT ON FUNCTION public._record_sale_stock_v1(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean) IS
+  'ADR-058 : shim vers _record_sale_stock_v2 (source vitrine, sans rejeu) pour update_b2b_pickup_v4 et apply_historical_import_v5.';

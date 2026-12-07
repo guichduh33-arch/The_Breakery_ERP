@@ -8,7 +8,7 @@
 -- sur le même enregistrement. Transaction annulée.
 BEGIN;
 \ir helpers/production_candidate.sql
-SELECT plan(29);
+SELECT plan(36);
 SELECT set_config('request.jwt.claims',
   json_build_object('sub','00000000-0000-0000-0000-000000000001','role','authenticated')::text, true);
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001', true);
@@ -27,17 +27,24 @@ SELECT ok(NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='display_stock_q
 
 CREATE TEMP TABLE _f AS
 SELECT gen_random_uuid() AS fed, gen_random_uuid() AS man, gen_random_uuid() AS flour,
+       gen_random_uuid() AS plain, gen_random_uuid() AS old,
        (SELECT id FROM categories WHERE deleted_at IS NULL LIMIT 1) AS cat,
        (SELECT id FROM sections WHERE deleted_at IS NULL LIMIT 1) AS sec,
        (SELECT id FROM user_profiles WHERE auth_user_id='00000000-0000-0000-0000-000000000001' AND deleted_at IS NULL) AS prof,
-       NULL::uuid AS prod_id;
+       NULL::uuid AS prod_id, NULL::uuid AS q1, NULL::uuid AS q2, NULL::uuid AS q3;
 INSERT INTO products (id, sku, name, category_id, retail_price, unit, track_inventory, deduct_stock, current_stock, is_display_item)
 SELECT fed, 'A58-FED-'||left(fed::text,8), 'adr058 fed', cat, 1000, 'pcs', true, true, 0, true FROM _f;
 INSERT INTO products (id, sku, name, category_id, retail_price, unit, track_inventory, current_stock, is_display_item, display_feed)
 SELECT man, 'A58-MAN-'||left(man::text,8), 'adr058 manual', cat, 1000, 'pcs', true, 10, true, 'manual' FROM _f;
 INSERT INTO products (id, sku, name, category_id, retail_price, unit, track_inventory, deduct_stock, current_stock)
 SELECT flour, 'A58-FLR-'||left(flour::text,8), 'adr058 flour', cat, 0, 'g', true, false, 10000 FROM _f;
-INSERT INTO recipes (product_id, material_id, quantity, unit, is_active) SELECT fed, flour, 50, 'g', true FROM _f;
+INSERT INTO products (id, sku, name, category_id, retail_price, unit, track_inventory, deduct_stock, current_stock, is_display_item)
+SELECT plain, 'A58-PLN-'||left(plain::text,8), 'adr058 not display', cat, 1000, 'pcs', true, true, 0, false FROM _f;
+-- `old` simule une production d'avant ce lot : produite hors vitrine, mise en vitrine ensuite.
+INSERT INTO products (id, sku, name, category_id, retail_price, unit, track_inventory, deduct_stock, current_stock, is_display_item)
+SELECT old, 'A58-OLD-'||left(old::text,8), 'adr058 pre-feed', cat, 1000, 'pcs', true, true, 0, false FROM _f;
+INSERT INTO recipes (product_id, material_id, quantity, unit, is_active)
+SELECT x, flour, 50, 'g', true FROM _f, unnest(ARRAY[fed, man, plain, old]) x;
 
 SELECT ok((SELECT display_day_end_rule='keep' AND display_feed='production' AND display_count_mode='required'
                   AND NOT is_delight_combo AND display_max_age_hours IS NULL
@@ -76,6 +83,33 @@ SELECT is((SELECT (metadata->>'display_reversed')::boolean FROM audit_logs
             WHERE action='production.revert' AND entity_id=(SELECT prod_id FROM _f)), true,
   'P10 la trace d''annulation note le retrait de vitrine');
 
+-- La RPC de production crée ses tables temporaires ON COMMIT DROP sans
+-- DROP IF EXISTS : on les retire avant chaque production suivante.
+DROP TABLE IF EXISTS pg_temp._bom_flatten, pg_temp._leaf_consumption;
+UPDATE _f SET q1=(record_production_v12(p_product_id:=man, p_quantity_produced:=2, p_section_id:=sec)->>'production_id')::uuid;
+SELECT is((SELECT quantity FROM display_stock WHERE product_id=(SELECT man FROM _f)), 0::numeric,
+  'Q1 production d''un produit manuel : vitrine inchangée');
+SELECT is((SELECT count(*)::int FROM display_movements WHERE reference_id=(SELECT q1 FROM _f)), 0,
+  'Q2 production d''un produit manuel : aucun mouvement de vitrine');
+DROP TABLE IF EXISTS pg_temp._bom_flatten, pg_temp._leaf_consumption;
+UPDATE _f SET q2=(record_production_v12(p_product_id:=plain, p_quantity_produced:=3, p_section_id:=sec)->>'production_id')::uuid;
+SELECT ok(NOT EXISTS (SELECT 1 FROM display_movements WHERE product_id=(SELECT plain FROM _f))
+      AND NOT EXISTS (SELECT 1 FROM display_stock WHERE product_id=(SELECT plain FROM _f)),
+  'Q3 production d''un produit hors vitrine : aucun mouvement, aucune ligne de vitrine');
+SELECT is((SELECT current_stock FROM products WHERE id=(SELECT plain FROM _f)), 3::numeric,
+  'Q4 la production hors vitrine garde son effet sur le stock général');
+DROP TABLE IF EXISTS pg_temp._bom_flatten, pg_temp._leaf_consumption;
+UPDATE _f SET q3=(record_production_v12(p_product_id:=old, p_quantity_produced:=5, p_section_id:=sec)->>'production_id')::uuid;
+UPDATE products SET is_display_item=true WHERE id=(SELECT old FROM _f);
+UPDATE display_stock SET quantity=5 WHERE product_id=(SELECT old FROM _f);
+SELECT lives_ok(format($q$SELECT revert_production_v6(%L::uuid, 'adr058 pgtap revert pre-feed')$q$, (SELECT q3 FROM _f)),
+  'Q5 annulation d''une production antérieure au versement');
+SELECT is((SELECT quantity FROM display_stock WHERE product_id=(SELECT old FROM _f)), 5::numeric,
+  'Q6 rien n''est retiré de la vitrine');
+SELECT is((SELECT (metadata->>'display_reversed')::boolean FROM audit_logs
+            WHERE action='production.revert' AND entity_id=(SELECT q3 FROM _f)), false,
+  'Q7 la trace d''annulation note l''absence de retrait');
+
 -- ── Gestes de vitrine : produit manuel ────────────────────────────────────
 SELECT is((add_display_stock_v5((SELECT man FROM _f), 3, 'mise', gen_random_uuid())->>'new_display_stock')::numeric, 3::numeric,
   'G1 mise en vitrine d''un produit manuel');
@@ -91,14 +125,16 @@ SELECT lives_ok(format($q$SELECT waste_display_stock_v5(%L::uuid, 1, 'expired', 
   'G6 le relais v5 de la perte passe par la v6');
 
 -- ── Fonctions supprimées, relais et droits ─────────────────────────────────
-SELECT ok(to_regprocedure('public._record_sale_stock_v1(uuid,numeric,uuid,uuid,text,movement_type,text,text,boolean)') IS NULL
-      AND to_regprocedure('stock_private.add_display_stock_v2(uuid,numeric,text,uuid)') IS NULL
-      AND to_regprocedure('stock_private.return_display_to_kitchen_v2(uuid,numeric,text,uuid)') IS NULL,
-  'D1 helper v1 et anciennes fonctions privées supprimés');
-SELECT ok(NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                       WHERE n.nspname IN ('public','stock_private','pos_deferred_private')
-                         AND p.prokind='f' AND pg_get_functiondef(p.oid) LIKE '%\_record\_sale\_stock\_v1%'),
-  'D2 aucun corps live n''appelle encore le helper v1');
+SELECT ok(to_regprocedure('stock_private.add_display_stock_v2(uuid,numeric,text,uuid)') IS NULL
+      AND to_regprocedure('stock_private.return_display_to_kitchen_v2(uuid,numeric,text,uuid)') IS NULL
+      AND (SELECT prosrc FROM pg_proc WHERE oid='public._record_sale_stock_v1(uuid,numeric,uuid,uuid,text,movement_type,text,text,boolean)'::regprocedure)
+          LIKE '%\_record\_sale\_stock\_v2(%''display'', false)%',
+  'D1 anciennes fonctions privées supprimées ; le helper v1 est un shim vers la v2 (vitrine, sans rejeu)');
+SELECT is((SELECT array_agg(p.proname::text ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname IN ('public','stock_private','pos_deferred_private') AND p.prokind='f'
+              AND p.proname <> '_record_sale_stock_v1' AND p.prosrc LIKE '%\_record\_sale\_stock\_v1(%'),
+  ARRAY['apply_historical_import_v5','update_b2b_pickup_v4'],
+  'D2 seules les deux RPC publiées non réécrites appellent encore le shim');
 SELECT ok(
   NOT has_function_privilege('anon','public.add_display_stock_v5(uuid,numeric,text,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.return_display_to_kitchen_v5(uuid,numeric,text,uuid)','EXECUTE')

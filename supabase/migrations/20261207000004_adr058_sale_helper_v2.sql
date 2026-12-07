@@ -16,8 +16,9 @@
 --      SQLSTATE P0017, sans quantité (P0017 n'est utilisé par aucun corps live
 --      ni aucun fichier du dépôt au 2026-12-07 ; le masquage des erreurs
 --      d'argent ne réécrit que P0002 et relance tout autre code tel quel).
---      Au rejeu hors ligne, la vente est acceptée : la réserve tombe à zéro et
---      le manque est écrit dans `audit_logs` (`delight_reserve.shortfall`).
+--      Au rejeu hors ligne, la vente est acceptée : la réserve tombe à zéro,
+--      le mouvement de réserve porte la seule quantité prise, et le manque est
+--      écrit à part dans `audit_logs` (`delight_reserve.shortfall`).
 --    Le stock général et le B2B ne changent pas.
 --    Lecture du journal : un mouvement de `reference_type 'delight_reserve'`
 --    ne touche pas `display_stock` ; une somme du journal qui veut retrouver
@@ -108,17 +109,19 @@ BEGIN
 
   IF v_is_display AND NOT v_is_b2b THEN
     IF v_from_reserve THEN
+      -- Le mouvement de réserve porte ce qui a réellement quitté la réserve ;
+      -- la restitution s'y fie, commande par commande.
       IF v_taken > 0 THEN
         UPDATE display_delight_reserve
            SET quantity_sold = quantity_sold + v_taken, updated_at = now()
          WHERE id = v_reserve_id;
+        INSERT INTO display_movements (
+          product_id, movement_type, quantity, reason, reference_type, reference_id, created_by
+        ) VALUES (
+          p_product_id, p_movement_type::text::display_movement_type, -v_taken, p_reason,
+          'delight_reserve', p_reference_id, p_created_by
+        );
       END IF;
-      INSERT INTO display_movements (
-        product_id, movement_type, quantity, reason, reference_type, reference_id, created_by
-      ) VALUES (
-        p_product_id, p_movement_type::text::display_movement_type, -p_quantity, p_reason,
-        'delight_reserve', p_reference_id, p_created_by
-      );
       IF v_taken < p_quantity THEN
         -- Rejeu hors ligne d'une vente déjà encaissée : accepté, manque tracé.
         INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, metadata, payload)

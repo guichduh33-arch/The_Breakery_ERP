@@ -114,8 +114,9 @@ fois approuvées, elles écrivent une perte au stock général.
 
 ## 4. Production → vitrine
 
-La famille `record_production` (et par elle `record_batch_production`) reçoit
-une nouvelle version. Après l'insertion dans `production_records`, si le
+Le helper interne commun de la famille `record_production` (appelé aussi par
+`record_batch_production` et la production cuisine) est remplacé en place : ce
+n'est pas un contrat publié. Après l'insertion dans `production_records`, si le
 produit est `is_display_item` et `display_feed = 'production'`, elle écrit un
 mouvement `production_in` (+ `actual_yield_qty` si renseignée, sinon
 `quantity_produced` ; `reference_type 'production_record'`) et augmente
@@ -138,12 +139,16 @@ le stock général.
 composant `delight_reserve` prend sur la réserve du jour métier courant
 (section 7), pas sur la vitrine. Le helper ne connaît pas le combo : il reçoit
 une source (`display` ou `delight_reserve`). Sa signature change, donc il
-devient un helper neuf. **Tous** les appelants de l'ancien helper passent au
-neuf dans L1 : la façade money-path courante (famille
-`complete_order_with_payment`), `pay_existing_order`, les cadeaux, l'enlèvement
-et l'édition B2B, et tout autre appelant trouvé dans les corps live
-(`pg_proc.prosrc`) au moment du lot. L'ancien helper est supprimé dans la même
-migration : aucun chemin ne garde le refus de vitrine (décision 3). Si la réserve ne suffit pas, la vente est
+devient un helper neuf. Les appelants internes de l'ancien helper (façade
+money-path, `pay_existing_order`, finalisation différée) passent au neuf dans
+L1. Une RPC publiée ne se réécrit pas en place : l'ancien helper reste donc, en
+place, comme un relais vers le neuf (source `display`, sans rejeu), pour les
+RPC publiées qui l'appellent encore (enlèvement B2B, import historique). Le
+relais ne refuse plus la vitrine : aucun chemin de vente ne garde ce refus
+(décision 3). L'import historique n'est pas un chemin de vente : son plan
+garde ses propres contrôles. Le jour métier de la réserve, à la vente comme à
+la lecture de disponibilité, est la date du jour dans le fuseau de session.
+Si la réserve ne suffit pas, la vente est
 refusée sans quantité, avec un SQLSTATE propre (choisi libre dans le dépôt par
 `db-engineer`) que le masquage des erreurs d'argent conserve. L'EF
 `process-payment` le traduit en `delight_reserve_exhausted` ; la caisse dit
@@ -414,7 +419,8 @@ publiés :
 | `add_display_stock` | courante | relais vers la nouvelle (refus `display_fed_by_production`) |
 | `waste_display_stock` | courante | relais vers la nouvelle (sans refus de quantité) |
 | `return_display_to_kitchen` | courante | relais vers la nouvelle (sans refus de quantité) |
-| `record_production`, `record_batch_production`, annulation de production | courantes | relais vers les nouvelles (alimentation de la vitrine) ; le back-office, publié à part, peut appeler l'ancienne un moment |
+| `record_production`, `record_batch_production` | courantes | inchangées : le versement en vitrine se fait dans leur helper interne commun, remplacé en place (fonction non publiée) |
+| annulation de production | courante | relais vers la nouvelle (retrait de la vitrine) ; le back-office, publié à part, peut appeler l'ancienne un moment |
 | `get_operational_products` | courante et relais existant | gardent leur contrat (quantités comprises) jusqu'au retrait |
 | `adjust_display_stock` | courante | relais vers la nouvelle, donc réservée au propriétaire |
 | `correct_display_day_count` | courante | relais vers la nouvelle, donc réservée au propriétaire |

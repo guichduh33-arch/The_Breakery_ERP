@@ -9476,6 +9476,20 @@ export type Database = {
         }
         Returns: Json
       }
+      _record_sale_stock_v1: {
+        Args: {
+          p_allow_negative?: boolean
+          p_created_by: string
+          p_movement_type?: Database["public"]["Enums"]["movement_type"]
+          p_product_id: string
+          p_quantity: number
+          p_reason: string
+          p_reference_id: string
+          p_reference_type?: string
+          p_unit?: string
+        }
+        Returns: undefined
+      }
       _record_sale_stock_v2: {
         Args: {
           p_allow_negative?: boolean
