@@ -28,6 +28,8 @@ import type { POSVariantRow } from '@/features/products/hooks/useProductVariants
 import { ProductCard } from '@/features/products/ProductCard';
 import { useProducts } from '@/features/products/hooks/useProducts';
 import { useCategories } from '@/features/products/hooks/useCategories';
+import { lowStockText, productUnavailableLabel } from '@/features/products/productAvailability';
+import { useSaleQueryEnabled } from '@/features/lan/hooks/useSaleQueryEnabled';
 import { useProductModifiers } from '@/features/products/hooks/useProductModifiers';
 import { useTabletCartStore } from '@/stores/tabletCartStore';
 
@@ -42,6 +44,8 @@ export function TabletProductGrid({ selectedSlug }: TabletProductGridProps): JSX
   const pendingSend = useTabletCartStore((s) => s.pendingSend);
   const { data: products = [], isLoading, isError, refetch } = useProducts();
   const { data: categories = [] } = useCategories();
+  // ADR-058 — la réserve Delight se lit en ligne seulement.
+  const cloudOnline = useSaleQueryEnabled();
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<Product | null>(null);
   const [variantParent, setVariantParent] = useState<Product | null>(null);
@@ -137,6 +141,7 @@ export function TabletProductGrid({ selectedSlug }: TabletProductGridProps): JSX
       current_stock: variant.current_stock,
       track_inventory: variant.track_inventory ?? variant.deduct_stock,
       ...(variant.is_sellable === undefined ? {} : { is_sellable: variant.is_sellable }),
+      ...(variant.is_display_item === undefined ? {} : { is_display_item: variant.is_display_item }),
       is_active: variant.is_active,
       is_favorite: false,
       parent_product_id: variantParent.id,
@@ -248,13 +253,11 @@ export function TabletProductGrid({ selectedSlug }: TabletProductGridProps): JSX
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2 sm:gap-3">
             {filtered.map((p) => {
-              const soldOut = p.is_sellable === false;
-              const disabled = soldOut || pendingSend !== null;
-              const overlayLabel = soldOut ? 'Sold out' : null;
-              const lowStockLabel =
-                !disabled && p.current_stock !== null && p.current_stock > 0 && p.current_stock <= 3
-                  ? `Low stock · ${p.current_stock} left`
-                  : null;
+              // ADR-058 — domaine isSellable (vitrine toujours vendable) ; combo
+              // Delight proposé en ligne seulement.
+              const overlayLabel = productUnavailableLabel(p, cloudOnline);
+              const disabled = overlayLabel !== null || pendingSend !== null;
+              const lowStockLabel = disabled ? null : lowStockText(p);
 
               return (
                 <ProductCard

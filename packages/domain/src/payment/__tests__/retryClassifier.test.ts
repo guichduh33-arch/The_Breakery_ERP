@@ -74,6 +74,16 @@ describe('classifyCheckoutError', () => {
       expect(classifyCheckoutError(err).userMessage).toMatch(/out of stock/i);
     });
 
+    it('ADR-058 — maps delight_reserve_exhausted (EF) and raw P0017 (direct RPC) to a fatal sold-out copy', () => {
+      const viaEf = Object.assign(new Error('boom'), { details: { error: 'delight_reserve_exhausted' } });
+      const raw = Object.assign(new Error('delight_reserve_exhausted'), { details: { code: 'P0017' } });
+      for (const err of [viaEf, raw]) {
+        const result = classifyCheckoutError(err);
+        expect(result.kind).toBe('fatal');
+        expect(result.userMessage).toBe('A Delight pastry in this cart is sold out. Change the combo choice and try again.');
+      }
+    });
+
     it('maps invalid_promotion to friendly copy', () => {
       const err = Object.assign(new Error('boom'), {
         details: { error: 'invalid_promotion' },

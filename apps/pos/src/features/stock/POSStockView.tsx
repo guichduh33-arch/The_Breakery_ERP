@@ -10,7 +10,7 @@
 //
 // Layout per ref 70:
 //   ┌─────────────────────────────────────────────────────────┐
-//   │ ←  [icon] Cafe Stock          [⚙] [Nout] [Nlow] [Ntot] │  ← top bar
+//   │ ←  [icon] Cafe Stock                        [⚙] [Ntot] │  ← top bar
 //   ├─────────────────────────────────────────────────────────┤
 //   │ 🔍 search           [All] [Cat 1] [Cat 2] [Cat 3] …    │  ← cat chips
 //   ├─────────────────────────────────────────────────────────┤
@@ -23,7 +23,7 @@
 
 import { useMemo, useState, type JSX } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, LayoutGrid, List, Search, Settings, Package } from 'lucide-react';
+import { ArrowLeft, LayoutGrid, List, Search, Settings, Package } from 'lucide-react';
 import { Button, cn, EmptyState } from '@breakery/ui';
 import { usePOSStockProducts } from './hooks/usePOSStockProducts';
 import { useDisplayStockGestures } from './hooks/useDisplayStockGestures';
@@ -31,7 +31,7 @@ import { POSStockCard } from './components/POSStockCard';
 import { POSStockRow } from './components/POSStockRow';
 import { POSStockCategoriesSettings } from './components/POSStockCategoriesSettings';
 import { useAuthStore } from '@/stores/authStore';
-import { DisplayDayClosingModal } from './components/DisplayDayClosingModal';
+import { DisplayCountModal } from './components/DisplayCountModal';
 
 const STOCK_VIEW_KEY = 'pos-stock-view';
 
@@ -42,6 +42,9 @@ export default function POSStockView(): JSX.Element {
   const canCount = useAuthStore((s) => s.hasPermission('display.count'));
   const [closingOpen, setClosingOpen] = useState(false);
   const hasInventoryManage = useAuthStore((s) => s.hasPermission('settings.update'));
+  // ADR-058 décision 4 — l'ajustement de vitrine est réservé au propriétaire
+  // (adjust_display_stock_v7, garde is_business_owner : rôle SUPER_ADMIN).
+  const isOwner = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
   const gestures = useDisplayStockGestures(hasDisplayManage);
 
   const [search, setSearch] = useState('');
@@ -65,16 +68,8 @@ export default function POSStockView(): JSX.Element {
   // useMemo : `products.data ?? []` créait un tableau neuf à chaque render et
   // invalidait les 3 useMemo dérivés (lint react-hooks/exhaustive-deps).
   const rows = useMemo(() => products.data ?? [], [products.data]);
-  // KPI counts
-  const counts = useMemo(() => {
-    let out = 0;
-    let low = 0;
-    for (const r of rows) {
-      if (r.is_sellable === false || (r.display_stock !== null && r.display_stock <= 0)) out++;
-      else if (r.display_stock !== null && r.min_stock_threshold > 0 && r.display_stock <= r.min_stock_threshold) low++;
-    }
-    return { out, low, total: rows.length };
-  }, [rows]);
+  // ADR-058 (section 9) — plus de compteurs « épuisé / bas » : ils lisaient la
+  // quantité de vitrine, que la caisse n'affiche plus.
 
   // Category chips — built from product distribution.
   const categories = useMemo(() => {
@@ -158,12 +153,10 @@ export default function POSStockView(): JSX.Element {
           </Button>
         )}
 
-        <KpiChip tone="danger" icon={<Bell className="h-3 w-3" />} label={`${counts.out} out`} />
-        <KpiChip tone="warning" icon={<Bell className="h-3 w-3" />} label={`${counts.low} low`} />
-        <KpiChip tone="neutral" label={`${counts.total} products`} />
+        <KpiChip label={`${rows.length} products`} />
       </header>
 
-      {closingOpen && <DisplayDayClosingModal onClose={() => setClosingOpen(false)} />}
+      {closingOpen && <DisplayCountModal onClose={() => setClosingOpen(false)} />}
       {!hasDisplayManage && <p role="status" className="px-4 py-2 text-sm text-text-secondary">Read-only access to display stock.</p>}
       {gestures.pending.map((attempt) => (
         <div key={attempt.product.id} role="status" className="flex items-center justify-between gap-3 px-4 py-2 bg-warning-soft text-text-primary">
@@ -250,10 +243,10 @@ export default function POSStockView(): JSX.Element {
                   product={p}
                   isReceiving={gestures.running.includes(p.id)}
                   retryPending={gestures.pending.some((a) => a.product.id === p.id)}
-                  onReceive={hasDisplayManage ? (qty) => gestures.submit('receive', p, qty, 'pos_mise_en_vitrine') : undefined}
+                  onReceive={hasDisplayManage && p.display_feed === 'manual' ? (qty) => gestures.submit('receive', p, qty, 'pos_mise_en_vitrine') : undefined}
                   onReturnToKitchen={hasDisplayManage ? (qty) => gestures.submit('return', p, qty, 'pos_retour_cuisine') : undefined}
                   onWaste={hasDisplayManage ? (qty, choice) => gestures.submit('waste', p, qty, choice.note, choice.reason) : undefined}
-                  onAdjust={hasDisplayManage ? (newQty, reason) => gestures.submit('adjust', p, newQty, reason) : undefined}
+                  onAdjust={hasDisplayManage && isOwner ? (newQty, reason) => gestures.submit('adjust', p, newQty, reason) : undefined}
                 />
               ))}
             </div>
@@ -265,10 +258,10 @@ export default function POSStockView(): JSX.Element {
                   product={p}
                   isReceiving={gestures.running.includes(p.id)}
                   retryPending={gestures.pending.some((a) => a.product.id === p.id)}
-                  onReceive={hasDisplayManage ? (qty) => gestures.submit('receive', p, qty, 'pos_mise_en_vitrine') : undefined}
+                  onReceive={hasDisplayManage && p.display_feed === 'manual' ? (qty) => gestures.submit('receive', p, qty, 'pos_mise_en_vitrine') : undefined}
                   onReturnToKitchen={hasDisplayManage ? (qty) => gestures.submit('return', p, qty, 'pos_retour_cuisine') : undefined}
                   onWaste={hasDisplayManage ? (qty, choice) => gestures.submit('waste', p, qty, choice.note, choice.reason) : undefined}
-                  onAdjust={hasDisplayManage ? (newQty, reason) => gestures.submit('adjust', p, newQty, reason) : undefined}
+                  onAdjust={hasDisplayManage && isOwner ? (newQty, reason) => gestures.submit('adjust', p, newQty, reason) : undefined}
                 />
               ))}
             </div>
@@ -292,27 +285,9 @@ export default function POSStockView(): JSX.Element {
   );
 }
 
-function KpiChip({
-  tone,
-  icon,
-  label,
-}: {
-  tone: 'danger' | 'warning' | 'neutral';
-  icon?: JSX.Element;
-  label: string;
-}): JSX.Element {
+function KpiChip({ label }: { label: string }): JSX.Element {
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 px-2 h-7 rounded-md text-xs font-semibold uppercase tracking-widest',
-        tone === 'danger' && 'bg-red-soft text-red-as-text',
-        // `amber-warn` has no alpha outside cat-* — `warning-soft` mirrors
-        // the `danger` branch's `-soft` pattern above.
-        tone === 'warning' && 'bg-warning-soft text-amber-warn',
-        tone === 'neutral' && 'bg-bg-overlay text-text-secondary',
-      )}
-    >
-      {icon}
+    <span className="inline-flex items-center gap-1 px-2 h-7 rounded-md text-xs font-semibold uppercase tracking-widest bg-bg-overlay text-text-secondary">
       <span>{label}</span>
     </span>
   );

@@ -95,6 +95,35 @@ describe('pay-existing smoke', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  // ADR-058 — la RPC appelée en direct rend le SQLSTATE brut P0017 : le hook le
+  // traduit en code métier, que le classifieur transforme en message caissier.
+  it('translates a raw P0017 into delight_reserve_exhausted', async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'P0017', message: 'delight_reserve_exhausted', details: null, hint: null },
+    });
+    const { useCheckout } = await import('@/features/payment/hooks/useCheckout');
+    const { classifyCheckoutError } = await import('@breakery/domain');
+    const { result } = renderHook(() => useCheckout(), {
+      wrapper: ({ children }) => wrapper(children),
+    });
+
+    let caught: unknown = null;
+    await act(async () => {
+      try {
+        await result.current.mutateAsync({
+          cart: useCartStore.getState().cart,
+          payment: { method: 'cash', amount: 35000, cash_received: 35000, change_given: 0 },
+        });
+      } catch (err) {
+        caught = err;
+      }
+    });
+
+    expect((caught as { details?: { error?: string } }).details?.error).toBe('delight_reserve_exhausted');
+    expect(classifyCheckoutError(caught).userMessage).toMatch(/Delight pastry in this cart is sold out/);
+  });
+
   // ADR-013 D9 — remise sur commande reprise : le nonce est minté via
   // verify-manager-pin (piloté par le PIN porté) puis transporté au RPC.
   it('mints the discount nonce via verify-manager-pin and forwards p_discount_auth_id', async () => {

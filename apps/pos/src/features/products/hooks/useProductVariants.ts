@@ -27,6 +27,8 @@ export interface POSVariantRow {
   // Champs additifs : les anciens snapshots hors ligne restent lisibles.
   track_inventory?: boolean;
   display_stock?: { quantity: number | null } | null;
+  /** ADR-058 — variante de vitrine : toujours vendable (domaine isSellable). */
+  is_display_item?: boolean;
 }
 
 interface DisplayStock { quantity: number | null }

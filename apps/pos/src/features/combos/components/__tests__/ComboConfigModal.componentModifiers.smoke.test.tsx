@@ -81,9 +81,10 @@ const MOCK_DEF: ComboDefinition = {
   ],
 };
 
-// Stock vitrine des composants : sans limite connue dans ce test.
-vi.mock('@/features/combos/hooks/useComboComponentStock', () => ({
-  useComboComponentStock: () => ({ stock: null, pending: false }),
+// ADR-058 — réserve Delight : sans objet ici (combo ordinaire).
+vi.mock('@/features/combos/hooks/useDelightAvailability', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useDelightAvailability: () => ({ availability: null, pending: false, unavailable: false }),
 }));
 vi.mock('@/features/combos/hooks/useComboConfig', () => ({
   useComboConfig: () => ({ data: MOCK_DEF, isLoading: false }),

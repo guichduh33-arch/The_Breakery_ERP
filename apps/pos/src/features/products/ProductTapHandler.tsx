@@ -142,6 +142,7 @@ export function ProductTapHandler({ selectedSlug }: ProductTapHandlerProps) {
       current_stock: variant.current_stock,
       track_inventory: variant.track_inventory ?? variant.deduct_stock,
       ...(variant.is_sellable === undefined ? {} : { is_sellable: variant.is_sellable }),
+      ...(variant.is_display_item === undefined ? {} : { is_display_item: variant.is_display_item }),
       is_active: variant.is_active,
       is_favorite: false,
       parent_product_id: variantParent.id,

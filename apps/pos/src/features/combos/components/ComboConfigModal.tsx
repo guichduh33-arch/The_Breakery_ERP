@@ -23,7 +23,7 @@ import {
 import {
   configuredPrice,
   defaultSelection,
-  optionStockLeft,
+  isOptionSoldOut,
   validateSelection,
   type ComboComponent,
   type ComboDefinition,
@@ -35,10 +35,7 @@ import {
 } from '@breakery/domain';
 import { formatIdr } from '@breakery/utils';
 import { useComboConfig } from '@/features/combos/hooks/useComboConfig';
-import {
-  useComboComponentStock,
-  type ComponentStockMap,
-} from '@/features/combos/hooks/useComboComponentStock';
+import { useDelightAvailability, withDelightAvailability } from '@/features/combos/hooks/useDelightAvailability';
 import { modifiersFor, setComponentModifier, setSingle, toggleMulti } from './comboSelectionState';
 
 // ---------------------------------------------------------------------------
@@ -58,28 +55,6 @@ export interface ComboConfigModalProps {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Le stock vitrine connu de chaque composant, posé sur ses options. Un
- * composant hors de la carte n'est pas limité côté client.
- */
-function withStock(def: ComboDefinition, stock: ComponentStockMap | null): ComboDefinition {
-  if (stock === null) return def;
-  return {
-    ...def,
-    groups: def.groups.map((g) => ({
-      ...g,
-      options: g.options.map((o) =>
-        stock.has(o.component_product_id)
-          ? { ...o, stock_left: stock.get(o.component_product_id) ?? 0 }
-          : o),
-    })),
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -90,10 +65,18 @@ export function ComboConfigModal({
   onClose,
 }: ComboConfigModalProps): JSX.Element {
   const { data: rawDef, isLoading } = useComboConfig(product?.id ?? '');
-  const { stock, pending: stockPending } = useComboComponentStock(open);
-  // Le stock vitrine se rafraîchit à part : un composant épuisé est signalé et
-  // bloqué ici, au lieu d'échouer au paiement (P0002 côté serveur).
-  const def = useMemo(() => (rawDef ? withStock(rawDef, stock) : undefined), [rawDef, stock]);
+  // ADR-058 — seule la réserve Delight limite un choix, et seulement dans le
+  // combo Delight : « Available » / « Sold out », sans quantité. La vitrine ne
+  // bloque plus la vente : les autres combos n'ont plus d'étiquette de stock.
+  const isDelight = rawDef?.is_delight_combo === true;
+  const delight = useDelightAvailability(open && isDelight);
+  const stockPending = isDelight && delight.pending;
+  // Hors ligne ou lecture impossible : le combo Delight n'est pas proposé.
+  const delightBlocked = isDelight && !delight.pending && (delight.unavailable || delight.availability === null);
+  const def = useMemo(
+    () => (rawDef ? withDelightAvailability(rawDef, delight.availability) : undefined),
+    [rawDef, delight.availability],
+  );
 
   // Internal selection state — reset whenever the loaded definition changes
   // (i.e. when a different product is opened). Never on a stock refresh: the
@@ -108,8 +91,8 @@ export function ComboConfigModal({
     // components out of stock), but a component's modifier groups stay EMPTY:
     // an answer posted by default is never missing, so the required block
     // would never fire.
-    setSelection(defaultSelection(withStock(rawDef, stock)));
-  }, [rawDef, stock, stockPending]);
+    setSelection(defaultSelection(withDelightAvailability(rawDef, delight.availability)));
+  }, [rawDef, delight.availability, stockPending]);
 
   // Validation
   const validation = useMemo(() => {
@@ -123,7 +106,7 @@ export function ComboConfigModal({
   }, [def, selection]);
 
   function handleConfirm() {
-    if (!def || !validation.ok) return;
+    if (!def || !validation.ok || delightBlocked) return;
 
     const components: ComboComponent[] = [];
     const modifiers: ModifierOption[] = [];
@@ -177,7 +160,6 @@ export function ComboConfigModal({
               {def.groups.map((group) => (
                 <GroupSection
                   key={group.id}
-                  def={def}
                   group={group}
                   selection={selection}
                   onSelect={setSelection}
@@ -195,6 +177,12 @@ export function ComboConfigModal({
               </span>
             </div>
 
+            {delightBlocked && (
+              <p role="alert" className="mt-2 text-sm text-danger-as-text">
+                Delight pastry availability could not be checked. This combo can only be sold online.
+              </p>
+            )}
+
             {/* Actions */}
             <div className="mt-2 flex gap-3">
               <Button variant="ghost" className="flex-1" onClick={onClose}>
@@ -202,7 +190,7 @@ export function ComboConfigModal({
               </Button>
               <Button
                 className="flex-1"
-                disabled={!validation.ok}
+                disabled={!validation.ok || delightBlocked}
                 onClick={handleConfirm}
               >
                 Confirm
@@ -220,29 +208,28 @@ export function ComboConfigModal({
 // ---------------------------------------------------------------------------
 
 interface GroupSectionProps {
-  def: ComboDefinition;
   group: ComboGroup;
   selection: ComboSelection[];
   onSelect: React.Dispatch<React.SetStateAction<ComboSelection[]>>;
 }
 
-/** Stock shown under this many pieces — same threshold as the product grid. */
-const LOW_STOCK = 3;
-
-function StockTag({ left, over }: { left: number | null; over: boolean }): JSX.Element | null {
-  if (left === null) return null;
-  if (left <= 0 || over) {
+/**
+ * ADR-058 — étiquette d'une viennoiserie de la réserve Delight, sans quantité.
+ * Les autres options n'ont plus d'étiquette de stock.
+ */
+function AvailabilityTag({ option }: { option: ComboOption }): JSX.Element | null {
+  if (option.reserve_availability === undefined) return null;
+  if (option.reserve_availability === 'sold_out') {
     return (
       <span className="text-xs font-semibold uppercase tracking-wide text-danger-as-text">
-        Out of stock
+        Sold out
       </span>
     );
   }
-  if (left > LOW_STOCK) return null;
-  return <span className="text-xs font-medium text-text-muted">{left} left</span>;
+  return <span className="text-xs font-medium text-text-muted">Available</span>;
 }
 
-function GroupSection({ def, group, selection, onSelect }: GroupSectionProps): JSX.Element {
+function GroupSection({ group, selection, onSelect }: GroupSectionProps): JSX.Element {
   const selForGroup = selection.find((s) => s.group_id === group.id);
   const chosenIds = selForGroup?.option_ids ?? [];
   const atMax = group.group_type === 'multi' && chosenIds.length >= group.max_select;
@@ -263,15 +250,13 @@ function GroupSection({ def, group, selection, onSelect }: GroupSectionProps): J
       <div className="space-y-2">
         {group.options.map((option) => {
           const isChosen = chosenIds.includes(option.id);
-          // Pieces left once the same component's picks in OTHER groups are counted.
-          const left = optionStockLeft(def, selection, group.id, option.id);
-          // Not chosen and nothing left: the server would refuse the sale.
-          const soldOut = left !== null && left <= 0 && !isChosen;
-          // Chosen, but another group took the last piece meanwhile.
-          const over = left !== null && isChosen && left < 1;
+          // ADR-058 — not chosen and the Delight reserve is empty: the server
+          // would refuse the sale (delight_reserve_exhausted). A chosen option
+          // that ran out meanwhile stays tickable off; validation speaks.
+          const soldOut = isOptionSoldOut(option) && !isChosen;
           // Disable unchecked options when multi group is at max_select
           const disabledByMax = group.group_type === 'multi' && !isChosen && atMax;
-          const stockTag = <StockTag left={left} over={over} />;
+          const stockTag = <AvailabilityTag option={option} />;
 
           const control = group.group_type === 'single' ? (
               <label

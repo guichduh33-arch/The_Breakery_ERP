@@ -47,6 +47,10 @@ const DEFINITIVE_ERROR_CODES: ReadonlySet<string> = new Set([
   '23514', // check_violation — validation serveur (items vides, client_uuid manquant…)
   '23503', // foreign_key_violation — référence disparue (produit supprimé depuis la coupure)
   '22P02', // invalid_text_representation — payload non réparable côté serveur
+  // P0017 (delight_reserve_exhausted) n'est VOLONTAIREMENT pas définitif
+  // (ADR-058, ADR-018) : le serveur accepte le rejeu hors ligne d'un combo
+  // Delight et y consigne un manquant au lieu de le refuser. Une vente déjà
+  // encaissée ne doit pas partir en quarantaine pour une réserve vide.
 ]);
 
 function errorCodeOf(err: unknown): string | null {

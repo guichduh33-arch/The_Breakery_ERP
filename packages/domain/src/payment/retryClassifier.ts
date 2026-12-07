@@ -152,6 +152,11 @@ function friendlyFatalMessage(code: string, message?: string): string {
       return 'No fiscal period is configured for this date. Contact your accountant.';
     case 'insufficient_stock':
       return 'One or more items are out of stock. Update the cart and try again.';
+    case 'p0017': // pay_existing_order appelé en direct : SQLSTATE brut (useCheckout le traduit déjà).
+    case 'delight_reserve_exhausted':
+      // ADR-058 — la réserve Delight du jour ne couvre plus une viennoiserie du
+      // combo (EF process-payment : 409). Aucune quantité dans le message.
+      return 'A Delight pastry in this cart is sold out. Change the combo choice and try again.';
     case 'invalid_promotion':
     case 'promotion_not_applicable':
       return 'A promotion in this cart is no longer valid. Remove it and try again.';

@@ -1,89 +1,72 @@
 // packages/domain/src/combos/__tests__/stock.test.ts
 //
-// Stock des composants de combo : un article de vitrine épuisé ne doit plus
-// passer la validation (le serveur le refuse au paiement, P0002).
+// ADR-058 — disponibilité des composants de combo : seule la réserve Delight
+// limite encore un choix ; la vitrine ne bloque plus la vente.
 import { describe, it, expect } from 'vitest';
-import { defaultSelection, optionStockLeft, pickedStock } from '../stock.js';
+import { defaultSelection, isOptionSoldOut, soldOutPicks } from '../stock.js';
 import { validateSelection } from '../validateSelection.js';
 import type { ComboDefinition, ComboOption } from '../types.js';
 
-function opt(id: string, product: string, stock_left: number | null | undefined, is_default = false): ComboOption {
-  const base = { id, component_product_id: product, label: id, surcharge: 0, is_default, sort_order: 0 };
-  return stock_left === undefined ? base : { ...base, stock_left };
+function opt(id: string, availability?: 'available' | 'sold_out', is_default = false): ComboOption {
+  const base = { id, component_product_id: `p-${id}`, label: id, surcharge: 0, is_default, sort_order: 0 };
+  return availability === undefined ? base : { ...base, reserve_availability: availability };
 }
 
 function single(id: string, options: ComboOption[]) {
   return { id, name: id, group_type: 'single' as const, is_required: true, min_select: 1, max_select: 1, sort_order: 0, options };
 }
 
-// Même forme que « Morning Delight » : la même viennoiserie dans deux groupes.
+// Même forme que « Morning Delight » : viennoiseries de la réserve et boisson.
 const def: ComboDefinition = {
   combo_product_id: 'c',
-  name: 'Morning',
+  name: 'Morning Delight',
   base_price: 60000,
+  is_delight_combo: true,
   groups: [
-    single('g1', [opt('mini', 'p-mini', 0, true), opt('almond', 'p-almond', 1), opt('coffee', 'p-coffee', undefined)]),
-    single('g2', [opt('almond', 'p-almond', 1, true), opt('choco', 'p-choco', 7)]),
+    single('pastry', [opt('almond', 'sold_out', true), opt('cruffin', 'available')]),
+    single('drink', [opt('coffee', undefined, true)]),
   ],
 };
 
-describe('combo component stock', () => {
-  it('drops a default that is out of stock, keeps the others', () => {
+describe('combo component availability (ADR-058)', () => {
+  it('drops a sold-out default, keeps the others', () => {
     expect(defaultSelection(def)).toEqual([
-      { group_id: 'g1', option_ids: [] },
-      { group_id: 'g2', option_ids: ['almond'] },
+      { group_id: 'pastry', option_ids: [] },
+      { group_id: 'drink', option_ids: ['coffee'] },
     ]);
   });
 
-  it('never pre-selects the same component beyond its stock', () => {
-    const twice: ComboDefinition = {
-      ...def,
-      groups: [single('a', [opt('x', 'p-x', 1, true)]), single('b', [opt('x', 'p-x', 1, true)])],
-    };
-    expect(defaultSelection(twice)).toEqual([
-      { group_id: 'a', option_ids: ['x'] },
-      { group_id: 'b', option_ids: [] },
-    ]);
-  });
-
-  it('refuses an out-of-stock pick', () => {
+  it('refuses a sold-out reserve pick, without any quantity in the message', () => {
     const r = validateSelection(def, [
-      { group_id: 'g1', option_ids: ['mini'] },
-      { group_id: 'g2', option_ids: ['choco'] },
+      { group_id: 'pastry', option_ids: ['almond'] },
+      { group_id: 'drink', option_ids: ['coffee'] },
     ]);
-    expect(r).toEqual({ ok: false, errors: ['"mini": out of stock'] });
+    expect(r).toEqual({ ok: false, errors: ['"almond": sold out'] });
   });
 
-  it('refuses the same component picked in two groups beyond its stock', () => {
-    const r = validateSelection(def, [
-      { group_id: 'g1', option_ids: ['almond'] },
-      { group_id: 'g2', option_ids: ['almond'] },
-    ]);
-    expect(r).toEqual({ ok: false, errors: ['"almond": only 1 left (selected 2)'] });
-  });
-
-  it('accepts picks within stock and components without a known limit', () => {
+  it('accepts an available reserve pick and components without availability', () => {
     expect(validateSelection(def, [
-      { group_id: 'g1', option_ids: ['coffee'] },
-      { group_id: 'g2', option_ids: ['almond'] },
+      { group_id: 'pastry', option_ids: ['cruffin'] },
+      { group_id: 'drink', option_ids: ['coffee'] },
     ])).toEqual({ ok: true });
   });
 
-  it('counts another option of the SAME group pointing at the same product', () => {
-    const dup: ComboDefinition = {
+  it('never limits an ordinary component, even picked twice', () => {
+    const twice: ComboDefinition = {
       ...def,
-      groups: [{ ...single('m', [opt('a1', 'p-a', 1), opt('a2', 'p-a', 1)]), group_type: 'multi', max_select: 2 }],
+      is_delight_combo: false,
+      groups: [single('a', [opt('x', undefined, true)]), single('b', [opt('x', undefined, true)])],
     };
-    const sel = [{ group_id: 'm', option_ids: ['a1'] }];
-    expect(optionStockLeft(dup, sel, 'm', 'a2')).toBe(0);
-    expect(optionStockLeft(dup, sel, 'm', 'a1')).toBe(1);
+    expect(defaultSelection(twice)).toEqual([
+      { group_id: 'a', option_ids: ['x'] },
+      { group_id: 'b', option_ids: ['x'] },
+    ]);
+    expect(soldOutPicks(twice, defaultSelection(twice))).toEqual([]);
   });
 
-  it('counts the other groups when telling what is left for one option', () => {
-    const sel = [{ group_id: 'g1', option_ids: ['almond'] }, { group_id: 'g2', option_ids: [] }];
-    expect(optionStockLeft(def, sel, 'g2', 'almond')).toBe(0);
-    expect(optionStockLeft(def, sel, 'g1', 'almond')).toBe(1);
-    expect(optionStockLeft(def, sel, 'g1', 'coffee')).toBeNull();
-    expect(pickedStock(def, sel).get('p-almond')).toEqual({ label: 'almond', picked: 1, left: 1 });
+  it('reads sold-out from the reserve flag only', () => {
+    expect(isOptionSoldOut(opt('a', 'sold_out'))).toBe(true);
+    expect(isOptionSoldOut(opt('b', 'available'))).toBe(false);
+    expect(isOptionSoldOut(opt('c'))).toBe(false);
   });
 });

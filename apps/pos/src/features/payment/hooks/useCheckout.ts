@@ -225,7 +225,11 @@ export function useCheckout() {
         if (error) {
           const giftCode = ['promo_gift_requires_configuration', 'promo_gift_unavailable']
             .find((code) => error.message.startsWith(`${code}:`));
-          throw Object.assign(new Error(error.message), { details: { ...error, ...(giftCode ? { error: giftCode } : {}) } });
+          // ADR-058 — appelée en direct, la RPC rend le SQLSTATE brut P0017
+          // (réserve Delight épuisée) ; process-payment le traduit côté EF, on
+          // aligne ici le code métier pour le même message caissier.
+          const businessCode = error.code === 'P0017' ? 'delight_reserve_exhausted' : giftCode;
+          throw Object.assign(new Error(error.message), { details: { ...error, ...(businessCode ? { error: businessCode } : {}) } });
         }
         const envelope = data as unknown as {
           outstanding_due?: number;

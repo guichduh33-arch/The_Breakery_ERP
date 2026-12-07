@@ -66,9 +66,10 @@ vi.mock('../hooks/useAdjustDisplay', () => ({
 }));
 
 let canManage = true;
+let roleCode = 'CASHIER';
 vi.mock('@/stores/authStore', () => ({
-  useAuthStore: <T,>(selector: (s: { hasPermission: (code: string) => boolean }) => T) =>
-    selector({ hasPermission: () => canManage }),
+  useAuthStore: <T,>(selector: (s: { hasPermission: (code: string) => boolean; user: { role_code: string } }) => T) =>
+    selector({ hasPermission: () => canManage, user: { role_code: roleCode } }),
 }));
 
 function row(overrides: Partial<POSStockProductRow> = {}): POSStockProductRow {
@@ -79,6 +80,9 @@ function row(overrides: Partial<POSStockProductRow> = {}): POSStockProductRow {
     unit: 'pcs',
     image_url: null,
     display_stock: 5,
+    display_feed: 'manual',
+    display_count_mode: 'optional',
+    display_day_end_rule: 'keep',
     min_stock_threshold: 2,
     retail_price: 25_000,
     category_id: 'c1',
@@ -100,6 +104,7 @@ describe('POSStockView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     canManage = true;
+    roleCode = 'CASHIER';
     localStorage.clear();
     navigateMock.mockReset();
     returnToKitchenMutate.mockReset();
@@ -115,11 +120,11 @@ describe('POSStockView', () => {
     productsState.current = { data: [], isLoading: false, isError: false };
   });
 
-  it('renders the Display Stock header and KPI chips with zero state', () => {
+  it('renders the Display Stock header and the product count only', () => {
     renderView();
     expect(screen.getByRole('heading', { name: /display stock/i })).toBeInTheDocument();
-    expect(screen.getByText(/0 out/i)).toBeInTheDocument();
-    expect(screen.getByText(/0 low/i)).toBeInTheDocument();
+    expect(screen.queryByText(/\bout\b/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\blow\b/i)).not.toBeInTheDocument();
     expect(screen.getByText(/0 products/i)).toBeInTheDocument();
   });
 
@@ -134,20 +139,37 @@ describe('POSStockView', () => {
     expect(screen.getByText(/loading stock/i)).toBeInTheDocument();
   });
 
-  it('aggregates KPI counts from the loaded rows', () => {
+  it.each(['card', 'list'])('ADR-058 — shows no display quantity, out or low state in %s view', (mode) => {
+    localStorage.setItem('pos-stock-view', mode);
     productsState.current = {
       data: [
-        row({ id: 'p1', display_stock: 0, min_stock_threshold: 2 }),
-        row({ id: 'p2', display_stock: 1, min_stock_threshold: 2 }),
-        row({ id: 'p3', display_stock: 10, min_stock_threshold: 2 }),
+        row({ id: 'p1', sku: 'S1', name: 'Croissant', display_stock: 0 }),
+        row({ id: 'p2', sku: 'S2', name: 'Baguette', display_stock: 1 }),
+        row({ id: 'p3', sku: 'S3', name: 'Opera', display_stock: 4321 }),
       ],
       isLoading: false,
       isError: false,
     };
     renderView();
-    expect(screen.getByText(/1 out/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 low/i)).toBeInTheDocument();
     expect(screen.getByText(/3 products/i)).toBeInTheDocument();
+    expect(screen.queryByText('4321')).not.toBeInTheDocument();
+    expect(screen.queryByText(/out of stock|low stock|hidden/i)).not.toBeInTheDocument();
+  });
+
+  it('ADR-058 — hides Receive for a production-fed product but keeps return and waste', () => {
+    productsState.current = { data: [row({ display_feed: 'production' })], isLoading: false, isError: false };
+    renderView();
+    expect(screen.getByText('Filled from production')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Receive/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+6' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(screen.getByRole('button', { name: /return to kitchen/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Waste' })).toBeEnabled();
+  });
+
+  it('ADR-058 — offers Adjust to the owner only', () => {
+    withProduct();
+    expect(screen.queryByRole('button', { name: 'Adjust' })).not.toBeInTheDocument();
   });
 
   it('navigates back to /pos when the back button is clicked', () => {
@@ -308,6 +330,7 @@ describe('POSStockView', () => {
   });
 
   it('rejects excessive precision and an empty absolute count', () => {
+    roleCode = 'SUPER_ADMIN';
     withProduct();
     fireEvent.click(screen.getByRole('button', { name: 'Adjust' }));
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'recount' } });

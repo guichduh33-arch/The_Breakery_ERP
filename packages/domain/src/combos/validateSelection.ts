@@ -2,7 +2,7 @@
 //
 // Validates a customer's combo selections against a ComboDefinition (session 47).
 import type { ComboDefinition, ComboSelection } from './types.js';
-import { pickedStock } from './stock.js';
+import { soldOutPicks } from './stock.js';
 
 type ValidationResult = { ok: true } | { ok: false; errors: string[] };
 
@@ -93,16 +93,10 @@ export function validateSelection(
     }
   }
 
-  // Un même composant peut figurer dans plusieurs groupes : c'est le total de ses
-  // sélections qui doit tenir dans le stock que le serveur exigera au paiement.
-  for (const { label, picked, left } of pickedStock(def, sel).values()) {
-    if (picked > left) {
-      errors.push(
-        left <= 0
-          ? `"${label}": out of stock`
-          : `"${label}": only ${left} left (selected ${picked})`,
-      );
-    }
+  // ADR-058 — une viennoiserie de la réserve Delight épuisée ne passe pas :
+  // le serveur la refuserait au paiement (delight_reserve_exhausted).
+  for (const label of soldOutPicks(def, sel)) {
+    errors.push(`"${label}": sold out`);
   }
 
   if (errors.length > 0) {
