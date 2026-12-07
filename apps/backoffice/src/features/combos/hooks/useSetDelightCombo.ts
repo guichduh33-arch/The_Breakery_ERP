@@ -4,10 +4,15 @@
 // (`products.is_delight_combo`) par `set_delight_combo_v1`, réservée au
 // propriétaire (`owner_required`). À part de l'enregistrement du combo :
 // `upsert_combo` n'écrit pas ce drapeau.
+//
+// Après succès, seul `is_delight_combo` change dans le cache du détail, par
+// `setQueryData` : pas de refetch, qui ramènerait le combo enregistré pendant
+// que le formulaire de la page porte une saisie non encore sauvée.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
 import { toDisplayRpcError } from '@/features/inventory/displayErrors.js';
+import type { ComboDetailMeta } from './useComboDetail.js';
 
 export interface SetDelightComboArgs {
   comboId: string;
@@ -28,8 +33,9 @@ export function useSetDelightCombo() {
       if (typeof value !== 'boolean') throw new Error('The server did not confirm the Morning Delight setting.');
       return { isDelight: value };
     },
-    onSuccess: async (_result, { comboId }) => {
-      await qc.invalidateQueries({ queryKey: ['combos', 'detail', comboId] });
+    onSuccess: ({ isDelight }, { comboId }) => {
+      qc.setQueryData<ComboDetailMeta | null>(['combos', 'detail', comboId],
+        (current) => (current == null ? current : { ...current, is_delight_combo: isDelight }));
     },
   });
 }

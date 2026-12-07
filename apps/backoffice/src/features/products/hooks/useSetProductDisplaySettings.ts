@@ -6,6 +6,7 @@
 // sur ces colonnes (migration 20261207000019).
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Database } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase.js';
 import { toDisplayRpcError } from '@/features/inventory/displayErrors.js';
 import type { ProductDisplaySettings } from '../displaySettings.js';
@@ -15,6 +16,19 @@ export interface SetProductDisplaySettingsArgs {
   settings: ProductDisplaySettings;
 }
 
+type MaxAgeArg = Database['public']['Functions']['set_product_display_settings_v1']['Args']['p_max_age_hours'];
+
+/**
+ * Durée maximale telle que la RPC l'attend. Le générateur de types écrit
+ * `p_max_age_hours: number` : il ne sait pas exprimer qu'un argument de
+ * fonction Postgres accepte NULL. La fonction, elle, lit NULL comme « aucune
+ * durée » (migration 20261207000021). Seul endroit où ce mensonge du type est
+ * contourné ; le test « blank age as null » vérifie que NULL part bien tel quel.
+ */
+function maxAgeArg(hours: number | null): MaxAgeArg {
+  return hours as unknown as MaxAgeArg;
+}
+
 export function useSetProductDisplaySettings() {
   const qc = useQueryClient();
   return useMutation<{ changed: boolean }, Error, SetProductDisplaySettingsArgs>({
@@ -22,8 +36,7 @@ export function useSetProductDisplaySettings() {
       const { data, error } = await supabase.rpc('set_product_display_settings_v1', {
         p_product_id: productId,
         p_day_end_rule: settings.day_end_rule,
-        // Le type généré ne dit pas `| null` ; la fonction accepte NULL (= aucune durée).
-        p_max_age_hours: settings.max_age_hours as unknown as number,
+        p_max_age_hours: maxAgeArg(settings.max_age_hours),
         p_feed: settings.feed,
         p_count_mode: settings.count_mode,
       });

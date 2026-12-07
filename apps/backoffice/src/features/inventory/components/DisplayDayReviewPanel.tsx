@@ -3,10 +3,9 @@
 // ADR-058, lot L3 — revue d'un jour de comptage de vitrine au back-office
 // (spécification 058x, 6.4 à 6.8, 7 et 8), sur `get_display_day_review_v1`.
 //
-// Lecture : propriétaire, ou détenteur de `reports.inventory.read` (famille
-// `can_view_stock`, même droit que le serveur). Gestes — correction du
-// comptage et activation du comptage bloquant — propriétaire seul ; le
-// serveur revérifie (`owner_required`). La caisse ne voit jamais ces
+// Lecture et gestes (correction du comptage, activation du comptage
+// bloquant) : propriétaire seul. Le serveur revérifie : `permission_denied`
+// à la lecture, `owner_required` aux gestes. La caisse ne voit jamais ces
 // quantités (décision 3) : elles ne se lisent qu'ici.
 
 import { useState, type JSX } from 'react';
@@ -53,13 +52,14 @@ function CountHeader({ closing }: { closing: ReviewClosing }): JSX.Element {
 }
 
 export function DisplayDayReviewPanel(): JSX.Element | null {
+  // La revue est réservée au propriétaire, côté base comme ici : la RPC refuse
+  // tout autre profil (`permission_denied`), même avec `reports.inventory.read`.
   const owner = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
-  const canRead = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN' || s.hasPermission('reports.inventory.read'));
   const [day, setDay] = useState(todayIsoDate);
   const [correcting, setCorrecting] = useState(false);
-  const review = useDisplayDayReview(day, canRead);
+  const review = useDisplayDayReview(day, owner);
 
-  if (!canRead) return null;
+  if (!owner) return null;
   const data = review.data;
 
   return (

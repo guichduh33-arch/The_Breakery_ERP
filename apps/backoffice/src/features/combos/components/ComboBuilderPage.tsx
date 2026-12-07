@@ -7,7 +7,7 @@
 // @breakery/ui has no RadioGroup — uses native form controls throughout for uniformity.
 // No direct imports from @breakery/ui needed here (Button only in footer).
 
-import { useState, useEffect, type JSX } from 'react';
+import { useState, useEffect, useRef, type JSX } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Plus, Box, ArrowLeft } from 'lucide-react';
@@ -59,10 +59,15 @@ export default function ComboBuilderPage({ mode }: Props): JSX.Element {
   const [groups, setGroups] = useState<GroupDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Populate form when editing an existing combo
+  // Populate form when editing an existing combo — UNE fois par combo.
+  // ADR-058 : l'interrupteur Delight s'enregistre à part et met à jour le cache
+  // du détail ; un refetch (ou un retour sur l'onglet) changeait `detail.data`
+  // et réécrivait le brouillon, effaçant la saisie non enregistrée.
+  const hydratedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (mode === 'edit' && detail.data != null) {
+    if (mode === 'edit' && detail.data != null && hydratedFor.current !== detail.data.combo_product_id) {
       const d = detail.data;
+      hydratedFor.current = d.combo_product_id;
       setGeneralInfo({
         name: d.name,
         description: d.description ?? '',

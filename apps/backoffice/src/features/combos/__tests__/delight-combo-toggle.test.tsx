@@ -15,9 +15,10 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function mount(isDelight = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  client.setQueryData(['combos', 'detail', 'combo-1'], { combo_product_id: 'combo-1', name: 'Morning Delight', is_delight_combo: isDelight });
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(<QueryClientProvider client={client}><DelightComboToggle comboId="combo-1" isDelight={isDelight} /></QueryClientProvider>);
-  return { invalidate };
+  return { client, invalidate };
 }
 
 beforeEach(() => {
@@ -39,11 +40,15 @@ describe('DelightComboToggle', () => {
   });
 
   it('lets the owner turn it on through the RPC', async () => {
-    const { invalidate } = mount(false);
+    const { client, invalidate } = mount(false);
     fireEvent.click(screen.getByRole('switch', { name: 'Morning Delight combo' }));
     await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('set_delight_combo_v1', { p_combo_id: 'combo-1', p_is_delight: true }));
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Morning Delight combo' })).toHaveAttribute('aria-checked', 'true'));
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['combos', 'detail', 'combo-1'] });
+    // Seul le drapeau change dans le cache du détail ; aucun refetch qui
+    // ramènerait le combo enregistré par-dessus une saisie en cours.
+    expect(client.getQueryData(['combos', 'detail', 'combo-1'])).toEqual(
+      { combo_product_id: 'combo-1', name: 'Morning Delight', is_delight_combo: true });
+    expect(invalidate).not.toHaveBeenCalled();
   });
 
   it('keeps the previous state and shows a readable refusal', async () => {
