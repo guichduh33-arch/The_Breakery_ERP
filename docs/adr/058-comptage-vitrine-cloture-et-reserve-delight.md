@@ -146,12 +146,18 @@ Relevé du 2026-12-07, en lecture seule sur la production V3 et sur le code.
 
 ## Points ouverts
 
+Les deux points ci-dessous ont été tranchés par Mamat le 2026-12-07, après la
+rédaction ; la réponse suit chaque point.
+
 - **« Quantité cuisine » (décision 7).** Lue par l'agent comme la production
-  enregistrée à la page Production. Non confirmé par Mamat au 2026-12-07 ; le
-  stock du congélateur serait une autre lecture.
-- **« Non bloquant » (décision 8).** Mamat n'a pas dit si les cheesecakes et
-  l'Opera restent à l'écran de comptage comme produits facultatifs, ni comment
-  leur perte après 72 h est déclarée.
+  enregistrée à la page Production ; le stock du congélateur serait une autre
+  lecture. **Réponse de Mamat : la production enregistrée à la page
+  Production.**
+- **« Non bloquant » (décision 8).** Mamat n'avait pas dit si les cheesecakes
+  et l'Opera restent à l'écran de comptage comme produits facultatifs, ni
+  comment leur perte après 72 h est déclarée. **Réponse de Mamat : ils restent
+  à l'écran de comptage, et le caissier peut les sauter ; le caissier déclare
+  en perte une pièce qui dépasse 72 h.**
 
 ## Conséquences
 
