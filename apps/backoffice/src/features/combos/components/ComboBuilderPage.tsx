@@ -21,6 +21,7 @@ import { useDeleteCombo } from '../hooks/useDeleteCombo.js';
 import { GeneralInfoSection, type GeneralInfoDraft } from './GeneralInfoSection.js';
 import { ChoiceGroupCard, type GroupDraft } from './ChoiceGroupCard.js';
 import { PricePreview } from './PricePreview.js';
+import { DelightComboToggle } from './DelightComboToggle.js';
 import type { ComboDefinition } from '@breakery/domain';
 import { FOCUS_RING } from '@/components/focusRing.js';
 
@@ -252,6 +253,12 @@ export default function ComboBuilderPage({ mode }: Props): JSX.Element {
               onChange={(patch) => { setGeneralInfo((prev) => ({ ...prev, ...patch })); }}
             />
           </div>
+
+          {/* ADR-058 — drapeau Delight : un combo existant seulement, le RPC
+              exige son id. Enregistré tout de suite, hors « Update Combo ». */}
+          {mode === 'edit' && comboId !== undefined && detail.data != null && (
+            <DelightComboToggle comboId={comboId} isDelight={detail.data.is_delight_combo} />
+          )}
 
           {/* Live price preview */}
           <PricePreview definition={liveDefinition} />

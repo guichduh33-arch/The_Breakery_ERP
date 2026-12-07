@@ -18,6 +18,8 @@ export interface ComboDetailMeta {
   display_order: number;
   is_active: boolean;
   visible_on_pos: boolean;
+  /** ADR-058 — combo qui vend sur la réserve Delight (`set_delight_combo_v1`). */
+  is_delight_combo: boolean;
   definition: ComboDefinition;
 }
 
@@ -52,6 +54,7 @@ interface ComboDetailRow {
   combo_display_order: number | null;
   is_active: boolean;
   visible_on_pos: boolean;
+  is_delight_combo?: boolean | null;
   combo_groups: GroupRow[] | null;
 }
 
@@ -71,7 +74,7 @@ export function useComboDetail(comboId: string | undefined) {
         .from('products')
         .select(
           'id, sku, name, description, image_url, category_id, combo_base_price, retail_price, ' +
-            'combo_display_order, is_active, visible_on_pos, ' +
+            'combo_display_order, is_active, visible_on_pos, is_delight_combo, ' +
             'combo_groups ( id, name, group_type, is_required, min_select, max_select, sort_order, ' +
             'combo_group_options ( component_product_id, surcharge, is_default, sort_order, component:products!component_product_id ( name ) ) )',
         )
@@ -125,6 +128,7 @@ export function useComboDetail(comboId: string | undefined) {
         display_order: row.combo_display_order ?? 0,
         is_active: row.is_active,
         visible_on_pos: row.visible_on_pos,
+        is_delight_combo: row.is_delight_combo === true,
         definition,
       };
     },

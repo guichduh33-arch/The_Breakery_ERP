@@ -1,79 +1,102 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { todayIsoDate, formatDateTimeShortWita } from '@breakery/utils';
-import { formatQuantity } from '@breakery/utils';
+// apps/backoffice/src/features/inventory/components/DisplayDayReviewPanel.tsx
+//
+// ADR-058, lot L3 — revue d'un jour de comptage de vitrine au back-office
+// (spécification 058x, 6.4 à 6.8, 7 et 8), sur `get_display_day_review_v1`.
+//
+// Lecture : propriétaire, ou détenteur de `reports.inventory.read` (famille
+// `can_view_stock`, même droit que le serveur). Gestes — correction du
+// comptage et activation du comptage bloquant — propriétaire seul ; le
+// serveur revérifie (`owner_required`). La caisse ne voit jamais ces
+// quantités (décision 3) : elles ne se lisent qu'ici.
+
+import { useState, type JSX } from 'react';
+import { formatDateTimeShortWita, todayIsoDate } from '@breakery/utils';
 import { Input } from '@breakery/ui';
+import { Button } from '@/components/BackofficeUi.js';
 import { useAuthStore } from '@/stores/authStore.js';
-import { supabase } from '@/lib/supabase.js';
-import { formatWasteReason } from '@/features/inventory-production/wasteReasons.js';
-import type { WasteReason } from '@/features/inventory-production/hooks/useRecordProduction.js';
+import { displayErrorText } from '../displayErrors.js';
+import { nextIsoDate, type ReviewClosing } from '../displayDayReview.js';
+import { useDisplayDayReview } from '../hooks/useDisplayDayReview.js';
+import { DisplayDayCountTable } from './DisplayDayCountTable.js';
+import { DisplayCountCorrectionForm } from './DisplayCountCorrectionForm.js';
+import { DisplayCountActivation } from './DisplayCountActivation.js';
+import { DelightReserveSection } from './DelightReserveSection.js';
 
-interface DisplayReview {
-  closing_id: string;
-  revision: number;
-  recorded_at: string;
-  items: {
-    product_id: string; product_name: string; unit: string; remaining_qty: number;
-    waste_qty: number; waste_reason: string | null; waste_reason_code: WasteReason | null; waste_status: string | null;
-    reference_basis: string; expected_qty: number; variance: number;
-  }[];
-  history: { revision: number; recorded_at: string; correction_reason: string | null }[];
-}
-const referenceLabels: Record<string, string> = {
-  general: 'General stock', fresh_production: 'Fresh production of the day', display: 'Display stock',
-};
-
-export function DisplayDayReviewPanel() {
-  const owner = useAuthStore((state) => state.user?.role_code === 'SUPER_ADMIN');
-  const profileId = useAuthStore((state) => state.user?.id);
-  const [day, setDay] = useState(todayIsoDate);
-  const review = useQuery({
-    queryKey: ['display-day-closing', profileId, day], enabled: owner,
-    queryFn: async (): Promise<DisplayReview | null> => {
-      const { data, error } = await supabase.rpc('get_display_day_closing_v2', { p_business_day: day });
-      if (error) throw new Error(error.message);
-      if (data === null) return null;
-      if (typeof data !== 'object' || Array.isArray(data) || data.is_owner !== true || !Array.isArray(data.items)) {
-        throw new Error('The owner review could not be loaded.');
-      }
-      return data as unknown as DisplayReview;
-    },
-  });
-  if (!owner) return null;
+function CountHeader({ closing }: { closing: ReviewClosing }): JSX.Element {
   return (
-    <section className="space-y-4 rounded-md border border-border-subtle p-4" aria-label="Daily display review">
-      <h2 className="font-semibold">Daily display review</h2>
-      <p className="text-sm text-text-secondary">Remaining counts are observations. Waste is reviewed separately in Stock declarations.</p>
-      <label className="block max-w-xs text-sm">Review business day
-        <Input type="date" max={todayIsoDate()} value={day} onChange={(event) => setDay(event.target.value)} />
-      </label>
-      {review.isLoading && <p role="status">Loading daily display count…</p>}
-      {review.error && <p role="alert">{review.error.message}</p>}
-      {review.isSuccess && !review.data && <p>No display count recorded for this day.</p>}
-      {review.data && <>
-        <p className="text-sm text-text-secondary">Revision {review.data.revision} · {formatDateTimeShortWita(review.data.recorded_at)}</p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Recorded display leftovers, waste and confidential reference quantities</caption>
-            <thead><tr>{['Product', 'Reference', 'Expected remaining', 'Counted remaining', 'Variance', 'Waste', 'Approval'].map((label) =>
-              <th key={label} scope="col" className="whitespace-nowrap p-2 font-semibold">{label}</th>)}</tr></thead>
-            <tbody>{review.data.items.map((item) => <tr key={item.product_id} className="border-t border-border-subtle">
-              <th scope="row" className="p-2 font-medium">{item.product_name}</th>
-              <td className="p-2">{referenceLabels[item.reference_basis] ?? item.reference_basis}</td>
-              <td className="p-2 font-mono">{formatQuantity(item.expected_qty, item.unit)}</td>
-              <td className="p-2 font-mono">{formatQuantity(item.remaining_qty, item.unit)}</td>
-              <td className="p-2 font-mono">{formatQuantity(item.variance, item.unit)}</td>
-              <td className="p-2">{formatQuantity(item.waste_qty, item.unit)}{item.waste_qty > 0 && <span className="block text-text-secondary">{formatWasteReason(item.waste_reason_code ?? null, item.waste_reason)}</span>}</td>
-              <td className="p-2">{item.waste_status ?? 'No waste declared'}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-        <details className="text-sm"><summary className="cursor-pointer">Count history</summary>
-          <ul className="mt-2 space-y-1">{review.data.history.map((entry) => <li key={entry.revision}>
-            Revision {entry.revision} · {formatDateTimeShortWita(entry.recorded_at)}{entry.correction_reason && ` · ${entry.correction_reason}`}
-          </li>)}</ul>
+    <div className="space-y-1 text-sm" data-testid="display-count-header">
+      <p>
+        Counted by <span className="font-medium">{closing.recorded_by_name ?? 'Unknown'}</span>{' '}
+        on {formatDateTimeShortWita(closing.recorded_at)} · Revision {closing.revision}
+        {closing.corrected_at !== null && ` (corrected ${formatDateTimeShortWita(closing.corrected_at)})`}
+      </p>
+      <p>
+        {closing.complete
+          ? <span className="font-semibold text-success">Count complete</span>
+          : <span className="font-semibold text-danger-as-text">Count incomplete: remarks on missing pieces are still due</span>}
+      </p>
+      {closing.history.length > 1 && (
+        <details>
+          <summary className="cursor-pointer text-text-secondary">Count history</summary>
+          <ul className="mt-2 space-y-1">
+            {closing.history.map((h) => (
+              <li key={h.closing_id}>
+                Revision {h.revision} · {h.recorded_by_name ?? 'Unknown'} · {formatDateTimeShortWita(h.recorded_at)}
+                {h.correction_reason !== null && ` · ${h.correction_reason}`}
+              </li>
+            ))}
+          </ul>
         </details>
-      </>}
+      )}
+    </div>
+  );
+}
+
+export function DisplayDayReviewPanel(): JSX.Element | null {
+  const owner = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
+  const canRead = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN' || s.hasPermission('reports.inventory.read'));
+  const [day, setDay] = useState(todayIsoDate);
+  const [correcting, setCorrecting] = useState(false);
+  const review = useDisplayDayReview(day, canRead);
+
+  if (!canRead) return null;
+  const data = review.data;
+
+  return (
+    <section className="space-y-4 rounded-md border border-border-subtle p-4" aria-label="Display count review">
+      <h2 className="font-semibold">Display count review</h2>
+      <p className="text-sm text-text-secondary">
+        Evening display count per business day. Losses stay in Stock declarations for approval.
+      </p>
+      <label className="block max-w-xs text-sm">Business day
+        <Input type="date" max={todayIsoDate()} value={day}
+          onChange={(event) => { setDay(event.target.value); setCorrecting(false); }} />
+      </label>
+
+      {review.isLoading && <p role="status">Loading the display count…</p>}
+      {review.error !== null && <p role="alert" className="text-sm text-danger-as-text">{displayErrorText(review.error)}</p>}
+
+      {data !== undefined && (
+        <>
+          <DisplayCountActivation active={data.count_active} owner={owner} day={data.business_day} hasCount={data.closing !== null} />
+
+          {data.closing === null
+            ? <p className="text-sm">No display count recorded for this day.</p>
+            : (
+              <div className="space-y-3">
+                <CountHeader closing={data.closing} />
+                <DisplayDayCountTable items={data.items} />
+                {owner && data.items.length > 0 && (correcting
+                  ? <DisplayCountCorrectionForm key={data.closing.latest_closing_id} closing={data.closing} items={data.items}
+                      onDone={() => { setCorrecting(false); }} />
+                  : <Button variant="secondary" size="sm" onClick={() => { setCorrecting(true); }}>Correct this count</Button>)}
+              </div>
+            )}
+
+          <DelightReserveSection day={data.business_day} nextDay={nextIsoDate(data.business_day)}
+            created={data.delight_reserve_created} ofDay={data.delight_reserve_of_day} shortfalls={data.replay_shortfalls} />
+        </>
+      )}
     </section>
   );
 }

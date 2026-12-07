@@ -5,6 +5,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { getOperationalProducts } from '@/lib/operationalProducts.js';
 import type { ProductRow } from '../types.js';
+import {
+  isCountMode, isDayEndRule, isDisplayFeed, type ProductDisplaySettings,
+} from '../displaySettings.js';
 
 interface ProductRowDb {
   id:               string;
@@ -39,7 +42,33 @@ interface ProductRowDb {
   variant_sort_order:         number;
   // Spec B-1 Ph2 — per-product dispatch override
   dispatch_stations:          string[] | null;
+  // ADR-058 — réglages de vitrine, lisibles par `authenticated` (migration
+  // 20261207000019) et rendus par `to_jsonb(p)` de la lecture opérationnelle.
+  display_day_end_rule?:      unknown;
+  display_max_age_hours?:     unknown;
+  display_feed?:              unknown;
+  display_count_mode?:        unknown;
   categories:       { name: string; category_type: string | null } | { name: string; category_type: string | null }[] | null;
+}
+
+// Réglages absents ou hors enum (serveur plus ancien que ce bundle) : la fiche
+// ne les montre pas plutôt que d'afficher une valeur inventée.
+function displaySettingsOf(r: ProductRowDb): ProductDisplaySettings | undefined {
+  if (!isDayEndRule(r.display_day_end_rule) || !isDisplayFeed(r.display_feed) || !isCountMode(r.display_count_mode)) {
+    return undefined;
+  }
+  const raw = r.display_max_age_hours;
+  let age: number | null = null;
+  if (raw !== null) {
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw <= 0) return undefined;
+    age = raw;
+  }
+  return {
+    day_end_rule: r.display_day_end_rule,
+    max_age_hours: age,
+    feed: r.display_feed,
+    count_mode: r.display_count_mode,
+  };
 }
 
 export function useProductDetail(productId: string | null) {
@@ -56,6 +85,7 @@ export function useProductDetail(productId: string | null) {
       const category = Array.isArray(r.categories) ? r.categories[0] ?? null : r.categories;
       const categoryName = category?.name ?? null;
       const categoryType = category?.category_type ?? null;
+      const displaySettings = displaySettingsOf(r);
       return {
         id:                  r.id,
         sku:                 r.sku,
@@ -86,6 +116,7 @@ export function useProductDetail(productId: string | null) {
         variant_axis:              r.variant_axis,
         variant_sort_order:        Number(r.variant_sort_order),
         dispatch_stations:         r.dispatch_stations ?? null,
+        ...(displaySettings === undefined ? {} : { display_settings: displaySettings }),
         category_name:             categoryName,
         category_type:             categoryType,
       } satisfies ProductRow;

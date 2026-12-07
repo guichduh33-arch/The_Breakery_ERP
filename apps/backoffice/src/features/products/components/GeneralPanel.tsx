@@ -283,9 +283,10 @@ export function GeneralPanel({ product, categories, readOnly = true, onChange, d
                 <span className="font-semibold text-gold">
                   Display-case counter at {displayStockQty ?? 0}.
                 </span>{' '}
-                The POS cannot sell this product until the counter is stocked from the
-                POS Display Stock screen (Cafe Stock in the side menu). The back-office
-                does not manage display-case stock.
+                {/* ADR-058 décision 3 : la vitrine ne bloque plus la vente. */}
+                Sales are not blocked. The counter is filled by recorded production (or by
+                stock-in on the POS for manually fed products) and checked at the
+                end-of-day count.
               </div>
             )}
           </div>
