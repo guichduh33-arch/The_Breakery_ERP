@@ -366,6 +366,9 @@ serve(withPermissionErrors(async (req) => {
     if (error.code === 'P0014') return jsonResponse({ error: 'discount_requires_authorizer' }, 409);
     if (error.code === 'P0001') return jsonResponse({ error: 'no_open_session' }, 409);
     if (error.code === 'P0002') return jsonResponse({ error: 'insufficient_stock' }, 409);
+    // ADR-058 (spécification 058x, section 5) — réserve Delight épuisée pour un
+    // combo : le helper de vente lève P0017, sans quantité ; aucune n'en sort.
+    if (error.code === 'P0017') return jsonResponse({ error: 'delight_reserve_exhausted' }, 409);
     if (error.code === 'P0003') return jsonResponse({ error: 'permission_denied' }, 403);
     // P0004 est partagé par les périodes comptables et le verrouillage PIN.
     // Le message SQL sert uniquement au classement ; il ne sort pas de l’EF.
