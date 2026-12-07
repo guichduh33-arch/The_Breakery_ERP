@@ -10,7 +10,9 @@
 -- 1. `close_shift_v16` : la garde de vitrine (section 8) est insérée juste
 --    après le retour idempotent d'un shift déjà fermé, avant toute autre
 --    vérification ou écriture. Elle joue si l'interrupteur
---    `display_count_blocks_close` est allumé, qu'aucune autre ligne
+--    `display_count_blocks_close` est allumé (sous un verrou consultatif
+--    commun, pour que deux clôtures simultanées ne passent pas toutes deux),
+--    qu'aucune autre ligne
 --    `pos_sessions` n'est `open` (tous terminaux, `terminal_id` NULL compris),
 --    qu'au moins un produit de vitrine actif est `required`, et que le
 --    comptage du jour métier (date de `opened_at` du shift, fuseau de
@@ -54,14 +56,17 @@ BEGIN
     v_rep := v_old || E'  /* ADR-058 (spécification 058x, section 8) : le dernier shift ouvert, tous\n'
       || E'     terminaux, ne se ferme pas sans comptage de vitrine complet du jour métier\n'
       || E'     (date d''ouverture du shift), quand l''interrupteur est allumé. */\n'
-      || E'  IF stock_private.display_count_active_v1()\n'
-      || E'     AND NOT EXISTS (SELECT 1 FROM pos_sessions s WHERE s.status = ''open'' AND s.id <> p_session_id)\n'
-      || E'     AND EXISTS (SELECT 1 FROM products p WHERE p.is_display_item AND p.deleted_at IS NULL\n'
-      || E'                   AND COALESCE(p.is_active, true) AND p.display_count_mode = ''required'')\n'
-      || E'     AND NOT stock_private.display_day_count_complete_v1(\n'
-      || E'           (SELECT s.opened_at::date FROM pos_sessions s WHERE s.id = p_session_id)) THEN\n'
-      || E'    RAISE EXCEPTION ''display_count_required'' USING ERRCODE = ''P0001'',\n'
-      || E'      HINT = ''Submit the display count and its remarks before closing the last shift'';\n'
+      || E'  IF stock_private.display_count_active_v1() THEN\n'
+      || E'    /* Deux clôtures simultanées ne se croient pas chacune « pas la dernière ». */\n'
+      || E'    PERFORM pg_advisory_xact_lock(hashtextextended(''display-close-guard'', 0));\n'
+      || E'    IF NOT EXISTS (SELECT 1 FROM pos_sessions s WHERE s.status = ''open'' AND s.id <> p_session_id)\n'
+      || E'       AND EXISTS (SELECT 1 FROM products p WHERE p.is_display_item AND p.deleted_at IS NULL\n'
+      || E'                     AND COALESCE(p.is_active, true) AND p.display_count_mode = ''required'')\n'
+      || E'       AND NOT stock_private.display_day_count_complete_v1(\n'
+      || E'             (SELECT s.opened_at::date FROM pos_sessions s WHERE s.id = p_session_id)) THEN\n'
+      || E'      RAISE EXCEPTION ''display_count_required'' USING ERRCODE = ''P0001'',\n'
+      || E'        HINT = ''Submit the display count and its remarks before closing the last shift'';\n'
+      || E'    END IF;\n'
       || E'  END IF;\n';
   ELSE
     RAISE EXCEPTION 'adr058: unknown rewrite kind %', p_kind;
@@ -90,7 +95,7 @@ BEGIN
       ('public.adjust_display_stock_v6(uuid,numeric,text,uuid)', 'adjust',
        '292cef573529b1f2bb42a0166d3589e4', 'c504c8ad7ca82dcec859218684be7802'),
       ('public.close_shift_v15(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)', 'close',
-       '08ba550052cbc95da17f4022b76117d6', '6b7810f5c8db604432ec49e0ad8fe5de')
+       '08ba550052cbc95da17f4022b76117d6', 'd22261996a0227862eb37ecde6ab861e')
     ) AS t(sig, kind, src_md5, new_md5)
   LOOP
     v_src := regexp_replace(replace(pg_get_functiondef(r.sig::regprocedure), E'\r', ''),

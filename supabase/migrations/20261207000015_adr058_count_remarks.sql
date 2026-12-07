@@ -9,8 +9,11 @@
 -- déclaration `display_waste` de la quantité manquante, motif et note du
 -- caissier, `display_withdrawal_applied = true` (la remise au réel a déjà
 -- retiré ces pièces). Un rejeu de la même clé rend le premier résultat.
--- Les remarques restent dues sur la révision 1 : une correction du
--- propriétaire ne les change pas (section 6.7).
+-- Le manquant dû se lit sur la DERNIÈRE révision du jour (écart positif
+-- expected − remaining) ; les remarques se rattachent à la révision 1. Une
+-- remarque déjà donnée reste acquise ; une correction qui ramène l'écart à
+-- zéro retire la remarque due (`remark_not_due` ensuite). Verrou du jour
+-- métier commun avec la correction.
 --
 -- `get_display_day_closing_v3` (neuve) : même droit d'accès que la v2. Au
 -- propriétaire, le comptage entier (référence, écart, sorties, remarques,
@@ -25,7 +28,8 @@ CREATE FUNCTION public.submit_display_count_remarks_v1(p_business_day date, p_re
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 DECLARE v_actor uuid:=public.get_current_profile_id(); v_request jsonb; v_items jsonb;
- v_closing public.display_day_closings%ROWTYPE; v_saved record; v_line record; v_missing numeric;
+ v_closing public.display_day_closings%ROWTYPE; v_latest public.display_day_closings%ROWTYPE;
+ v_saved record; v_line record; v_missing numeric;
  v_baseline numeric; v_decl uuid; v_n int:=0;
 BEGIN
  IF v_actor IS NULL OR NOT public.request_has_active_pin_session_v1()
@@ -55,13 +59,18 @@ BEGIN
    'recorded',(SELECT count(*) FROM public.display_day_count_remarks WHERE idempotency_key=p_idempotency_key),
    'complete',stock_private.display_day_count_complete_v1(p_business_day),'idempotent_replay',true);
  END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('display-day:'||p_business_day::text,0));
  SELECT * INTO v_closing FROM public.display_day_closings
   WHERE business_day=p_business_day AND revision=1 FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'display_count_not_found' USING ERRCODE='P0002'; END IF;
+ SELECT * INTO v_latest FROM public.display_day_closings
+  WHERE business_day=p_business_day ORDER BY revision DESC LIMIT 1;
  FOR v_line IN SELECT x.product_id,x.waste_reason::public.waste_reason AS waste_reason,btrim(x.note) AS note
   FROM jsonb_to_recordset(v_items) x(product_id uuid,waste_reason text,note text) ORDER BY x.product_id LOOP
+  -- Le manquant dû se lit sur la dernière révision ; la remarque se rattache à la révision 1.
+  v_missing:=NULL;
   SELECT i.expected_qty-i.remaining_qty INTO v_missing FROM public.display_day_closing_items i
-   WHERE i.closing_id=v_closing.id AND i.product_id=v_line.product_id AND i.reference_basis='display';
+   WHERE i.closing_id=v_latest.id AND i.product_id=v_line.product_id AND i.reference_basis='display';
   IF v_missing IS NULL OR v_missing<=0 THEN
    RAISE EXCEPTION 'remark_not_due' USING ERRCODE='22023'; END IF;
   IF EXISTS(SELECT 1 FROM public.display_day_count_remarks WHERE closing_id=v_closing.id AND product_id=v_line.product_id) THEN
@@ -111,7 +120,7 @@ BEGIN
  SELECT COALESCE(jsonb_agg(jsonb_build_object('product_id',i.product_id,'product_name',p.name,'unit',p.unit,
    'missing_qty',i.expected_qty-i.remaining_qty) ORDER BY p.name,p.id),'[]'::jsonb)
  INTO v_due FROM public.display_day_closing_items i JOIN public.products p ON p.id=i.product_id
- WHERE i.closing_id=v_first.id AND i.reference_basis='display' AND i.expected_qty-i.remaining_qty>0
+ WHERE i.closing_id=v_header.id AND i.reference_basis='display' AND i.expected_qty-i.remaining_qty>0
    AND NOT EXISTS(SELECT 1 FROM public.display_day_count_remarks r WHERE r.closing_id=v_first.id AND r.product_id=i.product_id);
  IF NOT v_owner THEN
   RETURN jsonb_build_object('closing_id',v_first.id,'business_day',p_business_day,

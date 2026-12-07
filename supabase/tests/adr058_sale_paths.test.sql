@@ -1,3 +1,6 @@
+-- pgtap:exclusive
+-- (écrit des lignes partagées : promotions actives, shift ouvert du compte seed ; à lancer seul)
+--
 -- ADR-058, lot L1a — chemins de vente réels sur la réserve Delight et la
 -- vitrine (spécification 058x sections 3, 5, 7 et 10), par les RPC publiées :
 --   * commande existante payée (famille pay_existing_order) en rejeu hors

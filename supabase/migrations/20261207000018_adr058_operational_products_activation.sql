@@ -7,8 +7,11 @@
 --    RLS de `display_stock` / `display_movements`) ; sinon l'objet garde sa
 --    forme avec `quantity` NULL. `is_sellable` est vrai pour tout produit de
 --    vitrine. Le reste du contrat est inchangé (dont `current_stock`, rendu au
---    propriétaire). `get_operational_products_v3` et son relais v2 gardent
---    leur contrat, quantités comprises, jusqu'au retrait (section 10).
+--    propriétaire). `get_operational_products_v3` (et son relais v2) devient
+--    un relais conditionnel, réécrit depuis son corps LIVE sous garde
+--    d'empreinte : interrupteur éteint, son corps est inchangé ; allumé, elle
+--    rend la forme v4, pour qu'une caisse non mise à jour ne lise plus la
+--    quantité de vitrine.
 --    Les politiques RLS de `display_stock` et `display_movements` portent déjà
 --    une politique restrictive `can_view_stock_v2()` (relevé du 2026-12-07) :
 --    rien à ajouter.
@@ -17,8 +20,12 @@
 --    ancien du jour métier D (dernière révision, D = veille ou jour courant)
 --    est remis à son reste compté par un `count_adjustment` (motif
 --    « amorçage ADR-058 »), puis `display_count_blocks_close` passe à vrai.
---    Un produit absent de ce comptage garde son solde. Idempotente : allumé,
---    l'appel ne fait rien et le dit.
+--    Refus `display_bootstrap_incomplete` (produits en DETAIL) si un produit
+--    de vitrine actif non `excluded`, absent de ce comptage, a un solde non
+--    nul ; refus `display_bootstrap_stale` si une vente de vitrine (hors
+--    réserve Delight) est postérieure à l'envoi du comptage D. Un produit
+--    absent à solde nul est accepté. Idempotente : allumé, l'appel ne fait
+--    rien et le dit.
 
 CREATE FUNCTION public.get_operational_products_v4()
  RETURNS jsonb
@@ -61,7 +68,7 @@ CREATE FUNCTION public.activate_display_count_v1(p_business_day date)
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 DECLARE v_actor uuid:=public.get_current_profile_id(); v_active boolean; v_closing public.display_day_closings%ROWTYPE;
- v_line record; v_current numeric; v_delta numeric; v_n int:=0;
+ v_line record; v_current numeric; v_delta numeric; v_n int:=0; v_missing text;
 BEGIN
  IF v_actor IS NULL OR NOT public.is_business_owner_v1() THEN
   RAISE EXCEPTION 'owner_required' USING ERRCODE='P0003'; END IF;
@@ -76,6 +83,23 @@ BEGIN
  SELECT * INTO v_closing FROM public.display_day_closings WHERE business_day=p_business_day
   ORDER BY revision DESC LIMIT 1;
  IF NOT FOUND THEN RAISE EXCEPTION 'display_bootstrap_count_required' USING ERRCODE='P0002'; END IF;
+ -- Amorçage incomplet : un produit de vitrine actif et non exclu, absent du
+ -- comptage choisi, garde un solde non nul que personne n'a compté.
+ SELECT string_agg(p.name||' ('||p.id::text||')',', ' ORDER BY p.name,p.id) INTO v_missing
+  FROM public.products p LEFT JOIN public.display_stock ds ON ds.product_id=p.id
+  WHERE p.is_display_item AND p.deleted_at IS NULL AND COALESCE(p.is_active,true)
+   AND p.display_count_mode IS DISTINCT FROM 'excluded' AND COALESCE(ds.quantity,0)<>0
+   AND NOT EXISTS(SELECT 1 FROM public.display_day_closing_items i WHERE i.closing_id=v_closing.id AND i.product_id=p.id);
+ IF v_missing IS NOT NULL THEN
+  RAISE EXCEPTION 'display_bootstrap_incomplete' USING ERRCODE='P0001', DETAIL=v_missing; END IF;
+ -- Amorçage périmé : une vente de vitrine (hors réserve Delight) postérieure à
+ -- l'envoi du comptage D rend ses restes faux.
+ IF EXISTS(SELECT 1 FROM public.display_movements m
+  WHERE m.movement_type='sale' AND m.reference_type IS DISTINCT FROM 'delight_reserve'
+   AND m.created_at>(SELECT c.recorded_at FROM public.display_day_closings c
+                      WHERE c.business_day=p_business_day AND c.revision=1)) THEN
+  RAISE EXCEPTION 'display_bootstrap_stale' USING ERRCODE='P0001',
+   HINT='Count the display again after the last sale, then activate'; END IF;
  FOR v_line IN SELECT i.product_id,i.remaining_qty FROM public.display_day_closing_items i
   JOIN public.products p ON p.id=i.product_id
   WHERE i.closing_id=v_closing.id AND p.is_display_item AND p.deleted_at IS NULL ORDER BY i.product_id LOOP
@@ -102,5 +126,32 @@ END $function$;
 REVOKE ALL ON FUNCTION public.activate_display_count_v1(date) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.activate_display_count_v1(date) FROM anon;
 GRANT EXECUTE ON FUNCTION public.activate_display_count_v1(date) TO authenticated, service_role;
+
+-- Relais conditionnel de la v3 (précédent : relais v2 → v3). Corps LIVE
+-- (dev V3, 2026-12-07), normalisé, sous garde d'empreinte avant et après.
+DO $relay$
+DECLARE
+  v_src text;
+  v_new text;
+  v_old text := E' v_visible:=public.can_view_stock_v1();\n RETURN COALESCE(';
+BEGIN
+  v_src := regexp_replace(replace(pg_get_functiondef('public.get_operational_products_v3()'::regprocedure),
+                                  E'\r', ''), '[ \t]+\n', E'\n', 'g');
+  IF md5(v_src) <> '6e4e3beedc539f0f3093aa324daafa92' THEN
+    RAISE EXCEPTION 'adr058: get_operational_products_v3 live body drifted (md5 %)', md5(v_src);
+  END IF;
+  IF (length(v_src) - length(replace(v_src, v_old, ''))) / length(v_old) <> 1 THEN
+    RAISE EXCEPTION 'adr058: get_operational_products_v3 anchor expects 1 occurrence';
+  END IF;
+  v_new := replace(v_src, v_old,
+    E' /* ADR-058 : comptage neuf actif → forme v4 (aucune quantité de vitrine sans droit). */\n'
+    || E' IF stock_private.display_count_active_v1() THEN RETURN public.get_operational_products_v4(); END IF;\n'
+    || v_old);
+  IF md5(v_new) <> '3199fec1990c41e6c47fe7e3ba09ae0e' THEN
+    RAISE EXCEPTION 'adr058: get_operational_products_v3 rewrite drifted (md5 %)', md5(v_new);
+  END IF;
+  EXECUTE v_new;
+END
+$relay$;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;

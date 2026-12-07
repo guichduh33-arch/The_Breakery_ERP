@@ -15,7 +15,10 @@
 --       `delight_reserve` → `count_adjustment` de +d puis `reserve_transfer`
 --         de −d ; la réserve du jour métier suivant change de +d ; une baisse
 --         ne prend que sur la part non vendue ni expirée, sinon
---         `reserve_already_used`.
+--         `reserve_already_used` ; une hausse sur une réserve déjà expirée
+--         (même en partie) est refusée, `reserve_already_expired`.
+--     Un produit compté en `optional` (aucune sortie de règle au comptage)
+--     se corrige comme `keep`.
 --     Une ligne de comptage ancien (règle inconnue) ne produit aucun
 --     mouvement, comme la v2.
 --   * aucune déclaration de perte n'est créée, modifiée ou rejetée ; la
@@ -32,7 +35,7 @@ CREATE FUNCTION public.correct_display_day_count_v3(p_closing_id uuid, p_counts 
 AS $function$
 DECLARE v_actor uuid:=public.get_current_profile_id(); v_source public.display_day_closings%ROWTYPE;
  v_saved public.display_day_closings%ROWTYPE; v_request jsonb; v_counts jsonb; v_id uuid;
- v_line record; v_d numeric; v_reserve public.display_delight_reserve%ROWTYPE;
+ v_line record; v_d numeric; v_reserve public.display_delight_reserve%ROWTYPE; v_rule public.display_day_end_rule;
 BEGIN
  IF v_actor IS NULL OR NOT public.is_business_owner_v1() THEN
   RAISE EXCEPTION 'owner_required' USING ERRCODE='P0003'; END IF;
@@ -77,22 +80,28 @@ BEGIN
   FROM public.display_day_closing_items i JOIN jsonb_to_recordset(v_counts) x(product_id uuid,remaining_qty numeric)
   ON x.product_id=i.product_id WHERE i.closing_id=p_closing_id ORDER BY i.product_id LOOP
   v_d:=v_line.new_qty-v_line.remaining_qty;
-  IF v_d<>0 AND v_line.day_end_rule IS NOT NULL AND v_line.day_end_rule<>'discard' THEN
+  -- Un produit compté en `optional` n'a eu aucune sortie de règle : il se
+  -- corrige comme `keep` (section 6.4 point 3).
+  v_rule:=CASE WHEN v_line.day_end_rule IS NOT NULL AND v_line.count_mode IS DISTINCT FROM 'required'
+   THEN 'keep' ELSE v_line.day_end_rule END;
+  IF v_d<>0 AND v_rule IS NOT NULL AND v_rule<>'discard' THEN
    PERFORM 1 FROM public.display_stock WHERE product_id=v_line.product_id FOR UPDATE;
-   IF v_line.day_end_rule='delight_reserve' THEN
+   IF v_rule='delight_reserve' THEN
     SELECT * INTO v_reserve FROM public.display_delight_reserve
      WHERE business_day=v_source.business_day+1 AND product_id=v_line.product_id FOR UPDATE;
     IF v_d<0 AND (NOT FOUND OR v_reserve.quantity_in-v_reserve.quantity_sold-v_reserve.quantity_expired< -v_d) THEN
      RAISE EXCEPTION 'reserve_already_used' USING ERRCODE='P0001'; END IF;
+    IF v_d>0 AND FOUND AND v_reserve.quantity_expired>0 THEN
+     RAISE EXCEPTION 'reserve_already_expired' USING ERRCODE='P0001'; END IF;
     INSERT INTO public.display_delight_reserve(business_day,product_id,quantity_in,source_closing_id)
     VALUES(v_source.business_day+1,v_line.product_id,GREATEST(v_d,0),v_id)
     ON CONFLICT(business_day,product_id) DO UPDATE SET quantity_in=display_delight_reserve.quantity_in+v_d,updated_at=now();
    END IF;
    INSERT INTO public.display_movements(product_id,movement_type,quantity,reason,created_by,reference_type,reference_id)
    VALUES(v_line.product_id,'count_adjustment',v_d,btrim(p_reason),v_actor,'display_day_closing',v_id);
-   IF v_line.day_end_rule IN ('freeze','delight_reserve') THEN
+   IF v_rule IN ('freeze','delight_reserve') THEN
     INSERT INTO public.display_movements(product_id,movement_type,quantity,reason,created_by,reference_type,reference_id)
-    VALUES(v_line.product_id,CASE WHEN v_line.day_end_rule='freeze' THEN 'freeze' ELSE 'reserve_transfer' END::public.display_movement_type,
+    VALUES(v_line.product_id,CASE WHEN v_rule='freeze' THEN 'freeze' ELSE 'reserve_transfer' END::public.display_movement_type,
      -v_d,btrim(p_reason),v_actor,'display_day_closing',v_id);
    ELSE
     UPDATE public.display_stock SET quantity=quantity+v_d,updated_at=now() WHERE product_id=v_line.product_id;
@@ -102,7 +111,7 @@ BEGIN
    reference_basis,expected_qty,waste_declaration_id,day_end_rule,count_mode,transfer_qty)
   VALUES(v_id,v_line.product_id,v_line.new_qty,v_line.waste_qty,v_line.waste_reason,v_line.waste_reason_code,
    v_line.reference_basis,v_line.expected_qty,v_line.waste_declaration_id,v_line.day_end_rule,v_line.count_mode,
-   CASE WHEN v_line.day_end_rule IN ('freeze','delight_reserve') THEN v_line.transfer_qty+v_d ELSE v_line.transfer_qty END);
+   CASE WHEN v_rule IN ('freeze','delight_reserve') THEN v_line.transfer_qty+v_d ELSE v_line.transfer_qty END);
  END LOOP;
  INSERT INTO public.audit_logs(actor_id,action,entity_type,entity_id,metadata,payload)
  VALUES(v_actor,'display.day_count_corrected','display_day_closings',v_id,

@@ -55,7 +55,6 @@ DECLARE
   v_from_reserve numeric := 0;
   v_fresh        numeric;
   v_reserve_id   uuid;
-  v_reserve_sold numeric;
   v_back         numeric := 0;
 BEGIN
   IF p_quantity IS NULL OR p_quantity <= 0 THEN
@@ -105,7 +104,7 @@ BEGIN
         v_fresh := p_quantity - v_from_reserve;
         IF NOT EXISTS (SELECT 1 FROM display_day_closings
                         WHERE business_day >= v_sale_day) THEN
-          SELECT id, quantity_sold INTO v_reserve_id, v_reserve_sold
+          SELECT id INTO v_reserve_id
             FROM display_delight_reserve
            WHERE business_day = v_sale_day AND product_id = p_product_id
            FOR UPDATE;

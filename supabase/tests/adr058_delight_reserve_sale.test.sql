@@ -1,3 +1,6 @@
+-- pgtap:exclusive
+-- (écrit des lignes partagées : promotions actives, shift ouvert du compte seed ; à lancer seul)
+--
 -- ADR-058, lot L1a — vente sur la réserve Delight (spécification 058x
 -- sections 5, 7, 10 et 11).
 --

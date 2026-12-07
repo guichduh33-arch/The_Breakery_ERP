@@ -1,10 +1,15 @@
+-- pgtap:exclusive
+-- (écrit des lignes partagées : products, business_config, pos_sessions ; à lancer seul)
+--
 -- ADR-058, lot L1b — garde de clôture du dernier shift, geste d'activation,
 -- approbation sans refus de vitrine et ajustement réservé au propriétaire
 -- (spécification 058x sections 6.2, 6.8, 8, 10 et 11).
 --
 -- Les shifts ouverts de la base dev sont fermés dans la transaction pour que
--- les shifts de fixture soient les seuls. Une sonde exécute une commande dans
--- une sous-transaction toujours annulée et rend `ok` ou `SQLSTATE:message`.
+-- les shifts de fixture soient les seuls, et les produits de vitrine existants
+-- passent en `excluded` pour que l'amorçage ne porte que sur la fixture. Une
+-- sonde exécute une commande dans une sous-transaction toujours annulée et
+-- rend `ok` ou `SQLSTATE:message` (sa variante rend aussi le DETAIL).
 -- Tout disparaît avec le ROLLBACK.
 BEGIN;
 \ir helpers/pin_session.sql
@@ -12,6 +17,7 @@ SELECT no_plan();
 
 CREATE TEMP TABLE _a AS SELECT gen_random_uuid() oa, gen_random_uuid() op, gen_random_uuid() ca, gen_random_uuid() cp,
   gen_random_uuid() t1, gen_random_uuid() t2, gen_random_uuid() sa, gen_random_uuid() sb, gen_random_uuid() pg,
+  gen_random_uuid() pg2, gen_random_uuid() pg3, gen_random_uuid() pg4,
   (SELECT id FROM categories WHERE deleted_at IS NULL LIMIT 1) cat;
 INSERT INTO auth.users(id,email) SELECT oa, oa||'@adr058-close.invalid' FROM _a UNION ALL SELECT ca, ca||'@adr058-close.invalid' FROM _a;
 INSERT INTO user_profiles(id,auth_user_id,employee_code,full_name,pin_hash,role_code,is_active)
@@ -42,6 +48,21 @@ BEGIN
   END;
   RETURN r;
 END $f$;
+CREATE FUNCTION pg_temp.probe_detail(p_sql text) RETURNS text LANGUAGE plpgsql AS $f$
+DECLARE r text; d text;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+    RAISE EXCEPTION 'probe_rollback' USING ERRCODE='P0999';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+    r := CASE WHEN SQLSTATE='P0999' THEN 'ok' ELSE SQLSTATE||':'||SQLERRM||' | '||COALESCE(d,'') END;
+  END;
+  RETURN r;
+END $f$;
+CREATE FUNCTION pg_temp.v3_qty(p uuid) RETURNS jsonb LANGUAGE sql AS $f$
+  SELECT e FROM jsonb_array_elements(public.get_operational_products_v3()) e WHERE (e->>'id')::uuid=p
+$f$;
 CREATE FUNCTION pg_temp.close_sql(p_session uuid) RETURNS text LANGUAGE sql AS $f$
   SELECT format('SELECT public.close_shift_v16(%L::uuid, 0)', p_session)
 $f$;
@@ -49,12 +70,18 @@ CREATE FUNCTION pg_temp.status(p_session uuid) RETURNS text LANGUAGE sql AS $f$
   SELECT status::text FROM pos_sessions WHERE id=p_session
 $f$;
 
--- Un seul produit de vitrine dû : celui de la fixture.
-UPDATE products SET display_count_mode='optional' WHERE is_display_item AND display_count_mode='required';
+-- Un seul produit de vitrine dû : pg. pg2 (solde 6) et pg3 (solde 0) restent
+-- hors du comptage d'amorçage ; pg4 y est, avec pg.
+UPDATE products SET display_count_mode='excluded' WHERE is_display_item AND display_count_mode<>'excluded';
 INSERT INTO products(id,sku,name,category_id,retail_price,cost_price,current_stock,unit,track_inventory,is_active,
   is_display_item,display_day_end_rule,display_count_mode)
-SELECT pg,'A58G-P-'||left(pg::text,8),'adr058 close piece',cat,10000,1000,100,'pcs',true,true,true,'keep','required' FROM _a;
-INSERT INTO display_stock(product_id,quantity) SELECT pg,10 FROM _a ON CONFLICT(product_id) DO UPDATE SET quantity=10;
+SELECT pg,'A58G-P-'||left(pg::text,8),'adr058 close piece',cat,10000,1000,100,'pcs',true,true,true,'keep'::display_day_end_rule,'required'::display_count_mode FROM _a UNION ALL
+SELECT pg2,'A58G-2-'||left(pg2::text,8),'adr058 close uncounted',cat,10000,1000,100,'pcs',true,true,true,'keep','optional' FROM _a UNION ALL
+SELECT pg3,'A58G-3-'||left(pg3::text,8),'adr058 close empty',cat,10000,1000,100,'pcs',true,true,true,'keep','optional' FROM _a UNION ALL
+SELECT pg4,'A58G-4-'||left(pg4::text,8),'adr058 close second',cat,10000,1000,100,'pcs',true,true,true,'keep','optional' FROM _a;
+INSERT INTO display_stock(product_id,quantity) SELECT x.id, x.q FROM _a,
+  LATERAL (VALUES (pg,10),(pg2,6),(pg3,0),(pg4,5)) x(id,q)
+ON CONFLICT(product_id) DO UPDATE SET quantity=EXCLUDED.quantity;
 
 -- Shifts : les ouverts de la base sont fermés ; deux shifts de fixture du jour
 -- (un par utilisateur : contrainte one_open_session_per_user).
@@ -67,6 +94,8 @@ SELECT pg_temp.as_cashier();
 SELECT public.close_shift_v16((SELECT sa FROM _a), 0);
 SELECT is(pg_temp.status((SELECT sa FROM _a)), 'closed', 'G1 un shift se ferme quand un autre reste ouvert');
 SELECT is(pg_temp.probe(pg_temp.close_sql((SELECT sb FROM _a))), 'ok', 'G2 interrupteur éteint : le dernier shift se ferme sans comptage');
+SELECT is((pg_temp.v3_qty(pg)->'display_stock'->>'quantity')::numeric, 10::numeric,
+  'I1a interrupteur éteint : get_operational_products_v3 inchangée, quantité de vitrine rendue au caissier') FROM _a;
 
 -- ── Activation ────────────────────────────────────────────────────────────
 SELECT throws_ok($q$SELECT activate_display_count_v1(current_date-1)$q$, 'P0003', 'owner_required',
@@ -78,13 +107,35 @@ SELECT throws_ok($q$SELECT activate_display_count_v1(current_date-3)$q$, '22023'
   'A3 jour d''amorçage hors fenêtre : refus');
 SELECT pg_temp.as_cashier();
 SELECT ok((submit_display_day_closing_v2(current_date-1,
-  jsonb_build_array(jsonb_build_object('product_id',pg,'remaining_qty',4,'waste_qty',0)), gen_random_uuid())->>'closing_id') IS NOT NULL,
+  jsonb_build_array(jsonb_build_object('product_id',pg,'remaining_qty',4,'waste_qty',0),
+                    jsonb_build_object('product_id',pg4,'remaining_qty',2,'waste_qty',0)), gen_random_uuid())->>'closing_id') IS NOT NULL,
   'A4 interrupteur éteint : l''ancien comptage sert (veille)') FROM _a;
 SELECT pg_temp.as_owner();
+-- Amorçage incomplet : pg2 (solde 6) absent du comptage ; pg3 (solde 0) absent aussi, mais accepté.
+CREATE TEMP TABLE _inc AS SELECT pg_temp.probe_detail('SELECT activate_display_count_v1(current_date-1)') r;
+SELECT ok((SELECT r LIKE 'P0001:display_bootstrap_incomplete | %' FROM _inc),
+  'A4b produit actif non exclu, absent du comptage, solde non nul : refus display_bootstrap_incomplete');
+SELECT ok((SELECT r LIKE '%adr058 close uncounted ('||pg2::text||')%' AND r NOT LIKE '%'||pg3::text||'%'
+   AND r NOT LIKE '%'||pg::text||'%' FROM _inc, _a),
+  'A4c le DETAIL nomme le produit non compté à solde non nul, pas celui à solde nul ni les comptés');
+SELECT is((SELECT display_count_blocks_close FROM business_config LIMIT 1), false, 'A4d refus : interrupteur toujours éteint');
+UPDATE products SET display_count_mode='excluded' WHERE id=(SELECT pg2 FROM _a);
+-- Amorçage périmé : une vente de vitrine après l'envoi du comptage D.
+SELECT is(pg_temp.probe(format('INSERT INTO display_movements(product_id,movement_type,quantity,reason,created_by,created_at) '
+  ||'VALUES(%L,''sale'',-1,''adr058 late sale'',%L,now()+interval ''1 minute''); SELECT activate_display_count_v1(current_date-1)',
+  (SELECT pg FROM _a),(SELECT op FROM _a))), 'P0001:display_bootstrap_stale',
+  'A4e vente de vitrine postérieure au comptage : refus display_bootstrap_stale');
+SELECT is(pg_temp.probe(format('INSERT INTO display_movements(product_id,movement_type,quantity,reason,created_by,created_at,reference_type) '
+  ||'VALUES(%L,''sale'',-1,''adr058 late reserve sale'',%L,now()+interval ''1 minute'',''delight_reserve''); '
+  ||'SELECT activate_display_count_v1(current_date-1)',
+  (SELECT pg FROM _a),(SELECT op FROM _a))), 'ok',
+  'A4f vente sur la réserve Delight postérieure : ne périme pas l''amorçage');
 CREATE TEMP TABLE _act AS SELECT activate_display_count_v1(current_date-1) v;
-SELECT ok((SELECT (v->>'active')::boolean AND (v->>'adjusted')::int=1 AND NOT (v->>'idempotent_replay')::boolean FROM _act),
-  'A5 activation : un produit amorcé, interrupteur allumé');
+SELECT ok((SELECT (v->>'active')::boolean AND (v->>'adjusted')::int=2 AND NOT (v->>'idempotent_replay')::boolean FROM _act),
+  'A5 activation : deux produits amorcés, interrupteur allumé');
 SELECT is((SELECT quantity FROM display_stock WHERE product_id=(SELECT pg FROM _a)), 4::numeric, 'A6 la vitrine prend le reste du dernier comptage');
+SELECT ok((SELECT quantity FROM display_stock WHERE product_id=pg4)=2 AND (SELECT quantity FROM display_stock WHERE product_id=pg3)=0
+   AND (SELECT quantity FROM display_stock WHERE product_id=pg2)=6, 'A6b second produit amorcé (2) ; non comptés intacts') FROM _a;
 SELECT ok((SELECT quantity=-6 AND reason='amorçage ADR-058' AND created_by=(SELECT op FROM _a) FROM display_movements
    WHERE product_id=(SELECT pg FROM _a) AND movement_type='count_adjustment'), 'A7 amorçage tracé par un count_adjustment');
 SELECT ok((SELECT display_count_blocks_close FROM business_config LIMIT 1), 'A8 interrupteur allumé');
@@ -96,6 +147,13 @@ SELECT ok(EXISTS(SELECT 1 FROM audit_logs WHERE action='display.count_activated'
 
 -- ── Garde de clôture, interrupteur allumé ─────────────────────────────────
 SELECT pg_temp.as_cashier();
+SELECT ok((SELECT (e->'display_stock'->>'quantity') IS NULL AND (e->'display_stock') IS NOT NULL AND (e->>'is_sellable')::boolean
+   FROM (SELECT pg_temp.v3_qty(pg) e FROM _a) x),
+  'I1b interrupteur allumé : get_operational_products_v3 ne rend plus la quantité de vitrine au caissier');
+SELECT ok(public.get_operational_products_v3() = public.get_operational_products_v4(),
+  'I1c interrupteur allumé : v3 rend exactement la forme v4');
+SELECT is(pg_temp.probe(pg_temp.close_sql(gen_random_uuid())), 'P0002:session_not_found',
+  'G2b session inexistante, interrupteur allumé : erreur d''origine session_not_found');
 SELECT is(pg_temp.probe(pg_temp.close_sql((SELECT sb FROM _a))), 'P0001:display_count_required',
   'G3 dernier shift sans comptage du jour : refus');
 SELECT is(pg_temp.probe(format('INSERT INTO pos_sessions(opened_by,opening_cash,status) VALUES(%L,0,''open''); '
@@ -166,6 +224,9 @@ SELECT ok(has_function_privilege('authenticated','public.close_shift_v16(uuid,nu
   AND has_function_privilege('authenticated','public.activate_display_count_v1(date)','EXECUTE'), 'D2 authenticated les exécute');
 SELECT ok(NOT has_function_privilege('authenticated','stock_private.display_count_active_v1()','EXECUTE')
   AND NOT has_function_privilege('authenticated','stock_private.guard_display_count_switch_v1()','EXECUTE'), 'D3 helpers fermés au client');
+SELECT ok((SELECT prosrc LIKE '%pg_advisory_xact_lock(hashtextextended(''display-close-guard'', 0))%'
+   FROM pg_proc WHERE oid='public.close_shift_v16(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)'::regprocedure),
+  'D4 la garde du dernier shift se prend sous un verrou consultatif commun');
 
 SELECT * FROM finish();
 ROLLBACK;

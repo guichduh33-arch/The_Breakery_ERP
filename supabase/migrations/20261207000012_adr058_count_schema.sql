@@ -105,14 +105,20 @@ AS $function$
   SELECT EXISTS (SELECT 1 FROM public.display_day_closings c
                   WHERE c.business_day = p_business_day AND c.revision = 1)
      AND NOT EXISTS (
+       -- Le manquant dû se lit sur la DERNIÈRE révision du jour ; les remarques
+       -- restent rattachées à la révision 1, et une remarque donnée reste acquise.
        SELECT 1
          FROM public.display_day_closings c
          JOIN public.display_day_closing_items i ON i.closing_id = c.id
-        WHERE c.business_day = p_business_day AND c.revision = 1
+         JOIN public.display_day_closings c1
+           ON c1.business_day = p_business_day AND c1.revision = 1
+        WHERE c.business_day = p_business_day
+          AND c.revision = (SELECT max(m.revision) FROM public.display_day_closings m
+                             WHERE m.business_day = p_business_day)
           AND i.reference_basis = 'display'
           AND i.expected_qty - i.remaining_qty > 0
           AND NOT EXISTS (SELECT 1 FROM public.display_day_count_remarks r
-                           WHERE r.closing_id = c.id AND r.product_id = i.product_id))
+                           WHERE r.closing_id = c1.id AND r.product_id = i.product_id))
 $function$;
 
 REVOKE ALL ON FUNCTION stock_private.display_count_active_v1() FROM PUBLIC, anon, authenticated;

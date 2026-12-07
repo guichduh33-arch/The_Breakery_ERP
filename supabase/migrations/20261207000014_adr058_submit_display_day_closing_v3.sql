@@ -16,7 +16,9 @@
 --   1. référence = solde de vitrine à l'envoi (`expected_qty`,
 --      `reference_basis 'display'`) ;
 --   2. remise au réel : `count_adjustment` de (reste − référence) si non nul ;
---   3. sortie de règle sur le reste : `discard` → perte `leftover` ;
+--   3. sortie de règle sur le reste, pour un produit `required` seulement (un
+--      `optional` compté est remis au réel, sans sortie ni âge, section 6.4
+--      point 3) : `discard` → perte `leftover` ;
 --      `freeze` → mouvement `freeze` ; `delight_reserve` → `reserve_transfer`
 --      vers la réserve du jour métier suivant ; `keep` `required` avec durée →
 --      perte `expired` des pièces au-delà des entrées (`production_in`,
@@ -45,10 +47,14 @@ AS $function$
            'rule_waste_qty', i.waste_qty,
            'rule_waste_reason', i.waste_reason_code,
            'remark_required', i.expected_qty - i.remaining_qty > 0,
+           -- Les remarques vivent sur la révision 1 du jour, quelle que soit la
+           -- révision lue.
            'remark_recorded', EXISTS (SELECT 1 FROM public.display_day_count_remarks r
-                                       WHERE r.closing_id = i.closing_id AND r.product_id = i.product_id))
+                                       WHERE r.closing_id = c1.id AND r.product_id = i.product_id))
          ORDER BY p.name, p.id), '[]'::jsonb)
     FROM public.display_day_closing_items i
+    JOIN public.display_day_closings c ON c.id = i.closing_id
+    JOIN public.display_day_closings c1 ON c1.business_day = c.business_day AND c1.revision = 1
     JOIN public.products p ON p.id = i.product_id
    WHERE i.closing_id = p_closing_id
      AND i.reference_basis = 'display'
@@ -132,7 +138,7 @@ BEGIN
    VALUES(v_line.product_id,'count_adjustment',v_delta,'display day count',v_actor,'display_day_closing',v_id);
    UPDATE public.display_stock SET quantity=v_line.remaining_qty,updated_at=now() WHERE product_id=v_line.product_id;
   END IF;
-  IF v_line.remaining_qty>0 THEN
+  IF v_line.remaining_qty>0 AND v_line.mode='required' THEN
    IF v_line.rule='discard' THEN
     v_waste:=v_line.remaining_qty; v_code:='leftover';
    ELSIF v_line.rule IN ('freeze','delight_reserve') THEN
