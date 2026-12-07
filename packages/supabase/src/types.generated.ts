@@ -68,11 +68,16 @@ export type Database = {
       display_day_closing_items: {
         Row: {
           closing_id: string
+          count_mode: Database["public"]["Enums"]["display_count_mode"] | null
+          day_end_rule:
+            | Database["public"]["Enums"]["display_day_end_rule"]
+            | null
           expected_qty: number
           id: string
           product_id: string
           reference_basis: string
           remaining_qty: number
+          transfer_qty: number
           waste_declaration_id: string | null
           waste_qty: number
           waste_reason: string | null
@@ -80,11 +85,16 @@ export type Database = {
         }
         Insert: {
           closing_id: string
+          count_mode?: Database["public"]["Enums"]["display_count_mode"] | null
+          day_end_rule?:
+            | Database["public"]["Enums"]["display_day_end_rule"]
+            | null
           expected_qty: number
           id?: string
           product_id: string
           reference_basis: string
           remaining_qty: number
+          transfer_qty?: number
           waste_declaration_id?: string | null
           waste_qty: number
           waste_reason?: string | null
@@ -92,11 +102,16 @@ export type Database = {
         }
         Update: {
           closing_id?: string
+          count_mode?: Database["public"]["Enums"]["display_count_mode"] | null
+          day_end_rule?:
+            | Database["public"]["Enums"]["display_day_end_rule"]
+            | null
           expected_qty?: number
           id?: string
           product_id?: string
           reference_basis?: string
           remaining_qty?: number
+          transfer_qty?: number
           waste_declaration_id?: string | null
           waste_qty?: number
           waste_reason?: string | null
@@ -187,6 +202,91 @@ export type Database = {
             columns: ["supersedes_id"]
             isOneToOne: false
             referencedRelation: "display_day_closings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      display_day_count_remarks: {
+        Row: {
+          closing_id: string
+          declaration_id: string
+          id: string
+          idempotency_key: string
+          missing_qty: number
+          note: string
+          product_id: string
+          recorded_at: string
+          recorded_by: string
+          request: Json
+          waste_reason: Database["public"]["Enums"]["waste_reason"]
+        }
+        Insert: {
+          closing_id: string
+          declaration_id: string
+          id?: string
+          idempotency_key: string
+          missing_qty: number
+          note: string
+          product_id: string
+          recorded_at?: string
+          recorded_by: string
+          request: Json
+          waste_reason: Database["public"]["Enums"]["waste_reason"]
+        }
+        Update: {
+          closing_id?: string
+          declaration_id?: string
+          id?: string
+          idempotency_key?: string
+          missing_qty?: number
+          note?: string
+          product_id?: string
+          recorded_at?: string
+          recorded_by?: string
+          request?: Json
+          waste_reason?: Database["public"]["Enums"]["waste_reason"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "display_day_count_remarks_closing_id_fkey"
+            columns: ["closing_id"]
+            isOneToOne: false
+            referencedRelation: "display_day_closings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_declaration_id_fkey"
+            columns: ["declaration_id"]
+            isOneToOne: false
+            referencedRelation: "stock_declarations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "mv_stock_variance"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "view_recipe_products"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1385,6 +1485,7 @@ export type Database = {
           business_hours: Json
           created_at: string
           currency: string
+          display_count_blocks_close: boolean
           display_footer_message: string
           display_show_ready_orders: boolean
           display_showcase_product_ids: Json
@@ -1430,6 +1531,7 @@ export type Database = {
           business_hours?: Json
           created_at?: string
           currency?: string
+          display_count_blocks_close?: boolean
           display_footer_message?: string
           display_show_ready_orders?: boolean
           display_showcase_product_ids?: Json
@@ -1475,6 +1577,7 @@ export type Database = {
           business_hours?: Json
           created_at?: string
           currency?: string
+          display_count_blocks_close?: boolean
           display_footer_message?: string
           display_show_ready_orders?: boolean
           display_showcase_product_ids?: Json
@@ -8205,6 +8308,20 @@ export type Database = {
         }
         Returns: Json
       }
+      close_shift_v16: {
+        Args: {
+          p_approver_id?: string
+          p_counted_card?: number
+          p_counted_cash: number
+          p_counted_qris?: number
+          p_denominations?: Json
+          p_idempotency_key?: string
+          p_manager_pin?: string
+          p_notes?: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
       get_invoice_print_template_v1: {
         Args: never
         Returns: {
@@ -8298,6 +8415,15 @@ export type Database = {
         }
         Returns: Json
       }
+      adjust_display_stock_v7: {
+        Args: {
+          p_idempotency_key?: string
+          p_new_qty: number
+          p_product_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       adjust_stock_v5: {
         Args: {
           p_idempotency_key?: string
@@ -8308,6 +8434,10 @@ export type Database = {
         Returns: Json
       }
       approve_stock_declaration_v4: {
+        Args: { p_declaration_id: string }
+        Returns: Json
+      }
+      approve_stock_declaration_v5: {
         Args: { p_declaration_id: string }
         Returns: Json
       }
@@ -8363,6 +8493,15 @@ export type Database = {
         Returns: Json
       }
       correct_display_day_count_v2: {
+        Args: {
+          p_closing_id: string
+          p_counts: Json
+          p_idempotency_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      correct_display_day_count_v3: {
         Args: {
           p_closing_id: string
           p_counts: Json
@@ -8525,6 +8664,10 @@ export type Database = {
         Args: { p_business_day: string }
         Returns: Json
       }
+      get_display_day_closing_v3: {
+        Args: { p_business_day: string }
+        Returns: Json
+      }
       get_display_stock_activity_v4: { Args: never; Returns: Json }
       get_general_ledger_v5: {
         Args: {
@@ -8572,6 +8715,7 @@ export type Database = {
       }
       get_operational_products_v2: { Args: never; Returns: Json }
       get_operational_products_v3: { Args: never; Returns: Json }
+      get_operational_products_v4: { Args: never; Returns: Json }
       get_opname_items_v1: { Args: { p_count_id: string }; Returns: Json }
       get_orders_counters_v6: {
         Args: { p_end: string; p_filters?: Json; p_start: string }
@@ -9089,6 +9233,14 @@ export type Database = {
         Returns: Json
       }
       submit_display_day_closing_v2: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
+      submit_display_day_closing_v3: {
         Args: {
           p_business_day: string
           p_idempotency_key: string
@@ -9630,6 +9782,10 @@ export type Database = {
           p_permission: string
         }
         Returns: boolean
+      }
+      activate_display_count_v1: {
+        Args: { p_business_day: string }
+        Returns: Json
       }
       add_order_item_v6: {
         Args: {
@@ -11558,6 +11714,14 @@ export type Database = {
         Returns: undefined
       }
       storage_path_to_po_id_v1: { Args: { p_path: string }; Returns: string }
+      submit_display_count_remarks_v1: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_remarks: Json
+        }
+        Returns: Json
+      }
       storage_path_to_expense_id: { Args: { p_name: string }; Returns: string }
       submit_expense_v4: {
         Args: { p_expense_id: string; p_idempotency_key?: string }

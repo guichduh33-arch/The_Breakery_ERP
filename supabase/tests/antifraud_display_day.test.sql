@@ -95,6 +95,12 @@ INSERT INTO day_results(tap) SELECT is((SELECT expected_qty FROM public.display_
 INSERT INTO day_results(tap) SELECT is((SELECT expected_qty FROM public.display_day_closing_items WHERE closing_id=(SELECT (value->>'closing_id')::uuid FROM day_payload WHERE name='submit') AND product_id=b.id),30::numeric,'Opera submission freezes display reference only') FROM day_display_baseline b;
 INSERT INTO day_results(tap) SELECT is((SELECT quantity FROM public.display_stock WHERE product_id=id),30::numeric,'Informative Opera count does not regularize display') FROM day_display_baseline;
 INSERT INTO day_results(tap) SELECT is((SELECT p.current_stock FROM public.products p WHERE p.id=b.id),b.current_stock,'Informative Opera count does not regularize general stock') FROM day_display_baseline b;
+-- ADR-058 (spécification 058x, section 6.7) : la correction est réservée au propriétaire.
+INSERT INTO day_results(tap) SELECT throws_ok(format('SELECT public.correct_display_day_count_v2(%L,%L::jsonb,%L,gen_random_uuid())',
+ (SELECT value->>'closing_id' FROM day_payload WHERE name='submit'),
+ jsonb_build_array(jsonb_build_object('product_id',general_id,'remaining_qty',8)),'Cashier recount'),
+ 'P0003','owner_required','A cashier cannot correct a display count') FROM day_ids;
+SELECT pg_temp.authenticate_pin((SELECT auth_user_id FROM day_actors WHERE role_code='SUPER_ADMIN'));
 SET LOCAL ROLE authenticated;
 INSERT INTO day_payload SELECT 'correction',public.correct_display_day_count_v2((SELECT (value->>'closing_id')::uuid FROM day_payload WHERE name='submit'),
  jsonb_build_array(jsonb_build_object('product_id',general_id,'remaining_qty',8),jsonb_build_object('product_id',fresh_id,'remaining_qty',5),
