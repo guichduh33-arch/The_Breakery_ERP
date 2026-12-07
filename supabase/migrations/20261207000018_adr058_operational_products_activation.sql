@@ -23,7 +23,8 @@
 --    Refus `display_bootstrap_incomplete` (produits en DETAIL) si un produit
 --    de vitrine actif non `excluded`, absent de ce comptage, a un solde non
 --    nul ; refus `display_bootstrap_stale` si une vente de vitrine (hors
---    réserve Delight) est postérieure à l'envoi du comptage D. Un produit
+--    réserve Delight) est postérieure à la dernière révision du comptage D
+--    (une correction propriétaire la rend à jour). Un produit
 --    absent à solde nul est accepté. Idempotente : allumé, l'appel ne fait
 --    rien et le dit.
 
@@ -93,13 +94,13 @@ BEGIN
  IF v_missing IS NOT NULL THEN
   RAISE EXCEPTION 'display_bootstrap_incomplete' USING ERRCODE='P0001', DETAIL=v_missing; END IF;
  -- Amorçage périmé : une vente de vitrine (hors réserve Delight) postérieure à
- -- l'envoi du comptage D rend ses restes faux.
+ -- la dernière révision du comptage D (celle dont on lit les restes) les rend
+ -- faux. Une correction propriétaire, plus récente, lève le refus.
  IF EXISTS(SELECT 1 FROM public.display_movements m
   WHERE m.movement_type='sale' AND m.reference_type IS DISTINCT FROM 'delight_reserve'
-   AND m.created_at>(SELECT c.recorded_at FROM public.display_day_closings c
-                      WHERE c.business_day=p_business_day AND c.revision=1)) THEN
+   AND m.created_at>v_closing.recorded_at) THEN
   RAISE EXCEPTION 'display_bootstrap_stale' USING ERRCODE='P0001',
-   HINT='Count the display again after the last sale, then activate'; END IF;
+   HINT='Correct the day count (owner correction) after the last sale, then activate'; END IF;
  FOR v_line IN SELECT i.product_id,i.remaining_qty FROM public.display_day_closing_items i
   JOIN public.products p ON p.id=i.product_id
   WHERE i.closing_id=v_closing.id AND p.is_display_item AND p.deleted_at IS NULL ORDER BY i.product_id LOOP

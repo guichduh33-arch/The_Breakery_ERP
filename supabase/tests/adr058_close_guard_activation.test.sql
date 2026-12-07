@@ -120,11 +120,31 @@ SELECT ok((SELECT r LIKE '%adr058 close uncounted ('||pg2::text||')%' AND r NOT 
   'A4c le DETAIL nomme le produit non compté à solde non nul, pas celui à solde nul ni les comptés');
 SELECT is((SELECT display_count_blocks_close FROM business_config LIMIT 1), false, 'A4d refus : interrupteur toujours éteint');
 UPDATE products SET display_count_mode='excluded' WHERE id=(SELECT pg2 FROM _a);
--- Amorçage périmé : une vente de vitrine après l'envoi du comptage D.
-SELECT is(pg_temp.probe(format('INSERT INTO display_movements(product_id,movement_type,quantity,reason,created_by,created_at) '
-  ||'VALUES(%L,''sale'',-1,''adr058 late sale'',%L,now()+interval ''1 minute''); SELECT activate_display_count_v1(current_date-1)',
-  (SELECT pg FROM _a),(SELECT op FROM _a))), 'P0001:display_bootstrap_stale',
+-- Amorçage périmé : une vente de vitrine après l'envoi du comptage D. Dans une
+-- transaction, now() est figé : la révision 1 est vieillie de dix minutes
+-- (garde d'immuabilité suspendue le temps du geste, transaction annulée) pour
+-- qu'une vente réelle tombe entre elle et la correction du propriétaire.
+ALTER TABLE public.display_day_closings DISABLE TRIGGER display_day_closings_immutable;
+UPDATE display_day_closings SET recorded_at=now()-interval '10 minutes' WHERE business_day=current_date-1 AND revision=1;
+ALTER TABLE public.display_day_closings ENABLE TRIGGER display_day_closings_immutable;
+INSERT INTO display_movements(product_id,movement_type,quantity,reason,created_by,created_at)
+SELECT pg,'sale',-1,'adr058 late sale',op,now()-interval '5 minutes' FROM _a;
+CREATE TEMP TABLE _stale AS SELECT pg_temp.probe_detail('SELECT activate_display_count_v1(current_date-1)') r;
+SELECT ok((SELECT r LIKE 'P0001:display_bootstrap_stale | %' FROM _stale),
   'A4e vente de vitrine postérieure au comptage : refus display_bootstrap_stale');
+SELECT is(pg_temp.probe('SELECT activate_display_count_v1(current_date-1)'), 'P0001:display_bootstrap_stale',
+  'A4e2 sans correction, le refus persiste (pas de blocage levé par un simple nouvel appel)');
+-- Correction propriétaire du comptage D (révision 2, mêmes restes) : sa date
+-- est postérieure à la vente, l'amorçage redevient à jour.
+SELECT is((correct_display_day_count_v3((SELECT id FROM display_day_closings WHERE business_day=current_date-1 AND revision=1),
+  jsonb_build_array(jsonb_build_object('product_id',pg,'remaining_qty',4),jsonb_build_object('product_id',pg4,'remaining_qty',2)),
+  'Recount after the late sale', gen_random_uuid())->>'revision')::int, 2,
+  'A4e3 correction propriétaire du comptage D : révision 2') FROM _a;
+SELECT is(pg_temp.probe('SELECT activate_display_count_v1(current_date-1)'), 'ok',
+  'A4e4 après la correction, l''activation passe : la date de la dernière révision fait foi');
+SELECT ok((SELECT prosrc LIKE '%HINT=''Correct the day count (owner correction) after the last sale, then activate''%'
+   FROM pg_proc WHERE oid='public.activate_display_count_v1(date)'::regprocedure),
+  'A4e5 le HINT du refus périmé renvoie à la correction propriétaire');
 SELECT is(pg_temp.probe(format('INSERT INTO display_movements(product_id,movement_type,quantity,reason,created_by,created_at,reference_type) '
   ||'VALUES(%L,''sale'',-1,''adr058 late reserve sale'',%L,now()+interval ''1 minute'',''delight_reserve''); '
   ||'SELECT activate_display_count_v1(current_date-1)',
