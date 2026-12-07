@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { rpc: rpcMock } }));
 const emitPosEventMock = vi.hoisted(() => vi.fn());
 vi.mock('@/features/audit/emitPosEvent', () => ({ emitPosEvent: emitPosEventMock }));
 
-import { replayOfflineOutbox } from '../offlineReplay';
+import { replayOfflineOutbox, isDefinitiveReplayCode } from '../offlineReplay';
 import { enqueueIntent, getPendingIntents } from '../offlineOutbox';
 import { useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
@@ -44,6 +44,17 @@ async function seedFireAndPay(): Promise<void> {
     payment: { method: 'cash', amount: 40000, cash_received: 50000, change_given: 10000 },
   });
 }
+
+// ADR-058 / ADR-018 : une réserve Delight vide ne met jamais une vente déjà
+// encaissée en quarantaine ; P0017 reste transitoire au rejeu.
+describe('isDefinitiveReplayCode', () => {
+  it('keeps P0017 (delight_reserve_exhausted) transient', () => {
+    expect(isDefinitiveReplayCode('P0017')).toBe(false);
+  });
+  it('still treats a business-rule rejection as definitive', () => {
+    expect(isDefinitiveReplayCode('P0011')).toBe(true);
+  });
+});
 
 describe('replayOfflineOutbox', () => {
   it.each(['locked', 'cloud', 'auth', 'validated'])('preserves intents when %s blocks before replay', async (gate) => {

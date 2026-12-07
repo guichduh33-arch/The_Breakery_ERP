@@ -53,6 +53,11 @@ const DEFINITIVE_ERROR_CODES: ReadonlySet<string> = new Set([
   // encaissée ne doit pas partir en quarantaine pour une réserve vide.
 ]);
 
+/** Vrai si ce code d'erreur met l'intent rejoué en quarantaine durable. */
+export function isDefinitiveReplayCode(code: string | null | undefined): boolean {
+  return DEFINITIVE_ERROR_CODES.has(code ?? '');
+}
+
 function errorCodeOf(err: unknown): string | null {
   const details = (err as { details?: { code?: string } } | null)?.details;
   return details?.code ?? null;
@@ -274,7 +279,7 @@ export async function replayOfflineOutbox(): Promise<ReplayResult> {
         // pas est un signal comptable — jamais silencieux (A4).
         emitPaymentFailure(intent, message);
 
-        if (!DEFINITIVE_ERROR_CODES.has(code ?? '')) {
+        if (!isDefinitiveReplayCode(code)) {
           // Échec transitoire (ADR-018 D1) : le drain s'arrête, l'ordre de la
           // file est préservé, on retentera au prochain déclencheur.
           logger.warn('offline_replay.aborted', {

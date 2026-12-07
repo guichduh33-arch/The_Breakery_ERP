@@ -106,8 +106,15 @@ describe('End-of-day display observations', () => {
     expect(submissions).toHaveLength(2);
     expect(submissions[1]?.[1]).toEqual(original);
   });
-  it('corrects remaining counts by revision without resubmitting waste', async () => {
+  it('hides the correction from the cashier who recorded the count (ADR-058 decision 4)', async () => {
     api.recorded = savedRecord();
+    mount();
+    await waitFor(() => expect(api.rpc).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Correct remaining counts' })).toBeNull();
+  });
+  it('lets the owner correct remaining counts by revision without resubmitting waste', async () => {
+    api.recorded = savedRecord();
+    useAuthStore.setState({ user: { ...useAuthStore.getState().user!, role_code: 'SUPER_ADMIN' } });
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Correct remaining counts' }));
     expect(screen.getByLabelText('Waste — Croissant')).toBeDisabled();
