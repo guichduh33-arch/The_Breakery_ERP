@@ -51,9 +51,11 @@ export default function POSStockView(): JSX.Element {
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [enabledCategories, setEnabledCategories] = useState<Set<string> | null>(null);
+  // Liste par défaut (demande de Mamat, 2026-12-07) : une ligne par produit se
+  // lit et se remplit plus vite. Les cartes restent au choix du poste.
   const [viewMode, setViewMode] = useState<'card' | 'list'>(() => {
-    if (typeof window === 'undefined') return 'card';
-    return window.localStorage.getItem(STOCK_VIEW_KEY) === 'list' ? 'list' : 'card';
+    if (typeof window === 'undefined') return 'list';
+    return window.localStorage.getItem(STOCK_VIEW_KEY) === 'card' ? 'card' : 'list';
   });
 
   function changeView(next: 'card' | 'list'): void {

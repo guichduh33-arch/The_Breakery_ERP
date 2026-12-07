@@ -102,22 +102,24 @@ export function BlindDisplayCountModal({ businessDay, onClose }: { businessDay: 
               onSubmit={submitRemarks} />
           )}
           {!loading && result === null && recorded === null && (
-            <form id="blind-display-count" onSubmit={(event) => { void submitCount(event); }} className="space-y-3">
+            // Une ligne par produit : nom à gauche, case à droite, la suivante juste dessous.
+            <form id="blind-display-count" onSubmit={(event) => { void submitCount(event); }}
+              className="divide-y divide-border-subtle rounded-md border border-border-subtle">
               {rows.map((row) => {
                 const optional = row.display_count_mode === 'optional';
                 return (
-                  <section key={row.id} className="grid gap-2 rounded-md border border-border-subtle p-4 sm:grid-cols-2 sm:items-end">
-                    <div className="space-y-1">
-                      <h3 className="font-semibold">{row.name} <span className="text-sm font-normal text-text-secondary">({row.unit})</span></h3>
-                      {optional && <p className="text-xs text-text-secondary">Optional — leave empty if not counted tonight. Declare pieces older than 72 h as waste with the Waste action.</p>}
-                      {row.display_day_end_rule === 'freeze' && <p className="text-xs text-text-secondary">Put in the freezer: every piece counted here goes to the freezer.</p>}
-                    </div>
-                    <label className="space-y-1 text-sm">{optional ? 'Pieces present (optional)' : 'Pieces present'} — {row.name}
-                      <Input type="number" inputMode="decimal" data-vkp="numeric" min="0" step="0.001" required={!optional}
-                        value={values[row.id] ?? ''} disabled={busy}
-                        onChange={(event) => setValues((previous) => ({ ...previous, [row.id]: event.target.value }))} />
-                    </label>
-                  </section>
+                  <label key={row.id} className="flex items-center gap-4 px-4 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-base font-semibold">{row.name} <span className="text-sm font-normal text-text-secondary">({row.unit})</span></span>
+                      {optional && <span className="block text-xs text-text-secondary">Optional — leave empty if not counted tonight. Declare pieces older than 72 h as waste with the Waste action.</span>}
+                      {row.display_day_end_rule === 'freeze' && <span className="block text-xs text-text-secondary">Put in the freezer: every piece counted here goes to the freezer.</span>}
+                    </span>
+                    <Input aria-label={`${optional ? 'Pieces present (optional)' : 'Pieces present'} — ${row.name}`} type="number" inputMode="decimal" data-vkp="numeric" min="0" step="0.001" required={!optional}
+                      placeholder={optional ? 'Optional' : undefined}
+                      className="h-touch-comfy w-28 shrink-0 text-center text-xl font-semibold tabular-nums"
+                      value={values[row.id] ?? ''} disabled={busy}
+                      onChange={(event) => setValues((previous) => ({ ...previous, [row.id]: event.target.value }))} />
+                  </label>
                 );
               })}
               {rows.length === 0 && !products.isError && <p role="status">No display product to count.</p>}
