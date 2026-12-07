@@ -93,14 +93,14 @@ SELECT ok(NOT has_function_privilege('anon','public._stock_inventory_mapping_key
 SELECT isnt(pg_temp.code('SALE_COGS'), NULL, 'the cost-of-sales mapping resolves to an active account');
 
 -- Vente : par le helper réel du chemin de caisse.
-SELECT public._record_sale_stock_v1((SELECT id FROM _ids WHERE label='raw'), 2,
+SELECT public._record_sale_stock_v2((SELECT id FROM _ids WHERE label='raw'), 2,
   (SELECT id FROM _ids WHERE label='order_raw'), (SELECT id FROM _ids WHERE label='profile'), 'pgTAP sale');
 INSERT INTO _ids SELECT 'sale_raw', id FROM public.stock_movements
   WHERE reference_id = (SELECT id FROM _ids WHERE label='order_raw') AND movement_type='sale';
 SELECT is(pg_temp.sig('sale_raw'), pg_temp.expect('SALE_COGS','INVENTORY_RAW_MATERIAL',2000),
   'sale of a purchased article: DR cost of sales / CR raw materials');
 
-SELECT public._record_sale_stock_v1((SELECT id FROM _ids WHERE label='fin'), 2,
+SELECT public._record_sale_stock_v2((SELECT id FROM _ids WHERE label='fin'), 2,
   (SELECT id FROM _ids WHERE label='order_fin'), (SELECT id FROM _ids WHERE label='profile'), 'pgTAP sale');
 INSERT INTO _ids SELECT 'sale_fin', id FROM public.stock_movements
   WHERE reference_id = (SELECT id FROM _ids WHERE label='order_fin') AND movement_type='sale';

@@ -16,8 +16,8 @@ SELECT unt, 'S111-UNT-' || left(unt::text, 8), 's1-11 untracked', cat, 1000, 5, 
 
 -- Vente.
 DO $$ DECLARE r record; BEGIN SELECT * INTO r FROM _ids;
-  PERFORM _record_sale_stock_v1(r.trk, 3, r.ord, r.prof, 's', p_allow_negative := false);
-  PERFORM _record_sale_stock_v1(r.unt, 3, r.ord, r.prof, 's', p_allow_negative := false);
+  PERFORM _record_sale_stock_v2(r.trk, 3, r.ord, r.prof, 's', p_allow_negative := false);
+  PERFORM _record_sale_stock_v2(r.unt, 3, r.ord, r.prof, 's', p_allow_negative := false);
 END $$;
 
 SELECT is((SELECT current_stock FROM products WHERE id = (SELECT trk FROM _ids)), 7::numeric,
@@ -30,7 +30,7 @@ SELECT is((SELECT count(*)::int FROM stock_movements
 
 -- Un produit non suivi se vend au-delà de son compteur, même sans stock négatif autorisé.
 SELECT lives_ok(
-  format($q$SELECT _record_sale_stock_v1(%L::uuid, 50, %L::uuid, %L::uuid, 's', p_allow_negative := false)$q$,
+  format($q$SELECT _record_sale_stock_v2(%L::uuid, 50, %L::uuid, %L::uuid, 's', p_allow_negative := false)$q$,
          (SELECT unt FROM _ids), (SELECT ord FROM _ids), (SELECT prof FROM _ids)),
   'produit non suivi : aucune garde de solde');
 SELECT is((SELECT current_stock FROM products WHERE id = (SELECT unt FROM _ids)), 5::numeric,
@@ -55,7 +55,7 @@ SELECT is((SELECT current_stock FROM products WHERE id = (SELECT unt FROM _ids))
 
 -- Le produit suivi garde sa garde de solde.
 SELECT throws_ok(
-  format($q$SELECT _record_sale_stock_v1(%L::uuid, 100, %L::uuid, %L::uuid, 's', p_allow_negative := false)$q$,
+  format($q$SELECT _record_sale_stock_v2(%L::uuid, 100, %L::uuid, %L::uuid, 's', p_allow_negative := false)$q$,
          (SELECT trk FROM _ids), (SELECT ord FROM _ids), (SELECT prof FROM _ids)),
   'P0002', NULL, 'produit suivi, stock insuffisant, stock négatif interdit : refus');
 

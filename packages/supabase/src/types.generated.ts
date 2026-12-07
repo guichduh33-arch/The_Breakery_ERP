@@ -191,6 +191,71 @@ export type Database = {
           },
         ]
       }
+      display_delight_reserve: {
+        Row: {
+          business_day: string
+          created_at: string
+          id: string
+          product_id: string
+          quantity_expired: number
+          quantity_in: number
+          quantity_sold: number
+          source_closing_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          business_day: string
+          created_at?: string
+          id?: string
+          product_id: string
+          quantity_expired?: number
+          quantity_in?: number
+          quantity_sold?: number
+          source_closing_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_day?: string
+          created_at?: string
+          id?: string
+          product_id?: string
+          quantity_expired?: number
+          quantity_in?: number
+          quantity_sold?: number
+          source_closing_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "display_delight_reserve_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "mv_stock_variance"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_delight_reserve_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_delight_reserve_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "view_recipe_products"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_delight_reserve_source_closing_id_fkey"
+            columns: ["source_closing_id"]
+            isOneToOne: false
+            referencedRelation: "display_day_closings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_print_templates: {
         Row: {
           business_name: string
@@ -6007,9 +6072,14 @@ export type Database = {
           deleted_at: string | null
           description: string | null
           dispatch_stations: string[] | null
+          display_count_mode: Database["public"]["Enums"]["display_count_mode"]
+          display_day_end_rule: Database["public"]["Enums"]["display_day_end_rule"]
+          display_feed: Database["public"]["Enums"]["display_feed"]
+          display_max_age_hours: number | null
           id: string
           image_url: string | null
           is_active: boolean
+          is_delight_combo: boolean
           is_display_item: boolean
           is_favorite: boolean
           is_semi_finished: boolean
@@ -6044,9 +6114,14 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           dispatch_stations?: string[] | null
+          display_count_mode?: Database["public"]["Enums"]["display_count_mode"]
+          display_day_end_rule?: Database["public"]["Enums"]["display_day_end_rule"]
+          display_feed?: Database["public"]["Enums"]["display_feed"]
+          display_max_age_hours?: number | null
           id?: string
           image_url?: string | null
           is_active?: boolean
+          is_delight_combo?: boolean
           is_display_item?: boolean
           is_favorite?: boolean
           is_semi_finished?: boolean
@@ -6081,9 +6156,14 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           dispatch_stations?: string[] | null
+          display_count_mode?: Database["public"]["Enums"]["display_count_mode"]
+          display_day_end_rule?: Database["public"]["Enums"]["display_day_end_rule"]
+          display_feed?: Database["public"]["Enums"]["display_feed"]
+          display_max_age_hours?: number | null
           id?: string
           image_url?: string | null
           is_active?: boolean
+          is_delight_combo?: boolean
           is_display_item?: boolean
           is_favorite?: boolean
           is_semi_finished?: boolean
@@ -8196,6 +8276,15 @@ export type Database = {
         }
         Returns: Json
       }
+      add_display_stock_v5: {
+        Args: {
+          p_idempotency_key?: string
+          p_product_id: string
+          p_quantity: number
+          p_reason?: string
+        }
+        Returns: Json
+      }
       add_opname_item_v4: {
         Args: { p_count_id: string; p_notes?: string; p_product_id: string }
         Returns: Json
@@ -8424,6 +8513,10 @@ export type Database = {
       get_dashboard_action_queue_v4: { Args: never; Returns: Json }
       get_dashboard_open_orders_v4: { Args: never; Returns: Json }
       get_dashboard_overview_v9: { Args: never; Returns: Json }
+      get_delight_reserve_availability_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_discounts_loyalty_v3: {
         Args: { p_end_date: string; p_start_date: string }
         Returns: Json
@@ -8928,6 +9021,15 @@ export type Database = {
         }
         Returns: Json
       }
+      return_display_to_kitchen_v5: {
+        Args: {
+          p_idempotency_key?: string
+          p_product_id: string
+          p_quantity: number
+          p_reason?: string
+        }
+        Returns: Json
+      }
       reverse_manual_je_v1: {
         Args: {
           p_idempotency_key: string
@@ -8938,6 +9040,10 @@ export type Database = {
         Returns: Json
       }
       revert_production_v5: {
+        Args: { p_production_id: string; p_reason: string }
+        Returns: Json
+      }
+      revert_production_v6: {
         Args: { p_production_id: string; p_reason: string }
         Returns: Json
       }
@@ -9001,6 +9107,17 @@ export type Database = {
         }
         Returns: Json
       }
+      submit_stock_declaration_v4: {
+        Args: {
+          p_idempotency_key: string
+          p_operation: string
+          p_product_id: string
+          p_quantity: number
+          p_reason: string
+          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
+        }
+        Returns: Json
+      }
       undo_shift_close_v2: {
         Args: { p_manager_pin: string; p_reason?: string; p_session_id: string }
         Returns: Json
@@ -9043,6 +9160,16 @@ export type Database = {
         Returns: Json
       }
       waste_display_stock_v5: {
+        Args: {
+          p_idempotency_key?: string
+          p_note?: string
+          p_product_id: string
+          p_quantity: number
+          p_waste_reason: Database["public"]["Enums"]["waste_reason"]
+        }
+        Returns: Json
+      }
+      waste_display_stock_v6: {
         Args: {
           p_idempotency_key?: string
           p_note?: string
@@ -9150,6 +9277,10 @@ export type Database = {
       _current_profile_id: { Args: never; Returns: string }
       _currtest: { Args: never; Returns: number }
       _db_privs: { Args: never; Returns: unknown[] }
+      _delight_sale_source_v1: {
+        Args: { p_combo_id: string; p_component_id: string }
+        Returns: string
+      }
       _emit_expense_je: { Args: { p_expense_id: string }; Returns: string }
       _emit_shift_cash_transfer_v1: {
         Args: {
@@ -9345,11 +9476,13 @@ export type Database = {
         }
         Returns: Json
       }
-      _record_sale_stock_v1: {
+      _record_sale_stock_v2: {
         Args: {
           p_allow_negative?: boolean
           p_created_by: string
+          p_display_source?: string
           p_movement_type?: Database["public"]["Enums"]["movement_type"]
+          p_offline_replay?: boolean
           p_product_id: string
           p_quantity: number
           p_reason: string
@@ -11733,12 +11866,19 @@ export type Database = {
       cash_flow_section: "operating" | "investing" | "financing" | "none"
       customer_type: "retail" | "b2b"
       discount_template_type: "percentage" | "fixed_amount"
+      display_count_mode: "required" | "optional" | "excluded"
+      display_day_end_rule: "keep" | "discard" | "freeze" | "delight_reserve"
+      display_feed: "production" | "manual"
       display_movement_type:
         | "stock_in"
         | "sale"
         | "return_to_kitchen"
         | "waste"
         | "adjustment"
+        | "production_in"
+        | "count_adjustment"
+        | "freeze"
+        | "reserve_transfer"
       fixed_asset_depreciation_status: "posted" | "refused"
       fixed_asset_disposal_reason: "sale" | "breakage" | "scrap"
       fixed_asset_origin: "expense" | "opening"
@@ -11982,12 +12122,19 @@ export const Constants = {
       cash_flow_section: ["operating", "investing", "financing", "none"],
       customer_type: ["retail", "b2b"],
       discount_template_type: ["percentage", "fixed_amount"],
+      display_count_mode: ["required", "optional", "excluded"],
+      display_day_end_rule: ["keep", "discard", "freeze", "delight_reserve"],
+      display_feed: ["production", "manual"],
       display_movement_type: [
         "stock_in",
         "sale",
         "return_to_kitchen",
         "waste",
         "adjustment",
+        "production_in",
+        "count_adjustment",
+        "freeze",
+        "reserve_transfer",
       ],
       fixed_asset_depreciation_status: ["posted", "refused"],
       fixed_asset_disposal_reason: ["sale", "breakage", "scrap"],

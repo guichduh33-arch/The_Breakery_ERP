@@ -217,8 +217,10 @@ BEGIN
   refused:=false;
   BEGIN PERFORM public.complete_order_with_payment_v33(shift,'take_out',payload,payment,gen_random_uuid(),p_promotions:=chosen);
   EXCEPTION WHEN SQLSTATE 'P0002' THEN refused:=true; END;
-  INSERT INTO gift_checks VALUES('insufficient display gift stock rolls back the entire sale',
-    refused AND (SELECT count(*)=before_count FROM public.orders));
+  -- ADR-058 décision 3 : une vitrine vide ne refuse plus la vente ; elle devient négative.
+  INSERT INTO gift_checks VALUES('empty display no longer refuses the gift sale (ADR-058)',
+    NOT refused AND (SELECT count(*)>before_count FROM public.orders)
+      AND (SELECT quantity<0 FROM public.display_stock WHERE product_id=gift_product));
   INSERT INTO gift_checks VALUES('internal gift builder cannot be called by clients',
     NOT has_function_privilege('anon','public._payment_gift_items_v1(jsonb,jsonb)','EXECUTE')
       AND NOT has_function_privilege('authenticated','public._payment_gift_items_v1(jsonb,jsonb)','EXECUTE')
