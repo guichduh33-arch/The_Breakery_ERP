@@ -84,6 +84,12 @@ en production à la livraison, après un relevé des noms en lecture seule.
 | Catégories Panini et Individual Pastries, Croque-Monsieur, Meat Quiche, Vegetarian Quiche | `keep` | 78 | `production` | `required` |
 | Tout produit dont le nom contient « bun » | inchangée | — | inchangée | `excluded` |
 
+**Croffle (ADR-059).** La migration d'état initial le range encore en
+`delight_reserve`. Une migration suivante,
+`20261207000020_adr059_croffle_from_croissant.sql`, le met hors vitrine et en
+`excluded` : chaque Croffle vendu, seul ou en Morning Delight, retire un
+Croissant de la vitrine par sa recette.
+
 La fonction de choix de base par SKU disparaît (section 6.2).
 
 ## 3. Mouvements de vitrine

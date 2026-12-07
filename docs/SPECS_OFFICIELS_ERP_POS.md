@@ -561,6 +561,13 @@ de vitrine a une règle de fin de journée, et les invendus désignés forment u
 de Mamat du 2026-12-07).
 **À LIVRER** — La règle ci-dessus.
 
+**RÈGLE** — Le Croffle n'est pas un produit de vitrine. Chaque Croffle vendu,
+seul ou dans un Morning Delight, retire un Croissant de la vitrine. Les ventes
+de Croissant salés en retirent un aussi ; celles de Croissant Almond n'en
+retirent pas ([ADR-059](adr/059-croffle-retire-un-croissant-de-la-vitrine.md),
+décision de Mamat du 2026-12-07).
+**À LIVRER** — La règle ci-dessus.
+
 ### 8.4 Inventaire tournant
 
 **FAIT** — Le comptage est à l'aveugle. L'attendu est figé **à l'ajout de la
