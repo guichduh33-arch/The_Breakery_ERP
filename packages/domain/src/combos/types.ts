@@ -24,6 +24,12 @@ export interface ComboOption {
    * Absent or empty for a component without modifiers.
    */
   component_modifier_groups?: ModifierGroup[];
+  /**
+   * Pièces encore vendables du composant, quand le serveur refusera la vente
+   * au-delà (article de vitrine : compteur `display_stock`). Absent ou null =
+   * aucune limite connue côté client ; la décision reste au serveur.
+   */
+  stock_left?: number | null;
 }
 
 /** A group of options within a combo (e.g. "Choose a drink"). */

@@ -50,6 +50,10 @@ vi.mock('@/lib/supabase', () => ({
   supabaseUrl: 'http://localhost:54321',
 }));
 
+// Stock vitrine des composants : sans limite connue dans ce test.
+vi.mock('@/features/combos/hooks/useComboComponentStock', () => ({
+  useComboComponentStock: () => ({ stock: null, pending: false }),
+}));
 vi.mock('@/features/combos/hooks/useComboConfig', () => ({
   useComboConfig: () => ({
     data: {
