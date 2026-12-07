@@ -26,6 +26,26 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 6 décembre 2026, soir — contre-passation bancaire (#832, ADR-057) en production côté base et back-office `49b2ad0e`
+
+Relevé du 6 décembre 2026, UTC+8. Base de production, base de dev et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK.
+Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : rendre en production la ligne de relevé tenue par l'écriture
+`JE-20261027-0238` (frais de 99 900 posté à tort), puis permettre l'arrondi
+de Rp 100 refusé par `bank_line_unavailable_for_posting`.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `49b2ad0e` | `ci.yml` run `47649434089` (push) vert. `pgtap-pr.yml` run `47651978137` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | Les fonctions appelées par la migration (`_bank_actor`, `_bank_audit`, `_bank_gl_effective`, `_bank_remember`, `_bank_replay`, `_bank_source_integrity`, `create_manual_je_v2`, `has_permission`) et les autres fonctions `bank_reconciliation_*` : même corps (`md5`, sans CR) et mêmes droits qu'en dev. Contrainte `bank_reconciliation_matches_check` dans sa forme d'avant la migration | La première migration additive a été appliquée avant le lancement de pgTAP sur `49b2ad0e` ; pgTAP était vert sur la PR |
+| Migrations additives | `20261206000001_bank_reconciliation_reverse_entry` appliquée sans ses deux `DROP FUNCTION`, en deux morceaux avec `SET LOCAL lock_timeout = '5s'` : `20261206205510` `bank_reconciliation_reverse_entry_additive_1` (colonnes, contraintes, `bank_reconciliation_finalize_v5`) et `20261206214051` `bank_reconciliation_reverse_entry_additive_2` (`bank_reconciliation_unmatch_v2`, `bank_reconciliation_reverse_entry_v1`). Après : corps (`md5`, sans CR) et droits des trois fonctions, colonnes de `bank_reconciliation_entries` et contraintes des deux tables égaux au dev ; `anon` sans `EXECUTE` | — |
+| Publication | `production-backoffice.yml`, run `47656438936`, approuvé par Mamat, job `publish` vert à 14 h 38 UTC | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-CY-HACxH.js`. Sur 367 fichiers JS parcourus : `bank_reconciliation_finalize_v5`, `bank_reconciliation_unmatch_v2` et `bank_reconciliation_reverse_entry_v1` citées, ni `finalize_v4` ni `unmatch_v1`. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Retrait | Avant : aucune fonction de la base et aucun fichier de `supabase/functions`, `apps` ou `packages` hors tests ne citaient les anciennes versions. Retrait appliqué sous `20261206224045` (`bank_reconciliation_reverse_entry_retire`) : `bank_reconciliation_finalize_v4` et `bank_reconciliation_unmatch_v1` supprimées. Après : la famille `bank_reconciliation_*` de production porte les mêmes treize fonctions que le dev | — |
+| Écriture à contre-passer | Lecture seule : entrée bancaire `c19f2154` (`net_fee`, 99 900), écriture `JE-20261027-0238` comptabilisée et non contre-passée, relevé du 1er au 31 octobre 2026 en brouillon, aucune association active sur sa ligne banque. Aucun relevé finalisé ne couvre le jour du relevé ; une période comptable ouverte le couvre | La contre-passation et l'arrondi restent à faire par Mamat, avec son PIN |
+
 ## Complément du 6 décembre 2026, 15 h 30 — antifraude (#824 à #829) et tablette (#818) en production côté base et back-office `786c915c` ; caisse non installée
 
 Relevé du 6 décembre 2026, de 10 h 50 à 15 h 30, UTC+8. Base de production,

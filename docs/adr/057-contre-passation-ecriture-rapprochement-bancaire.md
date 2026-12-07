@@ -71,7 +71,11 @@ Aucun geste ne permettait de compenser le frais et de rendre la ligne.
 
 ## Bilan factuel
 
-Relevé du 2026-12-06, sur la base de développement seulement. Migration
+Relevé du 2026-12-06. Migration
 `20261206000001_bank_reconciliation_reverse_entry.sql` appliquée en dev. Test
-pgTAP `bank_reconciliation_reverse_entry.test.sql` exécuté sur dev : 26 sur 26.
-Rien n'est publié en production à cette date.
+pgTAP `bank_reconciliation_reverse_entry.test.sql` exécuté sur dev : 30 sur 30.
+Fusion par la PR #832 (`49b2ad0e`). En production le même jour, côté base et
+back-office : migration appliquée en deux parties additives, back-office publié,
+puis anciennes versions retirées. Détail et preuves :
+[état des environnements](../runbooks/etat-environnements.md). La
+contre-passation de `JE-20261027-0238` n'est pas faite à cette date.
