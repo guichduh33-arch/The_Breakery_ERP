@@ -8668,6 +8668,10 @@ export type Database = {
         Args: { p_business_day: string }
         Returns: Json
       }
+      get_display_day_review_v1: {
+        Args: { p_business_day: string }
+        Returns: Json
+      }
       get_display_stock_activity_v4: { Args: never; Returns: Json }
       get_general_ledger_v5: {
         Args: {
@@ -9216,6 +9220,10 @@ export type Database = {
           total: number
         }[]
       }
+      set_delight_combo_v1: {
+        Args: { p_combo_id: string; p_is_delight: boolean }
+        Returns: Json
+      }
       set_kot_copies_waiter_v1: {
         Args: { p_copies: number }
         Returns: undefined
@@ -9230,6 +9238,16 @@ export type Database = {
       }
       set_product_base_unit_v4: {
         Args: { p_new_unit: string; p_product_id: string }
+        Returns: Json
+      }
+      set_product_display_settings_v1: {
+        Args: {
+          p_count_mode: Database["public"]["Enums"]["display_count_mode"]
+          p_day_end_rule: Database["public"]["Enums"]["display_day_end_rule"]
+          p_feed: Database["public"]["Enums"]["display_feed"]
+          p_max_age_hours: number
+          p_product_id: string
+        }
         Returns: Json
       }
       submit_display_day_closing_v2: {
