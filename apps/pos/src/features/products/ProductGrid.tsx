@@ -31,6 +31,8 @@ import { ProductCard } from './ProductCard';
 import { useProducts } from './hooks/useProducts';
 import { useCategories } from './hooks/useCategories';
 import { usePrefetchProductModifiers } from './hooks/usePrefetchProductModifiers';
+import { lowStockText, productUnavailableLabel } from './productAvailability';
+import { useSaleQueryEnabled } from '@/features/lan/hooks/useSaleQueryEnabled';
 
 export interface ProductGridProps {
   selectedSlug: string | null;
@@ -43,6 +45,8 @@ const EMPTY_ITEMS: never[] = [];
 export function ProductGrid({ selectedSlug, onSelect }: ProductGridProps): JSX.Element {
   const { data: products = [], isLoading, isError, refetch } = useProducts();
   const { data: categories = [] } = useCategories();
+  // ADR-058 — la réserve Delight se lit en ligne seulement.
+  const cloudOnline = useSaleQueryEnabled();
   // Stable empty fallback so a partially-mocked store (tests) can't crash here
   // and the selector never returns a fresh array identity.
   const cartItems = useCartStore((s) => s.cart?.items ?? EMPTY_ITEMS);
@@ -162,16 +166,12 @@ export function ProductGrid({ selectedSlug, onSelect }: ProductGridProps): JSX.E
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3">
             {filtered.map((p) => {
-              // S43 (P1-1) — sold-out is derived in useProducts via the domain
-              // isSellable rule (track_inventory + display_stock-first).
-              const soldOut = p.is_sellable === false;
-              const disabled = soldOut;
-              const overlayLabel = soldOut ? 'Sold out' : null;
+              // ADR-058 — domaine isSellable (vitrine toujours vendable) ; le
+              // combo Delight n'est proposé qu'en ligne.
+              const overlayLabel = productUnavailableLabel(p, cloudOnline);
+              const disabled = overlayLabel !== null;
               // Low-stock heuristic — current_stock > 0 && <= 3 (matches ref 06 "LOW STOCK · 2 LEFT").
-              const lowStockLabel =
-                !disabled && p.current_stock !== null && p.current_stock > 0 && p.current_stock <= 3
-                  ? `Low stock · ${p.current_stock} left`
-                  : null;
+              const lowStockLabel = disabled ? null : lowStockText(p);
 
               return (
                 <ProductCard

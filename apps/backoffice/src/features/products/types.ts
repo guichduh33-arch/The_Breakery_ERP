@@ -8,6 +8,7 @@
 // `useProducts` / `useProductDetail`.
 
 import type { Product } from '@breakery/domain';
+import type { ProductDisplaySettings } from './displaySettings.js';
 
 export type ProductTypeFilter = 'all' | 'finished' | 'semi-finished' | 'raw' | 'combo';
 
@@ -54,6 +55,11 @@ export interface ProductRow extends Omit<Product, 'current_stock'> {
   // Spec B-1 Ph2 — per-product dispatch override. NULL = inherit from category.
   // Non-null = explicit list ⊆ {kitchen,barista,display} (CHECK on DB side).
   dispatch_stations: readonly string[] | null;
+  // ADR-058 — réglages de vitrine (règle de fin de journée, durée maximale,
+  // alimentation, place au comptage). Optionnel : seul le hook détail
+  // (useProductDetail) les lit ; ils s'écrivent par
+  // set_product_display_settings_v1, jamais par update_product.
+  display_settings?: ProductDisplaySettings;
 }
 
 export interface CategoryOption {

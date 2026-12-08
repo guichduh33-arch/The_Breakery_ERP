@@ -1,6 +1,6 @@
 # ADR-004 — Pas de gestion de péremption/expiration ni de FIFO stock
 
-> **Date :** 2026-07-04 · **Statut : ACTÉ** (décision propriétaire, session remise à plat)
+> **Date :** 2026-07-04 · **Statut : ACTÉ** (décision propriétaire, session remise à plat) · **Partiellement remplacé par [ADR-058](058-comptage-vitrine-cloture-et-reserve-delight.md) pour la vitrine seulement** (durée maximale de présence en vitrine) ; reste la règle du stock général.
 
 ## Décision
 The Breakery n'utilisera **ni dates de péremption, ni expiration automatique, ni consommation FIFO du stock**. Le modèle retenu — définitif, pas transitoire — est le **suivi en quantité globale par produit**, la péremption étant gérée opérationnellement par **déclaration de perte** (`waste_stock_v1`, raison `Expired`).

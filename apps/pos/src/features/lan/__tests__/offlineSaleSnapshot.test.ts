@@ -177,4 +177,15 @@ describe('sale snapshot', () => {
     expect(validSaleData(['pos-product-variants', 'parent'], [{ ...variant, ...invalid }])).toBe(false);
     expect(validSaleData(['pos-product-variants', 'parent'], [variant])).toBe(true);
   });
+  it('ADR-058 — accepts the display and Delight flags, absent or boolean, and refuses other shapes', () => {
+    const item = { ...product, id: 'p', category_id: 'c', product_type: 'combo' };
+    expect(validSaleData(['products'], [item])).toBe(true);
+    expect(validSaleData(['products'], [{ ...item, is_display_item: true, is_delight_combo: true }])).toBe(true);
+    expect(validSaleData(['products'], [{ ...item, is_display_item: 'true' }])).toBe(false);
+    expect(validSaleData(['products'], [{ ...item, is_delight_combo: 1 }])).toBe(false);
+    const variant = { id: 'v', name: 'Large', retail_price: 40000, variant_label: 'Large', variant_axis: 'size',
+      variant_sort_order: 0, is_active: true, current_stock: null, deduct_stock: true };
+    expect(validSaleData(['pos-product-variants', 'parent'], [{ ...variant, is_display_item: true }])).toBe(true);
+    expect(validSaleData(['pos-product-variants', 'parent'], [{ ...variant, is_display_item: null }])).toBe(false);
+  });
 });

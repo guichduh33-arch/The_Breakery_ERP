@@ -210,7 +210,7 @@ BEGIN
       FROM products WHERE id = v_product_id;
 
     IF v_line_track THEN
-      PERFORM _record_sale_stock_v1(
+      PERFORM _record_sale_stock_v2(
         p_product_id     := v_product_id,
         p_quantity       := v_quantity,
         p_reference_id   := v_order_id,
@@ -221,7 +221,7 @@ BEGIN
       );
     ELSIF v_line_deduct THEN
       FOR v_cons IN SELECT * FROM _resolve_recipe_consumption_legacy_v1(v_product_id, v_quantity) LOOP
-        PERFORM _record_sale_stock_v1(
+        PERFORM _record_sale_stock_v2(
           p_product_id     := v_cons.product_id,
           p_quantity       := v_cons.qty_base,
           p_reference_id   := v_order_id,

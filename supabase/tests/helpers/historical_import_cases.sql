@@ -141,8 +141,9 @@ UPDATE business_config SET allow_negative_stock=true WHERE id=1;
 UPDATE historical_fixture SET preview=preview_historical_import_v4(payload);
 INSERT INTO historical_tap(result) SELECT ok(preview->'errors' @> '[{"code":"insufficient_display_stock"}]',
  'historical preview cannot bypass empty display even with negative global stock allowed') FROM historical_fixture;
-INSERT INTO historical_tap(result) SELECT throws_ok($q$SELECT _record_sale_stock_v1(product,1,gen_random_uuid(),actor,'Fixture empty display','sale','orders','pcs',true) FROM historical_fixture$q$,
- 'P0002',NULL,'canonical sale helper still refuses empty display with allow_negative true');
+-- ADR-058 décision 3 : le helper de vente ne refuse plus une vitrine vide ; le plan d'import, lui, la refuse encore.
+INSERT INTO historical_tap(result) SELECT lives_ok($q$SELECT _record_sale_stock_v2(product,1,gen_random_uuid(),actor,'Fixture empty display','sale','orders','pcs',true) FROM historical_fixture$q$,
+ 'canonical sale helper sells past an empty display (ADR-058)');
 INSERT INTO historical_tap(result) SELECT throws_ok($q$SELECT apply_historical_import_v5(payload,preview->>'preview_hash',client_key) FROM historical_fixture$q$,
  '22023','historical_import_not_reconciled','empty display cannot be imported by the dedicated RPC');
 UPDATE business_config SET allow_negative_stock=false WHERE id=1;

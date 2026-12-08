@@ -284,7 +284,7 @@ SELECT ok(
 SELECT ok(
   (SELECT prosrc LIKE '%check_fiscal_period_open%' FROM pg_proc p
      JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public' AND p.proname = 'revert_production_v5'),
+    WHERE n.nspname = 'public' AND p.proname = 'revert_production_v6'),
   'T13: ADR-008 D7 — the counter-entries are guarded by check_fiscal_period_open');
 
 DO $chk_gardes$

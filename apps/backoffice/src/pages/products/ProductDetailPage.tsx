@@ -44,6 +44,8 @@ const CostingPanel   = lazy(() => import('@/features/products/components/Costing
 const PurchasePanel  = lazy(() => import('@/features/products/components/PurchasePanel.js').then((m) => ({ default: m.PurchasePanel })));
 const StationsPanel  = lazy(() => import('@/features/products/components/StationsPanel.js').then((m) => ({ default: m.StationsPanel })));
 const HistoryPanel   = lazy(() => import('@/features/products/components/HistoryPanel.js').then((m) => ({ default: m.HistoryPanel })));
+// ADR-058 — réglages de vitrine, enregistrés à part du formulaire général.
+const DisplaySettingsCard = lazy(() => import('@/features/products/components/DisplaySettingsCard.js').then((m) => ({ default: m.DisplaySettingsCard })));
 const RecipeBuilder  = lazy(() => import('@/features/recipes/index.js').then((m) => ({ default: m.RecipeBuilder })));
 
 // ADR-011 §3 — 'modifiers' manquait : un deep-link ?tab=modifiers retombait
@@ -224,6 +226,14 @@ export default function ProductDetailPage(): JSX.Element {
             onChange={handleFieldChange}
             displayStockQty={displayStock.data ?? null}
           />
+        )}
+        {/* ADR-058 — le produit ENREGISTRÉ décide : un interrupteur vitrine
+            basculé mais non sauvé n'ouvre pas des réglages que le serveur
+            refuserait (`not_display_item`). */}
+        {tab === 'general' && p.is_display_item && (
+          <div className="mt-6">
+            <DisplaySettingsCard productId={p.id} settings={p.display_settings} />
+          </div>
         )}
         {tab === 'units'    && <UnitsPanel product={p} />}
         {tab === 'recipe'   && (

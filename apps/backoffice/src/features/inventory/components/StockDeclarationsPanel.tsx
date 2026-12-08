@@ -46,12 +46,15 @@ export function StockDeclarationsPanel() {
     mutationFn: async ({ id, reject }: { id: string; reject: boolean }) => {
       const response = reject
         ? await supabase.rpc('reject_stock_declaration_v1', { p_declaration_id: id, p_reason: reasons[id] ?? '' })
-        : await supabase.rpc('approve_stock_declaration_v4', { p_declaration_id: id });
+        // ADR-058 — la v5 ne refuse plus une vitrine insuffisante (vitrine
+        // négative permise) ; la v4 n'est plus qu'un relais.
+        : await supabase.rpc('approve_stock_declaration_v5', { p_declaration_id: id });
       if (response.error) throw new Error(response.error.message);
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['stock-declarations'] });
-      await qc.invalidateQueries({ queryKey: ['display-day-closing'] });
+      // La revue du comptage montre le statut de ces déclarations.
+      await qc.invalidateQueries({ queryKey: ['display-day-review'] });
       await invalidateStockQueries(qc);
     },
   });

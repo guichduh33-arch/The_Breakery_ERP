@@ -60,6 +60,8 @@ interface ComboRow {
   name: string;
   retail_price: number;
   combo_base_price: number | null;
+  /** ADR-058 — absent d'une réponse ancienne : traité comme faux. */
+  is_delight_combo?: boolean | null;
   combo_groups: GroupRow[] | null;
 }
 
@@ -135,7 +137,7 @@ export function useComboConfig(comboProductId: string): UseQueryResult<ComboDefi
       const { data, error } = await supabase
         .from('products')
         .select(
-          'id, name, retail_price, combo_base_price, ' +
+          'id, name, retail_price, combo_base_price, is_delight_combo, ' +
             'combo_groups ( id, name, group_type, is_required, min_select, max_select, sort_order, ' +
             'combo_group_options ( component_product_id, surcharge, is_default, sort_order, ' +
             'component:products!component_product_id ( name, category_id, is_active, deleted_at ) ) )',
@@ -226,6 +228,8 @@ export function useComboConfig(comboProductId: string): UseQueryResult<ComboDefi
         name: row.name,
         base_price: basePrice,
         groups,
+        // ADR-058 — combo dont les viennoiseries prennent sur la réserve Delight.
+        is_delight_combo: row.is_delight_combo === true,
       };
     },
   });

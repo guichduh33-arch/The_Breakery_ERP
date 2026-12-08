@@ -144,14 +144,17 @@ vi.mock('@/features/combos/hooks/useComboConfig', () => ({
   useComboConfig: (_id: string) => mockQueryResult,
 }));
 
-// Stock vitrine des composants — null = pas de limite connue (défaut).
-const mockStock = vi.hoisted(() => ({
-  stock: null as ReadonlyMap<string, number> | null,
+// ADR-058 — réserve Delight du jour. Le vrai `withDelightAvailability` est
+// conservé : seul le hook de lecture est remplacé.
+const mockDelight = vi.hoisted(() => ({
+  availability: null as ReadonlyMap<string, boolean> | null,
   pending: false,
+  unavailable: false,
 }));
 
-vi.mock('@/features/combos/hooks/useComboComponentStock', () => ({
-  useComboComponentStock: () => mockStock,
+vi.mock('@/features/combos/hooks/useDelightAvailability', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useDelightAvailability: () => mockDelight,
 }));
 
 // DEV-S47-D3-02: import the component STATICALLY at the top (after the mock is
@@ -186,8 +189,9 @@ describe('ComboConfigModal', () => {
     mockQueryResult.isLoading = false;
     mockQueryResult.isSuccess = true;
     mockQueryResult.data = MOCK_DEF;
-    mockStock.stock = null;
-    mockStock.pending = false;
+    mockDelight.availability = null;
+    mockDelight.pending = false;
+    mockDelight.unavailable = false;
   });
 
   // 20s timeout: this is the first test in a heavy module graph (collect ~20s);
@@ -327,9 +331,10 @@ describe('ComboConfigModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('T6: an out-of-stock default is not pre-selected, shown and disabled', () => {
-    // Americano (default of g1) has 0 left in the display; Latte has 2.
-    mockStock.stock = new Map([['prod-amer', 0], ['prod-latte', 2]]);
+  it('T6: Delight combo — a sold-out reserve default is not pre-selected, shown and disabled', () => {
+    // Americano (default of g1) is sold out in the Delight reserve; Latte is available.
+    mockQueryResult.data = { ...MOCK_DEF, is_delight_combo: true };
+    mockDelight.availability = new Map([['prod-amer', false], ['prod-latte', true]]);
     render(
       <ComboConfigModal
         open={true}
@@ -343,8 +348,10 @@ describe('ComboConfigModal', () => {
     const americano = screen.getByRole('radio', { name: /americano/i });
     expect(americano).not.toBeChecked();
     expect(americano).toBeDisabled();
-    expect(screen.getByText(/out of stock/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 left/i)).toBeInTheDocument();
+    expect(screen.getByText(/sold out/i)).toBeInTheDocument();
+    expect(screen.getByText(/^available$/i)).toBeInTheDocument();
+    // Aucune quantité n'est affichée (ADR-058).
+    expect(screen.queryByText(/\d+ left/i)).not.toBeInTheDocument();
     // g1 is required and empty → the sale cannot leave the window.
     expect(screen.getByRole('button', { name: /confirm/i })).toBeDisabled();
 
@@ -352,8 +359,9 @@ describe('ComboConfigModal', () => {
     expect(screen.getByRole('button', { name: /confirm/i })).not.toBeDisabled();
   });
 
-  it('T7: waits for the stock before pre-selecting', () => {
-    mockStock.pending = true;
+  it('T7: Delight combo — waits for the reserve availability before pre-selecting', () => {
+    mockQueryResult.data = { ...MOCK_DEF, is_delight_combo: true };
+    mockDelight.pending = true;
     render(
       <ComboConfigModal
         open={true}
@@ -365,6 +373,39 @@ describe('ComboConfigModal', () => {
     );
     expect(screen.getByText(/loading/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /confirm/i })).not.toBeInTheDocument();
+  });
+
+  it('T8: Delight combo — availability unreadable (offline) blocks Confirm with a clear message', () => {
+    mockQueryResult.data = { ...MOCK_DEF, is_delight_combo: true };
+    mockDelight.unavailable = true;
+    render(
+      <ComboConfigModal
+        open={true}
+        product={{ id: 'prod-combo-001', name: 'Breakfast Set' }}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { wrapper: makeWrapper() },
+    );
+    expect(screen.getByText(/can only be sold online/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /confirm/i })).toBeDisabled();
+  });
+
+  it('T9: ordinary combo — no availability tag, never blocked by the Delight reserve', () => {
+    mockDelight.unavailable = true;
+    render(
+      <ComboConfigModal
+        open={true}
+        product={{ id: 'prod-combo-001', name: 'Breakfast Set' }}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { wrapper: makeWrapper() },
+    );
+    expect(screen.queryByText(/sold out/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^available$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/can only be sold online/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /confirm/i })).not.toBeDisabled();
   });
 
   it('T1: Confirm disabled when required single group has no selection', () => {

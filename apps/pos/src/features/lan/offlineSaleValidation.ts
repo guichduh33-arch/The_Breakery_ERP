@@ -7,6 +7,7 @@ const row = (value: unknown): value is Row => typeof value === 'object' && value
 const number = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const bool = (value: unknown): value is boolean => typeof value === 'boolean';
+const optionalBool = (value: unknown): boolean => value === undefined || bool(value);
 const list = (value: unknown, validate: (item: unknown) => boolean): boolean => Array.isArray(value) && value.every(validate);
 
 function modifiers(value: unknown): boolean {
@@ -24,6 +25,9 @@ function product(value: unknown): boolean {
     && ['finished', 'combo'].includes(String(value.product_type)) && (value.current_stock === null || number(value.current_stock))
     && bool(value.is_active) && bool(value.is_favorite) && bool(value.has_variants)
     && bool(value.is_sellable) && bool(value.track_inventory)
+    // ADR-058 — champs additifs (anciens instantanés sans eux restent lisibles) :
+    // vitrine toujours vendable, combo Delight jamais proposé hors ligne.
+    && optionalBool(value.is_display_item) && optionalBool(value.is_delight_combo)
     && (value.image_url === null || typeof value.image_url === 'string')
     && ['kitchen', 'barista', 'display', 'none'].includes(String(value.dispatch_station));
 }
@@ -34,11 +38,13 @@ function variant(value: unknown): boolean {
     && (value.current_stock === null || number(value.current_stock))
     && (value.is_sellable === undefined || bool(value.is_sellable))
     && (value.track_inventory === undefined || bool(value.track_inventory))
+    && optionalBool(value.is_display_item)
     && (value.display_stock === undefined || value.display_stock === null
       || (row(value.display_stock) && (value.display_stock.quantity === null || number(value.display_stock.quantity))));
 }
 function combo(value: unknown, id: unknown): boolean {
   return row(value) && value.combo_product_id === id && text(value.name) && number(value.base_price) && value.base_price >= 0
+    && optionalBool(value.is_delight_combo)
     && list(value.groups, (group) => row(group) && text(group.id) && text(group.name)
       && ['single', 'multi'].includes(String(group.group_type)) && bool(group.is_required)
       && number(group.min_select) && number(group.max_select) && group.min_select >= 0 && group.max_select >= group.min_select

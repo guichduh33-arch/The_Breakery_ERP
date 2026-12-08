@@ -171,8 +171,10 @@ describe('VariantSelectModal', () => {
   });
 
   const cases: [string, Partial<POSVariantRow>, boolean][] = [
-    ['vitrine empty before global stock', { track_inventory: true, current_stock: 20, display_stock: { quantity: 0 } }, true],
-    ['vitrine available before global stock', { track_inventory: true, current_stock: 0, display_stock: { quantity: 3 } }, false],
+    // ADR-058 — une variante de vitrine est toujours vendable : ni la quantité
+    // de vitrine ni le stock général ne la bloquent, et rien n'est affiché.
+    ['display variant with an empty display', { is_display_item: true, track_inventory: true, current_stock: 0, display_stock: { quantity: 0 } }, false],
+    ['display variant with a masked display', { is_display_item: true, track_inventory: true, current_stock: null, is_sellable: true, display_stock: { quantity: null } }, false],
     ['untracked stock is always available', { track_inventory: false, current_stock: 0, deduct_stock: true, display_stock: { quantity: 0 } }, false],
     ['tracked fallback to global stock', { track_inventory: true, current_stock: 0, deduct_stock: false, display_stock: null }, true],
     ['legacy untracked snapshot', { current_stock: 0, deduct_stock: false }, false],
@@ -193,8 +195,6 @@ describe('VariantSelectModal', () => {
     if (disabled) expect(tile).toBeDisabled(); else expect(tile).toBeEnabled();
     fireEvent.click(tile);
     expect(onPick).toHaveBeenCalledTimes(disabled ? 0 : 1);
-    if ((variant.track_inventory ?? variant.deduct_stock) && variant.display_stock) {
-      expect(tile).toHaveTextContent(`stock ${variant.display_stock.quantity}`);
-    }
+    if (variant.is_display_item) expect(tile).not.toHaveTextContent(/stock/);
   });
 });

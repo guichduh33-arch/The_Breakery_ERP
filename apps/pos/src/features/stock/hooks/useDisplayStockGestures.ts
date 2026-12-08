@@ -78,7 +78,9 @@ export function useDisplayStockGestures(canManage: boolean) {
       const refused = (error instanceof POSReceiveStockError || error instanceof DisplayGestureError) && error.code !== 'unknown';
       if (refused && !a.uncertain) {
         attempts.current.delete(a.product.id);
-        toast.error(error.code === 'insufficient_display_stock' ? 'Not enough display stock. Check the quantity.'
+        // ADR-058 — un produit alimenté par la production refuse la mise en vitrine.
+        toast.error(error.code === 'display_fed_by_production' ? 'This product is filled from production. Record the production instead.'
+          : error.code === 'insufficient_display_stock' ? 'Not enough display stock. Check the quantity.'
           : error.code === 'forbidden' ? 'You do not have permission to manage display stock.'
             : error.code === 'reason_required' || error.code === 'waste_reason_required'
               ? 'Choose a waste reason. "Other" needs a note of at least 3 characters.'

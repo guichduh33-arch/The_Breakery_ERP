@@ -25,11 +25,11 @@ export interface ComboOption {
    */
   component_modifier_groups?: ModifierGroup[];
   /**
-   * Pièces encore vendables du composant, quand le serveur refusera la vente
-   * au-delà (article de vitrine : compteur `display_stock`). Absent ou null =
-   * aucune limite connue côté client ; la décision reste au serveur.
+   * ADR-058 — disponibilité d'une viennoiserie de la réserve Delight, posée
+   * seulement dans un combo Delight (booléen serveur, aucune quantité). Absent
+   * = aucune limite côté client : la vitrine ne bloque plus la vente.
    */
-  stock_left?: number | null;
+  reserve_availability?: 'available' | 'sold_out';
 }
 
 /** A group of options within a combo (e.g. "Choose a drink"). */
@@ -50,6 +50,8 @@ export interface ComboDefinition {
   name: string;
   base_price: number;
   groups: ComboGroup[];
+  /** ADR-058 — combo dont les composants `delight_reserve` prennent sur la réserve du jour. */
+  is_delight_combo?: boolean;
 }
 
 /** Customer's selection for one combo group. */

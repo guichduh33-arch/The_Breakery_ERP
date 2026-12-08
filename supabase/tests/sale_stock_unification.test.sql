@@ -11,17 +11,18 @@ SELECT plan(15);
 -- ── Task 1: existence + REVOKE (internal-only helper) ───────────────────────
 CREATE TEMP TABLE _r(l text);
 
-INSERT INTO _r SELECT has_function('public', '_record_sale_stock_v1',
-  ARRAY['uuid','numeric','uuid','uuid','text','movement_type','text','text','boolean'],
-  'T1: _record_sale_stock_v1 exists (9 args)');
+-- ADR-058 : le helper vivant est la v2 (deux arguments en fin de signature).
+INSERT INTO _r SELECT has_function('public', '_record_sale_stock_v2',
+  ARRAY['uuid','numeric','uuid','uuid','text','movement_type','text','text','boolean','text','boolean'],
+  'T1: _record_sale_stock_v2 exists (11 args)');
 INSERT INTO _r SELECT ok(NOT has_function_privilege('anon',
-  '_record_sale_stock_v1(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean)', 'EXECUTE'),
+  '_record_sale_stock_v2(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean, text, boolean)', 'EXECUTE'),
   'T2: anon EXECUTE revoked');
 INSERT INTO _r SELECT ok(NOT has_function_privilege('authenticated',
-  '_record_sale_stock_v1(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean)', 'EXECUTE'),
+  '_record_sale_stock_v2(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean, text, boolean)', 'EXECUTE'),
   'T3: authenticated EXECUTE revoked');
 INSERT INTO _r SELECT ok(NOT has_function_privilege('public',
-  '_record_sale_stock_v1(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean)', 'EXECUTE'),
+  '_record_sale_stock_v2(uuid, numeric, uuid, uuid, text, movement_type, text, text, boolean, text, boolean)', 'EXECUTE'),
   'T4: public EXECUTE revoked');
 
 -- ── Task 1: functional deltas (non-display + display paths) ─────────────────
@@ -40,8 +41,8 @@ INSERT INTO display_stock (product_id, quantity) SELECT disp, 5 FROM _ids
   ON CONFLICT (product_id) DO UPDATE SET quantity = EXCLUDED.quantity;
 
 DO $$ DECLARE r record; BEGIN SELECT * INTO r FROM _ids;
-  PERFORM _record_sale_stock_v1(r.non_disp, 3, r.ord, r.prof, 'test nondisp');
-  PERFORM _record_sale_stock_v1(r.disp, 2, r.ord, r.prof, 'test disp');
+  PERFORM _record_sale_stock_v2(r.non_disp, 3, r.ord, r.prof, 'test nondisp');
+  PERFORM _record_sale_stock_v2(r.disp, 2, r.ord, r.prof, 'test disp');
 END $$;
 
 INSERT INTO _r SELECT is((SELECT current_stock FROM products WHERE id=(SELECT non_disp FROM _ids)),
@@ -74,14 +75,14 @@ SELECT trk, 'S53G-TRK', 'g trk', cat, 1000, 0, 'pcs', true,  false FROM _ids2;
 INSERT INTO products (id, sku, name, category_id, retail_price, current_stock, unit, track_inventory, is_display_item)
 SELECT unt, 'S53G-UNT', 'g unt', cat, 1000, 0, 'pcs', false, false FROM _ids2;
 DO $$ DECLARE r record; BEGIN SELECT * INTO r FROM _ids2;
-  BEGIN PERFORM _record_sale_stock_v1(r.trk, 1, r.ord, r.prof, 't', p_allow_negative:=false);
+  BEGIN PERFORM _record_sale_stock_v2(r.trk, 1, r.ord, r.prof, 't', p_allow_negative:=false);
   EXCEPTION WHEN OTHERS THEN NULL; END;  -- guard RAISEs before any write; subtxn rolls back
 END $$;
 INSERT INTO _r SELECT ok(
   NOT EXISTS (SELECT 1 FROM stock_movements WHERE product_id=(SELECT trk FROM _ids2)),
   'T13: tracked product at stock 0 + allow_negative=false REJECTS (no movement written)');
 DO $$ DECLARE r record; BEGIN SELECT * INTO r FROM _ids2;
-  PERFORM _record_sale_stock_v1(r.unt, 1, r.ord, r.prof, 'u', p_allow_negative:=false);
+  PERFORM _record_sale_stock_v2(r.unt, 1, r.ord, r.prof, 'u', p_allow_negative:=false);
 END $$;
 INSERT INTO _r SELECT is((SELECT current_stock FROM products WHERE id=(SELECT unt FROM _ids2)),
   0::numeric, 'T14: NON-tracked product keeps its counter (S1-11: guard skipped, no decrement)');

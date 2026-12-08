@@ -31,7 +31,7 @@ export {
   type OrderTypeLabelKey,
 } from './orders/orderTypeLabel.js';
 export { DEFAULT_TAX_RATE, splitPb1, type Pb1Split } from './orders/taxRate.js';
-export { isSellable } from './products/sellability.js';
+export { isSellable, type SellabilityInput } from './products/sellability.js';
 export * from './modifiers/index.js';
 export * from './kitchen/index.js';
 export * from './customers/index.js';

@@ -14,6 +14,9 @@
 // via _verify_pin_with_lockout. New error codes mapped below.
 // S67 (12 D2.2/D2.3) — bumped to close_shift_v5: three-way count (qris/card) + opt-in denomination grid; new error codes mapped below.
 // ADR-009 déc. 4 — bumped to close_shift_v9: sales aggregates read status IN (paid, completed).
+// ADR-058 (spécification 058x, section 8) — close_shift_v16 : le dernier shift
+// ouvert ne se ferme pas sans comptage de vitrine complet du jour métier
+// (interrupteur allumé) ; refus `display_count_required`, traduit ici.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
@@ -21,6 +24,14 @@ import { useShiftStore } from '@/stores/shiftStore';
 import { useAuthStore } from '@/stores/authStore';
 import { rememberClosedShift, printClosedShift } from '../shiftClosePrinting';
 import { toast } from 'sonner';
+
+/** ADR-058 — refus de clôture faute de comptage de vitrine complet. */
+export class DisplayCountRequiredError extends Error {
+  constructor() {
+    super('The end-of-day display count is missing or still needs its missing-piece remarks. Complete it before closing the last shift.');
+    this.name = 'DisplayCountRequiredError';
+  }
+}
 
 export interface CloseShiftInput {
   session_id:    string;
@@ -91,12 +102,14 @@ export function useCloseShift() {
       if (input.counted_qris !== undefined)     args.p_counted_qris = input.counted_qris;
       if (input.counted_card !== undefined)     args.p_counted_card = input.counted_card;
       if (input.denominations !== undefined)    args.p_denominations = input.denominations;
-      const { data, error } = await supabase.rpc('close_shift_v15', args);
+      const { data, error } = await supabase.rpc('close_shift_v16', args);
       // Un refus retourné permet au serveur de commiter le compteur PIN.
       if (data && typeof data === 'object' && !Array.isArray(data) && data.ok === false) {
         throw new Error('Invalid manager PIN');
       }
       if (error) {
+        // ADR-058 — dernier shift sans comptage de vitrine complet (P0001, hint).
+        if (error.message.includes('display_count_required')) throw new DisplayCountRequiredError();
         // close_shift_v15 : une commande ouverte et impayée bloque la clôture.
         // Le DETAIL porte les numéros : le caissier sait lesquelles traiter.
         if (error.message.includes('unpaid_orders_open')) {

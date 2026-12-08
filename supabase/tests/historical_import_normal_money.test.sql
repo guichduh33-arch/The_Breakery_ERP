@@ -27,8 +27,9 @@ INSERT INTO historical_tap(result) SELECT is((SELECT current_stock FROM products
 UPDATE products SET is_display_item=true WHERE id=(SELECT product FROM historical_fixture);
 INSERT INTO display_stock(product_id,quantity) SELECT product,0 FROM historical_fixture
  ON CONFLICT(product_id) DO UPDATE SET quantity=0;
-INSERT INTO historical_tap(result) SELECT throws_ok($q$SELECT _record_sale_stock_v1(product,1,gen_random_uuid(),actor,'Normal empty display guard','sale','orders','pcs',true)
- FROM historical_fixture$q$,'P0002',NULL,'normal sale helper still refuses empty display stock');
+-- ADR-058 décision 3 : la vitrine ne refuse plus une vente.
+INSERT INTO historical_tap(result) SELECT lives_ok($q$SELECT _record_sale_stock_v2(product,1,gen_random_uuid(),actor,'Normal empty display sale','sale','orders','pcs',true)
+ FROM historical_fixture$q$,'normal sale helper sells past an empty display (ADR-058)');
 SET CONSTRAINTS ALL IMMEDIATE;
 SELECT jsonb_build_object('executed',(SELECT count(*) FROM historical_tap),
  'failures',(SELECT coalesce(jsonb_agg(result),'[]') FROM historical_tap WHERE result LIKE 'not ok%'),

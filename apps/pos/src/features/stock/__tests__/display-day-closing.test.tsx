@@ -54,7 +54,7 @@ beforeEach(() => {
     request: vi.fn((_name: string, _options: unknown, callback: (lock: { mode: 'exclusive' }) => Promise<unknown>) => callback({ mode: 'exclusive' })),
   } });
   api.rpc.mockImplementation((name: string, args: Record<string, unknown> = {}) => {
-    if (name === 'get_operational_products_v3') return Promise.resolve({ data: [{ id: product, name: 'Croissant', sku: 'CLV-007',
+    if (name === 'get_operational_products_v4') return Promise.resolve({ data: [{ id: product, name: 'Croissant', sku: 'CLV-007',
       unit: 'pcs', is_active: true, is_display_item: true, current_stock: null, is_sellable: true,
       display_stock: { quantity: null }, categories: null, category_id: null, min_stock_threshold: 0, retail_price: 10000 }], error: null });
     if (name === 'get_display_day_closing_v2') return Promise.resolve({ data: api.recorded, error: null });
@@ -106,8 +106,15 @@ describe('End-of-day display observations', () => {
     expect(submissions).toHaveLength(2);
     expect(submissions[1]?.[1]).toEqual(original);
   });
-  it('corrects remaining counts by revision without resubmitting waste', async () => {
+  it('hides the correction from the cashier who recorded the count (ADR-058 decision 4)', async () => {
     api.recorded = savedRecord();
+    mount();
+    await waitFor(() => expect(api.rpc).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Correct remaining counts' })).toBeNull();
+  });
+  it('lets the owner correct remaining counts by revision without resubmitting waste', async () => {
+    api.recorded = savedRecord();
+    useAuthStore.setState({ user: { ...useAuthStore.getState().user!, role_code: 'SUPER_ADMIN' } });
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Correct remaining counts' }));
     expect(screen.getByLabelText('Waste — Croissant')).toBeDisabled();

@@ -55,6 +55,14 @@ describe('paiement — erreurs comptables distinctes du verrouillage PIN', () =>
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ order_id: 'confirmed' });
   });
+  it.each([
+    ['P0002', 'insufficient_stock: 3 left', 'insufficient_stock'],
+    ['P0017', 'delight_reserve_exhausted', 'delight_reserve_exhausted'],
+  ])('maps stock refusal %s to a bounded 409 without quantity', async (sqlstate, message, code) => {
+    const response = await invoke({ code: sqlstate, message });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: code });
+  });
   it.each(['promo_gift_requires_configuration', 'promo_gift_unavailable'])('exposes the bounded gift refusal %s', async (code) => {
     const response = await invoke({ code: '23514', message: `${code}: private product detail` });
     expect(response.status).toBe(409);

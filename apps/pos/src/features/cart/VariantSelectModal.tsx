@@ -10,8 +10,9 @@
 // UX shortcut: if the parent has exactly one active variant, the modal
 // auto-picks it on mount (no useless extra tap).
 //
-// Vendabilité identique à la grille : track_inventory et compteur vitrine
-// prioritaire, avec repli sur le stock global pour les anciens snapshots.
+// Vendabilité identique à la grille : domaine `isSellable`. ADR-058 — une
+// variante de vitrine est toujours vendable, sans lire de quantité ni retomber
+// sur le stock général ; la tuile n'affiche jamais de quantité de vitrine.
 //
 // ADR-011 §3 — the auto-pick shortcut is gated on the SAME sellability check
 // as the tiles: a lone sold-out variant used to be auto-added to the cart,
@@ -42,9 +43,9 @@ export interface VariantSelectModalProps {
 }
 
 function isVariantDisabled(v: POSVariantRow): boolean {
-  if (v.is_sellable !== undefined) return !v.is_active || !v.is_sellable;
-  // Repli legacy seulement : les anciens snapshots ne portaient que deduct_stock.
-  return !v.is_active || !isSellable(v.track_inventory ?? v.deduct_stock, v.display_stock?.quantity ?? null, v.current_stock ?? 0);
+  // Repli legacy : les anciens snapshots ne portaient que deduct_stock.
+  return !v.is_active || !isSellable({ is_display_item: v.is_display_item ?? null, is_sellable: v.is_sellable ?? null,
+    track_inventory: v.track_inventory ?? v.deduct_stock, current_stock: v.current_stock });
 }
 
 export function VariantSelectModal({
@@ -104,9 +105,10 @@ export function VariantSelectModal({
                 <div className="text-sm font-mono">
                   {formatIdr(v.retail_price)}
                 </div>
-                {(v.track_inventory ?? v.deduct_stock) && v.current_stock !== null && (
+                {/* ADR-058 — stock général connu (propriétaire), jamais pour une variante de vitrine. */}
+                {(v.track_inventory ?? v.deduct_stock) && v.is_display_item !== true && v.current_stock !== null && (
                   <div className="text-xs text-text-muted">
-                    stock {v.display_stock?.quantity ?? v.current_stock ?? 0}
+                    stock {v.current_stock}
                   </div>
                 )}
               </button>

@@ -20,8 +20,9 @@ BEGIN
 
   SELECT id INTO v_cat FROM categories WHERE deleted_at IS NULL LIMIT 1;
 
-  INSERT INTO products (sku, name, category_id, retail_price, cost_price, unit, is_display_item, current_stock)
-    VALUES ('TEST-DISP-1', 'Test Display Croissant', v_cat, 25000, 8000, 'pcs', true, 100)
+  -- ADR-058 : la mise en vitrine manuelle n'accepte que les produits `display_feed = 'manual'`.
+  INSERT INTO products (sku, name, category_id, retail_price, cost_price, unit, is_display_item, current_stock, display_feed)
+    VALUES ('TEST-DISP-1', 'Test Display Croissant', v_cat, 25000, 8000, 'pcs', true, 100, 'manual')
     RETURNING id INTO v_disp;
   INSERT INTO products (sku, name, category_id, retail_price, cost_price, unit, is_display_item, current_stock)
     VALUES ('TEST-NONDISP-1', 'Test Non Display', v_cat, 15000, 5000, 'pcs', false, 50)
@@ -63,10 +64,17 @@ BEGIN
 END $$;
 SELECT is(current_setting('breakery.t4cs'), 'true', 'T4 return_to_kitchen leaves current_stock unchanged');
 
--- T5 : return garde insuffisant (P0002)
-SELECT throws_ok(
-  $$ SELECT return_display_to_kitchen_v4(current_setting('breakery.t_disp')::uuid, 99999, 'x', gen_random_uuid()) $$,
-  'P0002', NULL, 'T5 return insufficient_display_stock');
+-- T5 : ADR-058 — le retour ne refuse plus une vitrine insuffisante ; elle devient négative.
+--      Remise au niveau d'avant pour la suite du fichier.
+DO $$ DECLARE v_before NUMERIC; v_after NUMERIC;
+BEGIN
+  SELECT quantity INTO v_before FROM display_stock WHERE product_id = current_setting('breakery.t_disp')::uuid;
+  PERFORM return_display_to_kitchen_v4(current_setting('breakery.t_disp')::uuid, v_before + 4, 'x', gen_random_uuid());
+  SELECT quantity INTO v_after FROM display_stock WHERE product_id = current_setting('breakery.t_disp')::uuid;
+  PERFORM set_config('breakery.t5', (v_after = -4)::text, true);
+  UPDATE display_stock SET quantity = v_before WHERE product_id = current_setting('breakery.t_disp')::uuid;
+END $$;
+SELECT is(current_setting('breakery.t5'), 'true', 'T5 return beyond display stock goes negative (ADR-058)');
 
 -- T6/T7 : waste happy → display -q ET current_stock -q ET JE waste émis
 DO $$ DECLARE disp_before NUMERIC; disp_after NUMERIC; cs_before NUMERIC; cs_after NUMERIC; je_count INT;

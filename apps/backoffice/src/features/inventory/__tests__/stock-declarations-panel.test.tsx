@@ -57,8 +57,10 @@ it('approves a different declarant and invalidates stock and declaration caches'
   const client = mount();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   fireEvent.click(await screen.findByRole('button', { name: 'Approve Flour' }));
-  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('approve_stock_declaration_v4', { p_declaration_id: 'd' }));
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('approve_stock_declaration_v5', { p_declaration_id: 'd' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('approve_stock_declaration_v4', expect.anything());
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stock-declarations'] }));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['display-day-review'] }));
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stock-levels'] });
 });
 it('requires a rejection reason and displays a server refusal', async () => {

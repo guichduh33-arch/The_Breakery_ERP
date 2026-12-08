@@ -4,7 +4,8 @@
 // POS display-stock isolation: this is now the "mise en vitrine" gesture —
 // it moves finished kitchen stock onto the display counter.
 //
-// Wraps `add_display_stock_v4` (gate display.manage). Used by POSStockView
+// Wraps `add_display_stock_v5` (gate display.manage). ADR-058 : refus
+// `display_fed_by_production` pour un produit alimenté par la production. Used by POSStockView
 // to bump the vitrine counter on a display product.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +28,7 @@ export class POSReceiveStockError extends Error {
 
 function classify(message: string): string {
   if (message.includes('not_a_display_item')) return 'not_a_display_item';
+  if (message.includes('display_fed_by_production')) return 'display_fed_by_production';
   if (message.includes('forbidden')) return 'forbidden';
   if (message.includes('quantity_must_be_positive')) return 'quantity_must_be_positive';
   if (message.includes('product_not_found')) return 'product_not_found';
@@ -50,7 +52,7 @@ export function usePOSReceiveStock() {
       if (args.reason !== undefined && args.reason.trim() !== '') {
         rpcArgs.p_reason = args.reason.trim();
       }
-      const { data, error } = await supabase.rpc('add_display_stock_v4', rpcArgs);
+      const { data, error } = await supabase.rpc('add_display_stock_v5', rpcArgs);
       if (error) throw new POSReceiveStockError(classify(error.message), error.message);
       return data;
     },

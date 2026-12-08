@@ -48,7 +48,7 @@ export function useWasteDisplay() {
       if (args.note !== undefined && args.note.trim() !== '') {
         rpcArgs.p_note = args.note.trim();
       }
-      const { data, error } = await supabase.rpc('waste_display_stock_v5', rpcArgs);
+      const { data, error } = await supabase.rpc('waste_display_stock_v6', rpcArgs);
       if (error) throw new DisplayGestureError(classify(error.message), error.message);
       return data;
     },

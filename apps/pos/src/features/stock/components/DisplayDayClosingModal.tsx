@@ -107,7 +107,8 @@ export function DisplayDayClosingModal({ onClose }: { onClose: () => void }) {
       // La tentative durable garde les mêmes quantités et la même clé en cas de résultat incertain.
     }
   }
-  const canCorrect = saved && (saved.recorded_by === user?.id || user?.role_code === 'SUPER_ADMIN');
+  // ADR-058 décision 4 : seul le propriétaire corrige un comptage envoyé.
+  const canCorrect = saved && user?.role_code === 'SUPER_ADMIN';
   const errorMessage = closing.storageError ?? closing.mutation.error?.message ?? closing.query.error?.message ?? products.error?.message;
 
   return (

@@ -1,10 +1,13 @@
 // apps/pos/src/features/stock/hooks/useStockQuickEntry.ts
 //
 // Session 72 — shared quick-entry state for the POS "Stock vitrine" surfaces
-// (card + dense list row). Encapsulates the local pending qty, the derived
-// out/low flags, the unit-aware quick-add increments, and the four gesture
-// submitters (receive / return-to-kitchen / waste / adjust). Keeps POSStockCard
-// and POSStockRow presentational and DRY.
+// (card + dense list row). Encapsulates the local pending qty, the unit-aware
+// quick-add increments, and the four gesture submitters (receive /
+// return-to-kitchen / waste / adjust). Keeps POSStockCard and POSStockRow
+// presentational and DRY.
+//
+// ADR-058 (section 9) — plus d'état « épuisé / bas » : il lisait la quantité de
+// vitrine, que la caisse n'affiche plus et qui ne bloque plus la vente.
 
 import { useState } from 'react';
 import { deriveStockIncrements } from '@breakery/domain';
@@ -22,8 +25,6 @@ export interface StockQuickEntry {
   qty: number;
   setQty: (v: number) => void;
   bump: (delta: number) => void;
-  isOut: boolean;
-  isLow: boolean;
   /** Unit-aware quick-add chips (e.g. [1,6,12] for pieces, [1,2] for a whole cake). */
   increments: number[];
   wasteOpen: boolean;
@@ -45,12 +46,6 @@ export function useStockQuickEntry(
   const [qty, setQtyRaw] = useState<number>(0);
   const [wasteOpen, setWasteOpen] = useState<boolean>(false);
   const [adjustOpen, setAdjustOpen] = useState<boolean>(false);
-
-  const isOut = product.is_sellable === false || (product.display_stock !== null && product.display_stock <= 0);
-  const isLow =
-    !isOut &&
-    product.min_stock_threshold > 0 &&
-    product.display_stock !== null && product.display_stock <= product.min_stock_threshold;
 
   const increments = deriveStockIncrements(product.unit, product.min_stock_threshold);
 
@@ -92,8 +87,6 @@ export function useStockQuickEntry(
     qty,
     setQty,
     bump,
-    isOut,
-    isLow,
     increments,
     wasteOpen,
     setWasteOpen,

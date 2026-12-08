@@ -258,26 +258,26 @@ DECLARE   v_cmp products%ROWTYPE;  -- audit lot 2 P0-5 : drapeaux du composant d
         -- composant suivi (ou en vitrine) vend son propre stock ; un fini non
         -- suivi avec deduct_stock consomme sa RECETTE (descente ADR-016) ;
         -- sans deduct_stock, aucune deduction.
-        SELECT * INTO v_cmp FROM products WHERE id = (v_comp->>'product_id')::UUID;         IF v_cmp.is_display_item OR COALESCE(v_cmp.track_inventory, true) THEN           PERFORM _record_sale_stock_v1(
+        SELECT * INTO v_cmp FROM products WHERE id = (v_comp->>'product_id')::UUID;         IF v_cmp.is_display_item OR COALESCE(v_cmp.track_inventory, true) THEN           PERFORM _record_sale_stock_v2(
             p_product_id     := v_cmp.id,             p_quantity       := v_comp_qty,             p_reference_id   := v_order_id,
             p_created_by     := v_profile_id,             p_reason         := 'POS combo sale',             p_unit           := v_cmp.unit,
             p_allow_negative := v_allow_negative           );         ELSIF COALESCE(v_cmp.deduct_stock, false) THEN
-          FOR v_cons IN SELECT * FROM _resolve_recipe_consumption_legacy_v1(v_cmp.id, v_comp_qty) LOOP             PERFORM _record_sale_stock_v1(               p_product_id     := v_cons.product_id,
+          FOR v_cons IN SELECT * FROM _resolve_recipe_consumption_legacy_v1(v_cmp.id, v_comp_qty) LOOP             PERFORM _record_sale_stock_v2(               p_product_id     := v_cons.product_id,
               p_quantity       := v_cons.qty_base,               p_reference_id   := v_order_id,               p_created_by     := v_profile_id,
               p_reason         := 'POS combo recipe consumption',               p_unit           := v_cons.unit,               p_allow_negative := v_allow_negative
             );           END LOOP;         END IF;
       END LOOP;     ELSE       SELECT track_inventory, deduct_stock INTO v_line_track, v_line_deduct
         FROM products WHERE id = v_product_id;        IF v_line_track THEN
-        PERFORM _record_sale_stock_v1(           p_product_id     := v_product_id,           p_quantity       := v_quantity,
+        PERFORM _record_sale_stock_v2(           p_product_id     := v_product_id,           p_quantity       := v_quantity,
           p_reference_id   := v_order_id,           p_created_by     := v_profile_id,           p_reason         := 'POS sale',
           p_allow_negative := v_allow_negative         );
-      ELSIF v_line_deduct THEN         FOR v_cons IN SELECT * FROM _resolve_recipe_consumption_legacy_v1(v_product_id, v_quantity) LOOP           PERFORM _record_sale_stock_v1(
+      ELSIF v_line_deduct THEN         FOR v_cons IN SELECT * FROM _resolve_recipe_consumption_legacy_v1(v_product_id, v_quantity) LOOP           PERFORM _record_sale_stock_v2(
             p_product_id     := v_cons.product_id,             p_quantity       := v_cons.qty_base,             p_reference_id   := v_order_id,
             p_created_by     := v_profile_id,             p_reason         := 'POS recipe consumption',             p_unit           := v_cons.unit,
             p_allow_negative := v_allow_negative           );         END LOOP;
       END IF;     END IF;
     IF v_mod_ingredients IS NOT NULL THEN       FOR v_ing IN         SELECT * FROM jsonb_to_recordset(v_mod_ingredients)
-          AS x(product_id UUID, qty_base NUMERIC, unit TEXT, group_name TEXT, option_label TEXT)       LOOP         PERFORM _record_sale_stock_v1(
+          AS x(product_id UUID, qty_base NUMERIC, unit TEXT, group_name TEXT, option_label TEXT)       LOOP         PERFORM _record_sale_stock_v2(
           p_product_id     := v_ing.product_id,           p_quantity       := v_ing.qty_base,           p_reference_id   := v_order_id,
           p_created_by     := v_profile_id,           p_reason         := 'POS modifier: ' || v_ing.group_name || ' / ' || v_ing.option_label,           p_unit           := v_ing.unit,
           p_allow_negative := v_allow_negative         );       END LOOP;

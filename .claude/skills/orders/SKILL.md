@@ -45,7 +45,10 @@ Les règles d’CLAUDE.md restent applicables. Les liens ci-dessous sont conditi
 8. **Déduction de stock de vente = `_record_sale_stock`, helper unique.** Pour un produit
    `is_display_item`, il décrémente `display_stock.quantity` **et** `products.current_stock`,
    et écrit dans `display_movements`. Pour un non-display suivi, `current_stock` seulement.
-   La rupture de vitrine lève `P0002` (mappé `insufficient_stock` 409 par `process-payment`).
+   Depuis l'ADR-058, une vitrine vide ne refuse plus la vente : le solde de vitrine peut
+   passer sous zéro. Seul le composant d'un combo Delight sort de la réserve Delight ;
+   réserve vide → `P0017` (mappé `delight_reserve_exhausted` 409 par `process-payment`),
+   sauf au rejeu hors ligne, accepté avec un manque tracé dans `audit_logs`.
    Ne pas réécrire cette logique dans une RPC appelante.
 9. **`orders.session_id` nullable — trois exemptions**, cf. la section schéma. Ne jamais
    resserrer à NOT NULL global.

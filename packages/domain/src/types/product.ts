@@ -31,6 +31,11 @@ export interface Product {
   // fallback current_stock quand aucune ligne vitrine n'existe.
   track_inventory?: boolean;
   is_sellable?: boolean;
+  // ADR-058 — un produit de vitrine est toujours vendable (domaine isSellable) ;
+  // un combo Delight prend ses viennoiseries sur la réserve du jour, lue en
+  // ligne seulement : la caisse ne le propose pas hors ligne.
+  is_display_item?: boolean;
+  is_delight_combo?: boolean;
   // S3-13 — ordre d'affichage des combos saisi au back-office
   // (products.combo_display_order, NOT NULL DEFAULT 0). Appliqué par le POS
   // `useProducts` avant le nom.

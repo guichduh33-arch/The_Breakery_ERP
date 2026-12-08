@@ -1,6 +1,6 @@
 // apps/pos/src/features/shift/components/CloseShiftModal.tsx
 // Session 13 / Phase 3.C — full-screen modal to count cash, preview
-// variance, and post the close via close_shift_v15.
+// variance, and post the close via close_shift_v16.
 //
 // LOT 4 (POS P0 hardening, audit 2026-06-25) — BLIND CASH COUNT. The cashier
 // must enter the physically-counted cash WITHOUT seeing the system-expected
@@ -18,7 +18,8 @@ import { Button, Currency, FullScreenModal, Select } from '@breakery/ui';
 import { formatIdr } from '@breakery/utils';
 import { toast } from 'sonner';
 import { sumDenominations } from '@breakery/domain';
-import { useCloseShift } from '../hooks/useCloseShift';
+import { DisplayCountRequiredError, useCloseShift } from '../hooks/useCloseShift';
+import { DisplayCountRequiredNotice } from './DisplayCountRequiredNotice';
 import { useDenominationCountEnabled } from '../hooks/useDenominationCountEnabled';
 import { DenominationGrid } from './DenominationGrid';
 import { OpenCashDrawerButton } from './OpenCashDrawerButton';
@@ -76,7 +77,7 @@ export function CloseShiftModal({
   const [managerPin, setManagerPin] = useState('');
   // S72 audit P1: the blind count hides the non-cash expected amounts, so the
   // client cannot replicate the server's 3-volet OR for the note/PIN gates
-  // (close_shift_v15). When a QRIS/card-only variance trips a server gate, reveal
+  // (close_shift_v16). When a QRIS/card-only variance trips a server gate, reveal
   // the matching section from the server's rejection instead of dead-locking on
   // a toast with no field to fill.
   const [serverPinRequired, setServerPinRequired] = useState(false);
@@ -84,12 +85,14 @@ export function CloseShiftModal({
   // Lot 2 harden — l'échec serveur ne sortait qu'en toast (4 s) : il vit
   // aussi inline, au-dessus des boutons (WCAG 3.3.1).
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // ADR-058 — refus faute de comptage de vitrine : accès direct au comptage.
+  const [countRequired, setCountRequired] = useState(false);
   const closeMut = useCloseShift();
   const loginUsers = useLoginUsers();
   const denomEnabled = useDenominationCountEnabled();
   const enabledMethods = useEnabledPaymentMethods();
   // Lot B (ADR-006 déc. 9) — le volet QRIS agrège aussi les e-wallets
-  // (bucket serveur close_shift_v15) : le champ de comptage doit apparaître
+  // (bucket serveur close_shift_v16) : le champ de comptage doit apparaître
   // dès qu'un tender du bucket est activé, même si 'qris' seul ne l'est pas.
   const qrisVisible = enabledMethods.has('qris') || enabledMethods.has('gopay')
     || enabledMethods.has('ovo') || enabledMethods.has('dana');
@@ -116,7 +119,7 @@ export function CloseShiftModal({
 
   // S66 (12 D2.1): above the higher PIN thresholds, a designated manager must
   // approve. Same predicate shape as the note guard, mirrored server-side in
-  // close_shift_v15 (pin_approval_required) — the UI block is a convenience,
+  // close_shift_v16 (pin_approval_required) — the UI block is a convenience,
   // the RPC is the authority. S72: also honoured when the server rejected a
   // prior submit (a QRIS/card-only variance the blind client can't see).
   const pinRequired = step === 'review'
@@ -186,6 +189,7 @@ export function CloseShiftModal({
       // resubmit instead of looping on a toast.
       if (msg.includes('Manager approval is required')) setServerPinRequired(true);
       if (msg.includes('A note is required')) setServerNoteRequired(true);
+      setCountRequired(err instanceof DisplayCountRequiredError);
       setSubmitError(msg);
       toast.error(msg);
     }
@@ -376,7 +380,7 @@ export function CloseShiftModal({
         )}
 
         {/* S66 (12 D2.1) — large variance: a designated manager approves with
-            their 6-digit PIN. Server-enforced by close_shift_v15; this section
+            their 6-digit PIN. Server-enforced by close_shift_v16; this section
             just collects approver + PIN. */}
         {pinRequired && (
           <section className="space-y-2" data-testid="manager-approval-section">
@@ -429,7 +433,8 @@ export function CloseShiftModal({
           </section>
         )}
 
-        {submitError && (
+        {submitError && countRequired && <DisplayCountRequiredNotice message={submitError} />}
+        {submitError && !countRequired && (
           <p role="alert" className="text-xs text-danger-as-text">
             {submitError}
           </p>
