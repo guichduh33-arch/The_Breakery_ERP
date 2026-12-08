@@ -17,6 +17,7 @@ import { TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { ControlsFindings } from '@/features/controls/components/ControlsFindings.js';
+import { ReadyToApprove } from '@/features/controls/components/ReadyToApprove.js';
 import { controlsErrorText, isIsoDay, shiftIsoDay } from '@/features/controls/controlsContract.js';
 import { useControls, type ControlsView } from '@/features/controls/hooks/useControls.js';
 
@@ -58,6 +59,9 @@ export default function ControlsPage(): JSX.Element {
         title="Controls"
         subtitle="Owner checks computed live from the data. Nothing here changes the data."
       />
+
+      {/* ADR-061 — au-dessus des onglets : indépendant du jour choisi. */}
+      <ReadyToApprove />
 
       <Tabs value={view} onValueChange={setView}>
         <TabsList>

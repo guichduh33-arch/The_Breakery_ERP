@@ -68,6 +68,8 @@ function respond(daily: unknown = DAILY) {
     }
     if (fn === 'control_explanation_set_v1') return Promise.resolve({ data: 'new-id', error: null });
     if (fn === 'control_explanation_remove_v1') return Promise.resolve({ data: true, error: null });
+    // ADR-061 — la section « Ready to approve » est testée à part (ready-to-approve.test).
+    if (fn === 'controls_conforming_v1') return Promise.resolve({ data: { bank: [], waste: [], expenses: [] }, error: null });
     return Promise.resolve({ data: null, error: null });
   });
 }
@@ -102,7 +104,7 @@ describe('ControlsPage — daily', () => {
     renderPage();
     await screen.findByTestId('controls-section-review');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Review today (3)', 'Watch (1)', 'Owner actions (1)', 'Already explained (1)']);
+    expect(headings).toEqual(['Ready to approve', 'Review today (3)', 'Watch (1)', 'Owner actions (1)', 'Already explained (1)']);
     expect(screen.getByTestId('controls-count-review')).toHaveTextContent('3');
 
     const review = screen.getByTestId('controls-section-review');
