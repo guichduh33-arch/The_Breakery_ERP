@@ -26,11 +26,11 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
-## Complément du 8 décembre 2026, soir — vitrine (ADR-058, ADR-059) et contrôles (ADR-060, ADR-061) en production côté base, Edge Function et back-office `4307f9a3` ; caisse et tablettes non installées
+## Complément du 8 décembre 2026, soir — vitrine (ADR-058, ADR-059) et contrôles (ADR-060, ADR-061) en production côté base, Edge Function et back-office `4307f9a3` ; caisse installée, tablettes non installées
 
-Relevé du 8 décembre 2026, de 18 h 08 à la fin de soirée, UTC+8, boutique
-fermée. Base de production, base de dev, Edge Function `process-payment` et
-back-office. Observé directement, sauf les lignes rapportées par GitHub.
+Relevé du 8 décembre 2026, de 18 h 08 à 20 h 05, UTC+8, boutique
+fermée. Base de production, base de dev, Edge Function `process-payment`,
+back-office et caisse. Observé directement, sauf les lignes rapportées par GitHub.
 
 Motif : mettre en production la PR #835 (ADR-058, ADR-059), la PR #837
 (ADR-060, ADR-061) et les correctifs de caisse sans migration #834 et #836. L'interrupteur
@@ -47,20 +47,24 @@ et chaque tablette portent le nouveau code.
 | Preuves sur `4307f9a3` | `ci.yml` run `48044032728` (push) vert. `pgtap-pr.yml` run `48044821403` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub. pgTAP tourne sur la base de dev |
 | Publication | `production-backoffice.yml`, run `48051978796`, approuvé par Mamat, job `publish` vert à 11 h 42 UTC | Rapporté par GitHub |
 | Bundle servi | `backoffice.the-breakery.com` sert `index-C1zgna3b.js`. Sur 373 fichiers JS parcourus : `controls_daily_v1`, `controls_weekly_v1`, `controls_conforming_v1`, `control_explanation_set_v1`, `control_explanation_remove_v1`, `activate_display_count_v1`, `correct_display_day_count_v3`, `get_display_day_review_v1`, `set_delight_combo_v1` et `set_product_display_settings_v1` citées. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Paquet caisse | `package-shop-release.yml`, run `48051984954`, approuvé par Mamat. SHA-256 de l'archive `efac15ce…`, égal au fichier `.sha256` ; `release.json` : SHA `4307f9a3`, projet de production. Le bundle caisse `index-DoNS_V1S.js` ne cite que la référence de production | — |
+| Caisse, installation | Avant : aucune session de caisse ouverte en production à 19 h 59, dernière commande à 17 h 21. Archive copiée par MeshCentral en deux parts, recollée et relue sur la caisse (`certutil`, SHA-256 `efac15ce…` égal au fichier `.sha256`), extraite par le `tar` de `System32`. `shop-update.json` généré sur la caisse par script depuis celui de `bda02a30` : tâche en cours sous `Cashier`, une action ; lanceur `a6fb50ed…` relu et citant `bda02a30` ; Node et configuration externe inchangés. `Mettre-a-jour.cmd` : `SHOP_RELEASE_VERIFIED 4307f9a3`. `installation.json` à l'état `verified`, 12 h 01 UTC ; lanceur `a6fb50ed…` → `484d27fc…` | — |
+| Caisse servie | `/health` des deux origines : `release_sha` `4307f9a3`. Point d'entrée servi `index-DoNS_V1S.js`, égal à celui du paquet | Écrans caisse et client non rechargés au relevé |
 | Contrôle quotidien hors dépôt | La requête vitrine du contrôle quotidien lit désormais les règles par produit au lieu de listes de noms. Lecture seule en production : 51 produits vitrine, 2 signalés | Fichier hors dépôt, sans revue Git |
+
+Retour de la caisse : republier le paquet `bda02a30` par le même installeur,
+avec un `shop-update.json` rafraîchi ; il reste sur la caisse sous `releases\`,
+et l'installeur garde `start.cjs.rollback-4307f9a3…`. Pour la livraison caisse
+suivante : `previousRelease` =
+`releases\4307f9a37db738c574fcc0ed82429399ccc3cba2`, empreinte du lanceur
+`484d27fc…`.
 
 ### Non installé au 8 décembre 2026
 
-- Paquet caisse `4307f9a3` : construit par `package-shop-release.yml`, run
-  `48051984954`, approuvé par Mamat. Archive `shop-release.zip`, SHA-256
-  `efac15ce…389face` égal au fichier `.sha256` ; `release.json` cible
-  `yjhhhmjgsmyzyymvixot` ; le bundle caisse `index-DoNS_V1S.js` ne cite que
-  cette référence. Non installé.
-- APK tablettes 1.27 (code 28) : construite depuis le bundle caisse de cette
-  archive, même bundle `index-DoNS_V1S.js`, même certificat que l'APK 1.26.
-  Non installée.
-- Tant que la caisse et les tablettes ne portent pas ce code, elles utilisent
-  les anciens relais.
+- APK tablettes 1.27 (code 28) : construite depuis le bundle caisse de
+  l'archive, même bundle `index-DoNS_V1S.js`, même certificat que l'APK 1.26.
+  Non installée. Tant qu'une tablette ne la porte pas, elle utilise les anciens
+  relais.
 - Interrupteur `display_count_blocks_close` : éteint. Mamat l'active lui-même
   dans le back-office, après vérification de chaque poste. L'activation est
   sans retour.
