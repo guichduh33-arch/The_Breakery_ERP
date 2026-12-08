@@ -8,7 +8,8 @@
 -- 1. Colonne `stock_declarations.self_reviewed` : vraie quand le déclarant a
 --    lui-même approuvé ou rejeté sa déclaration. La contrainte qui interdisait
 --    tout approbateur égal au déclarant accepte désormais ce cas, et lui seul.
---    Seules les fonctions ci-dessous écrivent la table ; elles réservent
+--    Parmi les fonctions qui écrivent la table, seules l'approbation et le
+--    rejet ci-dessous posent le réviseur et la marque ; elles réservent
 --    l'auto-revue au propriétaire (famille `is_business_owner`).
 -- 2. `approve_stock_declaration_v6` : le propriétaire peut approuver sa propre
 --    déclaration ; l'auto-approbation est tracée (`self_reviewed`, métadonnée

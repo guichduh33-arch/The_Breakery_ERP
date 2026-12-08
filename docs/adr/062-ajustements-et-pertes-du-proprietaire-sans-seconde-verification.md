@@ -2,9 +2,9 @@
 
 Date : 2026-12-08
 
-Statut : décision de Mamat du 2026-12-08, prise en conversation (« corriger la
-double vérification pour les actions effectuées directement par moi-même, le
-super admin, comme les ajustements de stock ou les pertes »). Remplace la
+Statut : décision de Mamat du 2026-12-08, prise en conversation (« il faut
+corriger la double verification pour les action effectuer directement par
+moimeme le super admin, comme les stock ajustement ou waste »). Remplace la
 règle 2 de l'ADR-041 pour le SUPER_ADMIN ; les autres règles de l'ADR-041
 restent en vigueur. La section « Choix de méthode » porte des choix techniques
 de l'agent, pris dans le mandat : ils ne sont pas des décisions de Mamat.
@@ -45,8 +45,8 @@ Relevé du 2026-12-08, en lecture seule sur la production V3 :
   `stock_declarations.self_reviewed`, la métadonnée `self_approved` (ou
   `self_rejected`) et, pour une approbation, l'action d'audit
   `stock.declaration_self_approved`. La table refuse une auto-revue non
-  marquée ; seules les fonctions de la base l'écrivent, et elles réservent
-  l'auto-revue au propriétaire.
+  marquée ; seules les fonctions d'approbation et de rejet écrivent le
+  réviseur et la marque, et elles réservent l'auto-revue au propriétaire.
 - Le propriétaire peut aussi approuver ou rejeter lui-même une déclaration
   qu'il a faite et qui attend encore (familles `approve_stock_declaration` et
   `reject_stock_declaration`). Cela couvre les déclarations soumises avant

@@ -72,14 +72,14 @@ it('approves a different declarant and invalidates stock and declaration caches'
 });
 it('requires a rejection reason and displays a server refusal', async () => {
   mocks.rpc.mockImplementation((fn: string) => Promise.resolve(fn === 'get_stock_declarations_v1'
-    ? { data: [declaration], error: null } : { data: null, error: { message: 'self_approval_forbidden' } }));
+    ? { data: [declaration], error: null } : { data: null, error: { message: 'declaration_not_pending' } }));
   mount();
   const reject = await screen.findByRole('button', { name: 'Reject Flour' });
   expect(reject).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Rejection reason'), { target: { value: 'Count again' } });
   fireEvent.click(reject);
   await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('reject_stock_declaration_v2', { p_declaration_id: 'd', p_reason: 'Count again' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('self_approval_forbidden');
+  expect(await screen.findByRole('alert')).toHaveTextContent('declaration_not_pending');
 });
 it('does not fetch without an authenticated profile', () => {
   mocks.user = null;
