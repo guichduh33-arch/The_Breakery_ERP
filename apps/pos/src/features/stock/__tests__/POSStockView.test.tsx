@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, renderHook, act, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
-import { DisplayGestureError } from '../hooks/useReturnToKitchen';
+import { DisplayGestureError } from '../hooks/displayGestureError';
 import { useDisplayStockGestures } from '../hooks/useDisplayStockGestures';
 import { WASTE_REASON_LABELS, WASTE_REASON_OPTIONS } from '../wasteReasons';
 import { MemoryRouter } from 'react-router-dom';
@@ -47,13 +47,6 @@ vi.mock('../hooks/usePOSReceiveStock', () => ({
   },
 }));
 
-const returnToKitchenMutate = vi.fn();
-vi.mock('../hooks/useReturnToKitchen', () => ({
-  useReturnToKitchen: () => ({ mutateAsync: returnToKitchenMutate, isPending: false }),
-  DisplayGestureError: class extends Error {
-    constructor(public code: string, message?: string) { super(message ?? code); }
-  },
-}));
 
 const wasteMutate = vi.fn();
 vi.mock('../hooks/useWasteDisplay', () => ({
@@ -107,11 +100,10 @@ describe('POSStockView', () => {
     roleCode = 'CASHIER';
     localStorage.clear();
     navigateMock.mockReset();
-    returnToKitchenMutate.mockReset();
     wasteMutate.mockReset();
     receiveMutate.mockReset();
     adjustMutate.mockReset();
-    for (const mutation of [receiveMutate, returnToKitchenMutate, wasteMutate, adjustMutate]) {
+    for (const mutation of [receiveMutate, wasteMutate, adjustMutate]) {
       mutation.mockResolvedValue({ product_id: 'p1', new_display_stock: 4, idempotent_replay: false });
     }
     for (const mutation of [wasteMutate, adjustMutate]) {
@@ -156,14 +148,13 @@ describe('POSStockView', () => {
     expect(screen.queryByText(/out of stock|low stock|hidden/i)).not.toBeInTheDocument();
   });
 
-  it('ADR-058 — hides Receive for a production-fed product but keeps return and waste', () => {
+  it('ADR-058 — a production-fed product only offers Waste to the cashier', () => {
     productsState.current = { data: [row({ display_feed: 'production' })], isLoading: false, isError: false };
     renderView();
     expect(screen.getByText('Filled from production')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Receive/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+6' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Increase'));
-    expect(screen.getByRole('button', { name: /return to kitchen/i })).toBeEnabled();
+    expect(screen.queryByLabelText('Increase')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Waste' })).toBeEnabled();
   });
 
@@ -178,25 +169,19 @@ describe('POSStockView', () => {
     expect(navigateMock).toHaveBeenCalledWith('/pos');
   });
 
-  it('invokes the return-to-kitchen mutation when "Return to kitchen" is tapped', async () => {
+  // ADR-058, décision 4 — le caissier ne renvoie rien en cuisine : le comptage
+  // du soir décide où part chaque produit.
+  it.each(['list', 'card'] as const)('never offers "Return to kitchen" (%s view)', (view) => {
+    localStorage.setItem('pos-stock-view', view);
     productsState.current = {
-      data: [row({ id: 'p1', name: 'Croissant', display_stock: 5 })],
+      data: [row({ id: 'p1', sku: 'S1', name: 'Croissant', display_stock: 5 }),
+        row({ id: 'p2', sku: 'S2', name: 'Baguette', display_feed: 'production' })],
       isLoading: false,
       isError: false,
     };
     renderView();
-
-    // Bump the card's local qty stepper so the closure buttons enable.
-    fireEvent.click(screen.getByLabelText('Increase'));
-
-    fireEvent.click(screen.getByRole('button', { name: /return to kitchen/i }));
-
-    expect(returnToKitchenMutate).toHaveBeenCalledTimes(1);
-    expect(returnToKitchenMutate.mock.calls[0]?.[0]).toMatchObject({
-      productId: 'p1',
-      quantity: 1,
-    });
-    await waitFor(() => expect(screen.getByLabelText(/Enter quantity/)).toHaveValue(0));
+    expect(screen.queryByRole('button', { name: /return to kitchen/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Waste' })).toHaveLength(2);
   });
 
   it('opens the waste modal and invokes the waste mutation on confirm', async () => {

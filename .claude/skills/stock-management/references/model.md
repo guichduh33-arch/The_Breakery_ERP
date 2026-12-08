@@ -250,7 +250,9 @@ CLOS. État re-vérifié sur V3 dev `ikcyvlovptebroadgtvd` le **2026-08-31** :
 - **Dedicated tables** exist, fully separate from the global ledger: `display_stock` (`product_id`, `quantity`, `updated_at` — the front-counter), `display_movements` (append-only ledger: `movement_type`, `quantity`, `reason`, `reference_type/id`, `created_by`, `idempotency_key`). RLS on both = **SELECT-only** (`display.read`) → writes only via SECURITY DEFINER RPCs.
 - **QUATRE RPC dédiées** (perm-gate `display.manage`, `anon` révoqué) : familles
   `add_display_stock` / `adjust_display_stock` / `waste_display_stock` /
-  `return_display_to_kitchen` (retour en cuisine).
+  `return_display_to_kitchen` (retour en cuisine). Depuis le 2026-12-08, la caisse
+  n'offre plus le retour en cuisine (ADR-058, décision 4 : le caissier fait la mise
+  en vitrine et déclare des pertes) ; la RPC reste pour les caisses déjà installées.
 - **POS rewired**: `usePOSReceiveStock` wraps the **`add_display_stock`** family ("mise en vitrine"), NOT `record_incoming_stock`. `record_incoming_stock` is called **only from the BackOffice** (`useRecordIncomingStock`) — POS is fully isolated. Vérifié par grep le 2026-08-31.
 - **La double déduction vit dans le HELPER DE VENTE, pas dans une RPC de commande.** C'est
   la famille `_record_sale_stock` qui, pour un `is_display_item`, décrémente `display_stock`

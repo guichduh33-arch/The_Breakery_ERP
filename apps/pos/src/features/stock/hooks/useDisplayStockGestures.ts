@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { usePOSReceiveStock, POSReceiveStockError } from './usePOSReceiveStock';
-import { useReturnToKitchen, DisplayGestureError } from './useReturnToKitchen';
+import { DisplayGestureError } from './displayGestureError';
 import { useWasteDisplay } from './useWasteDisplay';
 import { useAdjustDisplay } from './useAdjustDisplay';
 import type { POSStockProductRow } from './usePOSStockProducts';
 import { isDisplayQuantity } from '../quantity';
 import { isValidWasteNote, type WasteReason } from '../wasteReasons';
 
-type Kind = 'receive' | 'return' | 'waste' | 'adjust';
+// ADR-058, décision 4 : pas de retour en cuisine depuis la caisse. Le système
+// décide au comptage du soir où part chaque produit.
+type Kind = 'receive' | 'waste' | 'adjust';
 interface Attempt {
   kind: Kind;
   product: POSStockProductRow;
   quantity: number;
-  /** Raison libre (réception, retour, ajustement) ou note facultative d'une perte. */
+  /** Raison libre (réception, ajustement) ou note facultative d'une perte. */
   reason: string;
   /** S1-18 — motif de la liste fermée, exigé pour une perte. */
   wasteReason?: WasteReason;
@@ -33,7 +35,6 @@ function requireWasteReason(a: Attempt): WasteReason {
 /** Une réponse perdue conserve le geste complet, jamais sa seule clé. */
 export function useDisplayStockGestures(canManage: boolean) {
   const receive = usePOSReceiveStock();
-  const returned = useReturnToKitchen();
   const waste = useWasteDisplay();
   const adjust = useAdjustDisplay();
   const attempts = useRef(new Map<string, Attempt>());
@@ -57,7 +58,7 @@ export function useDisplayStockGestures(canManage: boolean) {
         : a.kind === 'waste'
           ? await waste.mutateAsync({ productId: a.product.id, quantity: a.quantity, idempotencyKey: a.idempotencyKey,
             wasteReason: requireWasteReason(a), note: a.reason })
-          : await (a.kind === 'receive' ? receive : returned).mutateAsync(args);
+          : await receive.mutateAsync(args);
       const declaration = a.kind === 'adjust' || a.kind === 'waste';
       if (typeof result !== 'object' || result === null || Array.isArray(result)) throw new Error('Unconfirmed response');
       if (declaration) {

@@ -246,7 +246,6 @@ export default function POSStockView(): JSX.Element {
                   isReceiving={gestures.running.includes(p.id)}
                   retryPending={gestures.pending.some((a) => a.product.id === p.id)}
                   onReceive={hasDisplayManage && p.display_feed === 'manual' ? (qty) => gestures.submit('receive', p, qty, 'pos_mise_en_vitrine') : undefined}
-                  onReturnToKitchen={hasDisplayManage ? (qty) => gestures.submit('return', p, qty, 'pos_retour_cuisine') : undefined}
                   onWaste={hasDisplayManage ? (qty, choice) => gestures.submit('waste', p, qty, choice.note, choice.reason) : undefined}
                   onAdjust={hasDisplayManage && isOwner ? (newQty, reason) => gestures.submit('adjust', p, newQty, reason) : undefined}
                 />
@@ -261,7 +260,6 @@ export default function POSStockView(): JSX.Element {
                   isReceiving={gestures.running.includes(p.id)}
                   retryPending={gestures.pending.some((a) => a.product.id === p.id)}
                   onReceive={hasDisplayManage && p.display_feed === 'manual' ? (qty) => gestures.submit('receive', p, qty, 'pos_mise_en_vitrine') : undefined}
-                  onReturnToKitchen={hasDisplayManage ? (qty) => gestures.submit('return', p, qty, 'pos_retour_cuisine') : undefined}
                   onWaste={hasDisplayManage ? (qty, choice) => gestures.submit('waste', p, qty, choice.note, choice.reason) : undefined}
                   onAdjust={hasDisplayManage && isOwner ? (newQty, reason) => gestures.submit('adjust', p, newQty, reason) : undefined}
                 />

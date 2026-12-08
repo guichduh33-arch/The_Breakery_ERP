@@ -25,7 +25,6 @@ export interface POSStockRowProps {
   isReceiving: boolean;
   retryPending?: boolean;
   onReceive?: ((qty: number) => Promise<boolean>) | undefined;
-  onReturnToKitchen?: ((qty: number) => Promise<boolean>) | undefined;
   onWaste?: ((qty: number, choice: WasteChoice) => Promise<boolean>) | undefined;
   onAdjust?: ((newQty: number, reason: string) => Promise<boolean>) | undefined;
 }
@@ -38,17 +37,16 @@ export function POSStockRow({
   isReceiving,
   retryPending = false,
   onReceive,
-  onReturnToKitchen,
   onWaste,
   onAdjust,
 }: POSStockRowProps): JSX.Element {
-  const entry = useStockQuickEntry(product, { onReceive, onReturnToKitchen, onWaste, onAdjust });
+  const entry = useStockQuickEntry(product, { onReceive, onWaste, onAdjust });
   const { qty, increments } = entry;
 
   const busy = isReceiving || retryPending;
   const disabled = busy || !onReceive;
-  const hasEntry = Boolean(onReceive ?? onReturnToKitchen);
-  const hasClosure = Boolean(onReturnToKitchen ?? onWaste ?? onAdjust);
+  const hasEntry = Boolean(onReceive);
+  const hasClosure = Boolean(onWaste ?? onAdjust);
   const qtyValid = qty > 0 && isDisplayQuantity(qty);
 
   return (
@@ -133,17 +131,6 @@ export function POSStockRow({
               className="h-touch-comfy whitespace-nowrap"
             >
               Receive{qty > 0 ? ` +${qty}` : ''}
-            </Button>
-          )}
-          {onReturnToKitchen && (
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => { void entry.submitReturn(); }}
-              disabled={busy || !qtyValid}
-              className="h-touch-comfy whitespace-nowrap"
-            >
-              Return to kitchen
             </Button>
           )}
           {onWaste && (
