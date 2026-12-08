@@ -26,6 +26,46 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 8 décembre 2026, soir — vitrine (ADR-058, ADR-059) et contrôles (ADR-060, ADR-061) en production côté base, Edge Function et back-office `4307f9a3` ; caisse et tablettes non installées
+
+Relevé du 8 décembre 2026, de 18 h 08 à la fin de soirée, UTC+8, boutique
+fermée. Base de production, base de dev, Edge Function `process-payment` et
+back-office. Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : mettre en production la PR #835 (ADR-058, ADR-059), la PR #837
+(ADR-060, ADR-061) et les correctifs de caisse sans migration #834 et #836. L'interrupteur
+`display_count_blocks_close` reste éteint : son activation attend que la caisse
+et chaque tablette portent le nouveau code.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Base de production, avant écriture | À 18 h 08 : aucune session de caisse ouverte, aucune commande depuis 30 minutes, dernière migration `20261206224045` | — |
+| Migrations ADR-058 et ADR-059 | Les 23 fichiers `20261207000001` à `20261207000023` appliqués de `20261208180916` `adr058_display_settings_enums` à `20261208181957` `adr058_pin_session_policies`, chacun avec `SET LOCAL lock_timeout = '5s'`. Les 48 fonctions créées ou remplacées ont le même corps (`md5`, sans CR) et les mêmes droits qu'en dev. `stock_private.add_display_stock_v2` et `stock_private.return_display_to_kitchen_v2` supprimées. Interrupteur éteint. Croffle n'est plus un produit vitrine (`excluded`). Règles de fin de journée : `discard` 2, `freeze` 11, `delight_reserve` 12, `keep` 26 | Voir l'écart de la ligne suivante |
+| Écart sur `adr058_sale_helper_callers` | La garde finale du fichier `20261207000006` a refusé la migration en production : `_record_sale_stock_v1` y a encore quatre appelants internes que le dev n'a plus (`complete_order_with_payment_v30`, `pay_existing_order_v22`, `pay_existing_order_v23`, `finalize_order_v3`). Ils servent les relais publics `complete_order_with_payment_v32`, `pay_existing_order_v25` et `defer_pos_order_v5`, gardés pour les anciens clients. Transaction annulée, puis migration rejouée avec ces quatre noms ajoutés à la liste d'exclusion de la garde. Ces chemins anciens passent par la cale v1, qui délègue au helper v2 en mode `display` sans refus ni réserve Delight | Le fichier du dépôt n'est pas modifié. Les relais tombent au retrait des anciennes versions, après installation de la caisse et des tablettes |
+| Migrations ADR-060 et ADR-061 | Les 4 fichiers `20261208000001` à `20261208000004` appliqués de `20261208185420` `adr060_control_explanations` à `20261208185434` `adr061_controls_conforming`, par une table de transit vérifiée par `md5` puis supprimée. Table `control_explanations` et sa politique restrictive `pin_session_required` égales au dev. Sept fonctions : mêmes droits qu'en dev ; même corps pour cinq d'entre elles | `controls_conforming_v1` et `controls_weekly_v1` diffèrent du dev par des commentaires seulement ; la production porte ceux du fichier fusionné |
+| Edge Function `process-payment` | Version 6 déployée depuis les fichiers de `master` à 10 h 21 UTC, `verify_jwt` actif | Aucun paiement de production fait pour la vérifier |
+| Preuves sur `4307f9a3` | `ci.yml` run `48044032728` (push) vert. `pgtap-pr.yml` run `48044821403` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Publication | `production-backoffice.yml`, run `48051978796`, approuvé par Mamat, job `publish` vert à 11 h 42 UTC | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-C1zgna3b.js`. Sur 373 fichiers JS parcourus : `controls_daily_v1`, `controls_weekly_v1`, `controls_conforming_v1`, `control_explanation_set_v1`, `control_explanation_remove_v1`, `activate_display_count_v1`, `correct_display_day_count_v3`, `get_display_day_review_v1`, `set_delight_combo_v1` et `set_product_display_settings_v1` citées. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Contrôle quotidien hors dépôt | La requête vitrine du contrôle quotidien lit désormais les règles par produit au lieu de listes de noms. Lecture seule en production : 51 produits vitrine, 2 signalés | Fichier hors dépôt, sans revue Git |
+
+### Non installé au 8 décembre 2026
+
+- Paquet caisse `4307f9a3` : construit par `package-shop-release.yml`, run
+  `48051984954`, approuvé par Mamat. Archive `shop-release.zip`, SHA-256
+  `efac15ce…389face` égal au fichier `.sha256` ; `release.json` cible
+  `yjhhhmjgsmyzyymvixot` ; le bundle caisse `index-DoNS_V1S.js` ne cite que
+  cette référence. Non installé.
+- APK tablettes 1.27 (code 28) : construite depuis le bundle caisse de cette
+  archive, même bundle `index-DoNS_V1S.js`, même certificat que l'APK 1.26.
+  Non installée.
+- Tant que la caisse et les tablettes ne portent pas ce code, elles utilisent
+  les anciens relais.
+- Interrupteur `display_count_blocks_close` : éteint. Mamat l'active lui-même
+  dans le back-office, après vérification de chaque poste. L'activation est
+  sans retour.
+- Retrait des anciennes versions et des relais : non fait.
+
 ## Complément du 6 décembre 2026, soir — contre-passation bancaire (#832, ADR-057) en production côté base et back-office `49b2ad0e`
 
 Relevé du 6 décembre 2026, UTC+8. Base de production, base de dev et
