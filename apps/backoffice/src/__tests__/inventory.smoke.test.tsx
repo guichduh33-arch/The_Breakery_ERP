@@ -220,7 +220,7 @@ describe('Inventory smoke E2E', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit for approval' }));
 
     await waitFor(() => {
-      const call = mockRpc.mock.calls.find(([fn]) => fn === 'submit_stock_declaration_v3');
+      const call = mockRpc.mock.calls.find(([fn]) => fn === 'submit_stock_declaration_v5');
       expect(call).toBeDefined();
       expect((call as [string, Record<string, unknown>])[1]).toMatchObject({
         p_product_id: 'p-2',
@@ -252,7 +252,7 @@ describe('Inventory smoke E2E', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit for approval' }));
 
     await waitFor(() => {
-      const call = mockRpc.mock.calls.find(([fn]) => fn === 'submit_stock_declaration_v3');
+      const call = mockRpc.mock.calls.find(([fn]) => fn === 'submit_stock_declaration_v5');
       expect(call).toBeDefined();
       expect((call as [string, Record<string, unknown>])[1]).toMatchObject({
         p_product_id: 'p-1',

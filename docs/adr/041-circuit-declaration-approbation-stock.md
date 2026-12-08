@@ -5,7 +5,9 @@ Date : 2026-11-18
 Statut : décision de Mamat du 2026-11-09 (question `S06`, lot 10 du registre des
 décisions rendues de `docs/audit-2026-11/04_QUESTIONS_CLARIFICATION.md`, réponse
 **[A] Graver la règle dans un ADR**). Texte rédigé le 2026-11-18 pour la tâche
-`S1-20` du master plan de finition.
+`S1-20` du master plan de finition. La règle 2 est remplacée, pour le
+SUPER_ADMIN, par l'[ADR-062](062-ajustements-et-pertes-du-proprietaire-sans-seconde-verification.md)
+(décision du 2026-12-08) ; les autres règles restent en vigueur.
 
 ## Décision
 

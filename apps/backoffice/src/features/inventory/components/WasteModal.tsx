@@ -15,6 +15,7 @@ import { useWasteStock, WasteStockError } from '../hooks/useWasteStock.js';
 import { STOCK_LEVELS_QUERY_KEY, type StockLevelRow } from '../hooks/useStockLevels.js';
 import type { ProductTypeaheadRow } from '../hooks/useProductsForInventory.js';
 import { ProductTypeahead } from './ProductTypeahead.js';
+import { useAuthStore } from '@/stores/authStore.js';
 import type { WasteReason } from '@/features/inventory-production/hooks/useRecordProduction.js';
 import {
   WASTE_REASON_LABELS, WASTE_REASON_OPTIONS, isWasteReason,
@@ -39,6 +40,9 @@ function stockLevelToTypeaheadRow(row: StockLevelRow): ProductTypeaheadRow {
 
 export function WasteModal({ open, initialProduct, onClose }: WasteModalProps): JSX.Element {
   const wasteMut = useWasteStock();
+  // ADR-062 : la perte déclarée par le propriétaire s'applique tout de suite ;
+  // celle des autres rôles attend son approbation.
+  const isOwner = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
   const qc       = useQueryClient();
   const reactId  = useId();
   const productInputId = `${reactId}-product`;
@@ -109,7 +113,9 @@ export function WasteModal({ open, initialProduct, onClose }: WasteModalProps): 
       // confirmait que la perte était enregistrée, ni ce qu'il restait. Mains
       // occupées, session interrompue, l'utilisateur ressaisissait — et la clé
       // d'idempotence ne l'en protège pas, une réouverture en régénérant une neuve.
-      toast.success(`Waste declaration ${res.idempotent_replay ? 'already submitted' : 'submitted'} — ${product.name}. Owner approval is required before stock changes.`);
+      toast.success(res.status === 'approved'
+        ? `Waste ${res.idempotent_replay ? 'already recorded' : 'recorded'} — ${product.name}. Stock updated.`
+        : `Waste declaration ${res.idempotent_replay ? 'already submitted' : 'submitted'} — ${product.name}. Owner approval is required before stock changes.`);
       setAttemptLocked(false);
       onClose();
     } catch (err) {
@@ -135,7 +141,9 @@ export function WasteModal({ open, initialProduct, onClose }: WasteModalProps): 
             setFormError('Quantity must be greater than zero.');
             break;
           case 'insufficient_stock':
-            setFormError('The owner must review stock availability before approval.');
+            setFormError(isOwner
+              ? 'Not enough stock for this loss. Check the quantity on hand.'
+              : 'The owner must review stock availability before approval.');
             void qc.invalidateQueries({ queryKey: STOCK_LEVELS_QUERY_KEY });
             break;
           case 'product_not_found':
@@ -160,7 +168,9 @@ export function WasteModal({ open, initialProduct, onClose }: WasteModalProps): 
           Record waste {isLockedProduct && initialProduct !== undefined ? `— ${initialProduct.name}` : ''}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          Declare shrinkage, expiry, or damage for independent owner approval. Stock stays unchanged until approval.
+          {isOwner
+            ? 'Record shrinkage, expiry, or damage. As the owner, your loss applies to stock immediately.'
+            : 'Declare shrinkage, expiry, or damage for independent owner approval. Stock stays unchanged until approval.'}
         </DialogDescription>
 
         <form onSubmit={(e) => { void handleSubmit(e); }} noValidate className="space-y-4">
@@ -263,14 +273,18 @@ export function WasteModal({ open, initialProduct, onClose }: WasteModalProps): 
               AVANT le bouton qui produit l'écriture, pas après — c'est un geste
               comptable nominatif qui touche l'argent. */}
           <p className="rounded-md border border-border-subtle bg-surface-inert p-2 text-xs text-text-secondary">
-            Your declaration is recorded in your name. Stock changes only after independent owner approval.
+            {isOwner
+              ? 'Your loss is recorded in your name and applied to stock immediately.'
+              : 'Your declaration is recorded in your name. Stock changes only after independent owner approval.'}
           </p>
 
           </fieldset>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="ghost" onClick={handleClose} disabled={attemptLocked || wasteMut.isPending}>Cancel</Button>
             <Button type="submit" variant="ink" disabled={!canSubmit}>
-              {wasteMut.isPending ? 'Submitting…' : attemptLocked ? 'Retry declaration' : 'Submit for approval'}
+              {wasteMut.isPending ? 'Submitting…' : attemptLocked
+                ? (isOwner ? 'Retry waste' : 'Retry declaration')
+                : (isOwner ? 'Record waste' : 'Submit for approval')}
             </Button>
           </div>
         </form>

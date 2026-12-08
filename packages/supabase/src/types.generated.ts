@@ -455,6 +455,7 @@ export type Database = {
           result: Json | null
           reviewed_at: string | null
           reviewed_by: string | null
+          self_reviewed: boolean
           status: string
           waste_reason: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -473,6 +474,7 @@ export type Database = {
           result?: Json | null
           reviewed_at?: string | null
           reviewed_by?: string | null
+          self_reviewed?: boolean
           status?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -491,6 +493,7 @@ export type Database = {
           result?: Json | null
           reviewed_at?: string | null
           reviewed_by?: string | null
+          self_reviewed?: boolean
           status?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -8481,11 +8484,7 @@ export type Database = {
         }
         Returns: Json
       }
-      approve_stock_declaration_v4: {
-        Args: { p_declaration_id: string }
-        Returns: Json
-      }
-      approve_stock_declaration_v5: {
+      approve_stock_declaration_v6: {
         Args: { p_declaration_id: string }
         Returns: Json
       }
@@ -9207,7 +9206,7 @@ export type Database = {
         }
         Returns: Json
       }
-      reject_stock_declaration_v1: {
+      reject_stock_declaration_v2: {
         Args: { p_declaration_id: string; p_reason: string }
         Returns: Json
       }
@@ -9337,6 +9336,17 @@ export type Database = {
         Returns: Json
       }
       submit_stock_declaration_v4: {
+        Args: {
+          p_idempotency_key: string
+          p_operation: string
+          p_product_id: string
+          p_quantity: number
+          p_reason: string
+          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
+        }
+        Returns: Json
+      }
+      submit_stock_declaration_v5: {
         Args: {
           p_idempotency_key: string
           p_operation: string

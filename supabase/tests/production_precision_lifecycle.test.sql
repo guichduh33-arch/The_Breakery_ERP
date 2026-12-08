@@ -75,8 +75,8 @@ BEGIN
   INSERT INTO precision_lifecycle_results(tap)
     SELECT is((SELECT baseline_quantity FROM stock_declarations WHERE id=declaration_id),0.999834::numeric,'declaration baseline retains fractional stock');
   PERFORM pg_temp.authenticate_pin(owner_auth);
-  result:=approve_stock_declaration_v4(declaration_id);
-  replay:=approve_stock_declaration_v4(declaration_id);
+  result:=approve_stock_declaration_v6(declaration_id);
+  replay:=approve_stock_declaration_v6(declaration_id);
   INSERT INTO precision_lifecycle_results(tap)
     SELECT is(result->>'status','approved','unchanged fractional baseline is not falsely stale')
     UNION ALL SELECT is((SELECT current_stock FROM products WHERE id=material),1::numeric,'approval applies exact fractional delta')

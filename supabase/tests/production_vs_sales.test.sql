@@ -399,8 +399,7 @@ INSERT INTO pvs_results(result) SELECT throws_ok(
 
 -- BOUT EN BOUT : une perte et une perte de vitrine passent par les vraies
 -- fonctions (soumission par un non-propriétaire, approbation par le
--- propriétaire — l'approbateur doit différer du déclarant ; aucune des deux
--- n'exige de PIN). Le mouvement naît à l'instant de l'approbation : le jour
+-- propriétaire ; aucune des deux n'exige de PIN). Le mouvement naît à l'instant de l'approbation : le jour
 -- observé est donc le jour métier courant, filtré sur l'article de la fixture.
 INSERT INTO public.user_permission_overrides(user_profile_id,permission_code,is_granted,reason)
 SELECT staff_id,p.code,true,'Transactional declaration fixture' FROM pvs_ctx
@@ -421,8 +420,8 @@ INSERT INTO pvs_results(result) SELECT ok(
   AND NOT EXISTS(SELECT 1 FROM public.stock_movements m WHERE m.product_id IN (c.pe,c.pv)),
   'bout en bout : déclarées mais non approuvées, les deux pertes valent zéro et le ledger est vide')
   FROM pvs_pending p, pvs_decl x, pvs_ctx c;
-CREATE TEMP TABLE pvs_approved AS SELECT public.approve_stock_declaration_v4(dw) AS w,
-  public.approve_stock_declaration_v4(dd) AS d FROM pvs_decl;
+CREATE TEMP TABLE pvs_approved AS SELECT public.approve_stock_declaration_v6(dw) AS w,
+  public.approve_stock_declaration_v6(dd) AS d FROM pvs_decl;
 CREATE TEMP TABLE pvs_after AS SELECT
   public.get_production_vs_sales_v5(today,today,NULL,pe) AS w,
   public.get_production_vs_sales_v5(today,today,NULL,pv) AS d FROM pvs_ctx;

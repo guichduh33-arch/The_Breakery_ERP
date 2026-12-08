@@ -176,7 +176,8 @@ Le travail : rendre chacun de ces gestes indélébile et exiger un second acteur
    peut la détourner en masquant une table/fonction dans son propre schéma. Le standard du
    projet est un `SET search_path` explicite ; une definer sans lui est une vulnérabilité.
 
-8. **La SOD est une contrainte, pas une convention — avec UNE exception décidée.**
+8. **La SOD est une contrainte, pas une convention — avec des exceptions décidées, toutes
+   réservées au SUPER_ADMIN et tracées.**
    `expense_approvals` porte `UNIQUE(expense_id, approver_user_id)` : une même personne ne
    peut pas valider deux étapes du même dossier (blocage SOD 2). La famille `approve_expense`
    bloque `created_by = appelant` (blocage SOD 1) **SAUF pour SUPER_ADMIN**, autorisé à
@@ -185,9 +186,13 @@ Le travail : rendre chacun de ces gestes indélébile et exiger un second acteur
    mono-opérateur, le propriétaire crée ET doit approuver. La dérogation est tracée par une
    action d'audit dédiée **`expense.self_approved`** et par `self_approval: true` dans la
    metadata de `expense.approved_step` ; le blocage SOD 2 reste actif pour SUPER_ADMIN aussi.
-   ⚠️ **Énoncer « aucune auto-approbation » sans cette exception est FAUX** — c'est le genre
-   de ligne qui fait crier à la fraude sur un comportement décidé. Un `expense.self_approved`
-   par un SUPER_ADMIN est la trace attendue ; porté par un autre rôle, c'est un finding. Pour
+   Même principe, décidé ensuite : le paiement fournisseur par l'auteur du bon (ADR-056,
+   action `po.payment.self_paid`) et l'ajustement ou la perte de stock du propriétaire,
+   approuvé à son nom dès la saisie (ADR-062 : colonne `stock_declarations.self_reviewed`,
+   action `stock.declaration_self_approved` ; la table refuse une auto-revue non marquée).
+   ⚠️ **Énoncer « aucune auto-approbation » sans ces exceptions est FAUX** — c'est le genre
+   de ligne qui fait crier à la fraude sur un comportement décidé. Une de ces traces portée
+   par un SUPER_ADMIN est attendue ; portée par un autre rôle, c'est un finding. Pour
    tout NOUVEAU flux multi-parties : encoder « un humain différent » en contrainte DB, et
    restreindre toute dérogation par rôle **et** la tracer par une action d'audit propre.
 

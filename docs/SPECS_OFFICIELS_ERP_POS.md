@@ -596,9 +596,14 @@ est gravée depuis le 2026-11-18
 
 **RÈGLE** — Le circuit est voulu, avec une cadence de traitement de la file. Pas
 d'alerte automatique.
+**RÈGLE** — Un ajustement ou une perte de stock fait par le propriétaire touche
+le stock dès sa saisie, sans seconde vérification ; l'exemption est tracée. Les
+autres rôles gardent le circuit
+([ADR-062](adr/062-ajustements-et-pertes-du-proprietaire-sans-seconde-verification.md),
+décision du 2026-12-08).
 **À LIVRER** — Le traitement des 3 déclarations en attente.
-**OUVERT** — La valeur de la cadence. Et le sort d'une déclaration soumise par
-le seul compte propriétaire, que personne ne peut aujourd'hui approuver.
+**À LIVRER** — L'exemption du propriétaire, en production.
+**OUVERT** — La valeur de la cadence.
 
 ### 8.6 Motifs de perte
 

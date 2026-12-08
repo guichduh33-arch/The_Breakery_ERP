@@ -17,7 +17,7 @@ const declaration = {
   reason: 'Damaged bag', unit: 'kg', declared_by: 'cashier', declared_by_name: 'Cashier', status: 'pending',
   declared_at: '2026-11-06T18:30:33.80305+08:00', idempotency_key: 'declaration-key',
   reviewed_by: null, reviewed_by_name: null, reviewed_at: null, rejection_reason: null,
-  display_withdrawal_applied: false, waste_reason: 'damaged',
+  display_withdrawal_applied: false, waste_reason: 'damaged', self_reviewed: false,
 } satisfies DeclarationPayload;
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -46,19 +46,26 @@ it('shows declared quantity and unit without a baseline or resulting stock', asy
   expect(screen.queryByText(/baseline|expected|resulting stock/i)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Approve Flour' })).not.toBeInTheDocument();
 });
-it('prevents an Owner from approving their own declaration', async () => {
+// ADR-062 — le propriétaire traite aussi ses propres déclarations restées en attente.
+it('lets an Owner approve their own pending declaration', async () => {
   mocks.user = { id: 'cashier', role_code: 'SUPER_ADMIN' };
   mount();
-  await screen.findByText('Flour · FLOUR');
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve Flour' }));
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('approve_stock_declaration_v6', { p_declaration_id: 'd' }));
+  expect(screen.getByRole('button', { name: 'Reject Flour' })).toBeInTheDocument();
+});
+it('marks a declaration reviewed by its own declarant', async () => {
+  mocks.rpc.mockResolvedValue({ data: [{ ...declaration, status: 'approved', self_reviewed: true }], error: null });
+  mount();
+  expect(await screen.findByText(/Stock loss · 1.25 kg · approved by the declarant \(owner\)/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Approve Flour' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Reject Flour' })).not.toBeInTheDocument();
 });
 it('approves a different declarant and invalidates stock and declaration caches', async () => {
   const client = mount();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   fireEvent.click(await screen.findByRole('button', { name: 'Approve Flour' }));
-  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('approve_stock_declaration_v5', { p_declaration_id: 'd' }));
-  expect(mocks.rpc).not.toHaveBeenCalledWith('approve_stock_declaration_v4', expect.anything());
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('approve_stock_declaration_v6', { p_declaration_id: 'd' }));
+  expect(mocks.rpc).not.toHaveBeenCalledWith('approve_stock_declaration_v5', expect.anything());
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stock-declarations'] }));
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['display-day-review'] }));
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stock-levels'] });
@@ -71,7 +78,7 @@ it('requires a rejection reason and displays a server refusal', async () => {
   expect(reject).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Rejection reason'), { target: { value: 'Count again' } });
   fireEvent.click(reject);
-  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('reject_stock_declaration_v1', { p_declaration_id: 'd', p_reason: 'Count again' }));
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('reject_stock_declaration_v2', { p_declaration_id: 'd', p_reason: 'Count again' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('self_approval_forbidden');
 });
 it('does not fetch without an authenticated profile', () => {
