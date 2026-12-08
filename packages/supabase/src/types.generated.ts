@@ -1965,6 +1965,54 @@ export type Database = {
         }
         Relationships: []
       }
+      control_explanations: {
+        Row: {
+          business_day: string | null
+          control_key: string
+          created_at: string
+          created_by: string
+          id: string
+          note: string
+          removed_at: string | null
+          removed_by: string | null
+        }
+        Insert: {
+          business_day?: string | null
+          control_key: string
+          created_at?: string
+          created_by: string
+          id?: string
+          note: string
+          removed_at?: string | null
+          removed_by?: string | null
+        }
+        Update: {
+          business_day?: string | null
+          control_key?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          note?: string
+          removed_at?: string | null
+          removed_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "control_explanations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "control_explanations_removed_by_fkey"
+            columns: ["removed_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       counter_fire_idempotency_keys: {
         Row: {
           client_uuid: string
@@ -8492,6 +8540,17 @@ export type Database = {
         }
         Returns: Json
       }
+      control_explanation_remove_v1: {
+        Args: { p_id: string }
+        Returns: boolean
+      }
+      control_explanation_set_v1: {
+        Args: { p_business_day?: string; p_control_key: string; p_note: string }
+        Returns: string
+      }
+      controls_conforming_v1: { Args: never; Returns: Json }
+      controls_daily_v1: { Args: { p_day?: string }; Returns: Json }
+      controls_weekly_v1: { Args: { p_end?: string }; Returns: Json }
       correct_display_day_count_v2: {
         Args: {
           p_closing_id: string
@@ -9440,6 +9499,11 @@ export type Database = {
       }
       _cleanup: { Args: never; Returns: boolean }
       _contract_on: { Args: { "": string }; Returns: unknown }
+      _controls_attach_explanations_v1: {
+        Args: { p_day: string; p_findings: Json }
+        Returns: Json
+      }
+      _controls_owner_v1: { Args: never; Returns: string }
       _create_cash_import_expense_v2: {
         Args: { p_entry: Json; p_je: string; p_profile: string }
         Returns: string

@@ -51,6 +51,7 @@ const NewUserPage = lazy(() => import('@/pages/users/NewUserPage.js'));
 const UserDetailPage = lazy(() => import('@/pages/users/UserDetailPage.js'));
 const RolesPage = lazy(() => import('@/pages/settings/roles/RolesPage.js'));
 const RoleDetailPage = lazy(() => import('@/pages/settings/roles/RoleDetailPage.js'));
+const ControlsPage = lazy(() => import('@/pages/controls/ControlsPage.js'));
 const ReportsIndexPage = lazy(() => import('@/pages/reports/ReportsIndexPage.js'));
 const SalesByHourPage = lazy(() => import('@/pages/reports/SalesByHourPage.js'));
 const SalesByCategoryPage = lazy(() => import('@/pages/reports/SalesByCategoryPage.js'));
@@ -812,6 +813,16 @@ export function AppRoutes() {
             <AdminGate>
               <AuditPage />
             </AdminGate>
+          }
+        />
+        {/* ADR-060 — les contrôles surveillent aussi les managers : rôle
+            SUPER_ADMIN seul, pas une permission (les RPC refusent pareil). */}
+        <Route
+          path="controls"
+          element={
+            <SuperAdminGate>
+              <ControlsPage />
+            </SuperAdminGate>
           }
         />
         <Route
