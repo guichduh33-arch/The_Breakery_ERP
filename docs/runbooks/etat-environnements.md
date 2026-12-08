@@ -34,8 +34,9 @@ back-office, caisse, CS30 et Galaxy Tab A8. Observé directement, sauf les ligne
 
 Motif : mettre en production la PR #835 (ADR-058, ADR-059), la PR #837
 (ADR-060, ADR-061) et les correctifs de caisse sans migration #834 et #836. L'interrupteur
-`display_count_blocks_close` reste éteint : son activation attend que la caisse
-et chaque tablette portent le nouveau code.
+`display_count_blocks_close` est resté éteint pendant ce relevé : son activation
+attendait que la caisse et chaque tablette portent le nouveau code. Mamat l'a
+activé le 9 décembre (ligne « Activation »).
 
 | Surface | Observation | Limite |
 |---|---|---|
@@ -53,6 +54,8 @@ et chaque tablette portent le nouveau code.
 | Tablettes, APK 1.27 | Fabriquée par `assembleDebug` après copie du `dist` du paquet et `cap sync android` : `com.thebreakery.pos`, version 1.27 (code 28), SHA-256 `50227952541e631633c80d586945f223c591ba69c9cd95e01837e20514f61158`. Point d'entrée `index-DoNS_V1S.js`, égal à celui du paquet ; seule la référence de production. Certificat `100d48b8…`, égal à celui de l'APK 1.26. Conservée hors Git sous `.release-manifests/tablet-apk-1.27-20261208/` | — |
 | CS30 | `adb install -r` à 20 h 06 sur `A59T11BGT3A01119`, qui portait la 1.26 (code 27). Après : 1.27 (code 28), fichier installé de même SHA-256, date de première installation inchangée (2026-10-08). L'application s'ouvre sur l'écran du PIN | Aucune connexion par PIN, aucune commande, aucune impression essayées |
 | Galaxy Tab A8 | `adb install -r` à 20 h 05 sur `R9RT200NJHB`, qui portait la 1.26 (code 27). Après : 1.27 (code 28), fichier installé de même SHA-256, date de première installation inchangée (2026-08-22). L'application s'ouvre sur l'écran du PIN | Aucune connexion par PIN, aucune commande, aucune impression essayées |
+| Activation refusée, puis corrigée | Premier essai de Mamat dans le back-office : refus « UPDATE requires a WHERE clause ». Le rôle `authenticator` précharge `safeupdate`, et `activate_display_count_v1` mettait à jour `business_config` sans `WHERE`. Relu après le refus : interrupteur éteint, aucun `count_adjustment` d'amorçage, aucune ligne d'audit `display.count_activated`. Une recherche sur le source des fonctions de `public` et `*_private` ne trouve que ce cas, en dev comme en production. PR #839 fusionnée (`36a55ecd`) : `activate_display_count_v2` et garde pgTAP `safeupdate_where_guard`. Migration `adr058_activate_display_count_v2` appliquée en production : v2 de même corps (`md5`, sans CR) et mêmes droits qu'en dev, v1 supprimée, interrupteur toujours éteint | Back-office `36a55ecd` publié par le run 48077632112 (fin 16:01 UTC, rapporté par GitHub). Le servi n'a pas été relu ; l'activation qui suit passe par lui |
+| Activation, 9 décembre 2026, 00 h 21 UTC+8 | Relu le 9 décembre en production : une ligne d'audit `display.count_activated`, jour métier `2026-12-08`, comptage d'amorçage `6b82568c…` (révision 2), 11 produits ajustés. Table `display_delight_reserve` vide : l'amorçage remet la vitrine au reste compté, il ne crée pas de réserve (spécification 058x, « Activation et amorçage »). Aucun produit n'a `is_delight_combo` : ni « Morning Delight » ni « Morning Delight 5 », tous deux actifs | Les invendus Delight du 8 décembre sont en vitrine, pas en réserve. La première réserve naîtra du comptage du 9 au soir, pour le 10, et ne servira qu'un combo marqué au back-office |
 | Contrôle quotidien hors dépôt | La requête vitrine du contrôle quotidien lit désormais les règles par produit au lieu de listes de noms. Lecture seule en production : 51 produits vitrine, 2 signalés | Fichier hors dépôt, sans revue Git |
 
 Retour de la caisse : republier le paquet `bda02a30` par le même installeur,
@@ -68,9 +71,10 @@ suivante : `previousRelease` =
   jour. Tant qu'un appareil ne porte pas l'APK 1.27, il utilise les anciens
   relais.
 - Écrans caisse et client : pas rechargés au relevé.
-- Interrupteur `display_count_blocks_close` : éteint. Mamat l'active lui-même
-  dans le back-office, après vérification de chaque poste. L'activation est
-  sans retour.
+- Interrupteur `display_count_blocks_close` : éteint au relevé du 8 décembre.
+  Mamat l'a activé lui-même le 9 décembre à 00 h 21 (voir la ligne
+  « Activation »). L'activation est sans retour.
+- Combo Morning Delight : aucun combo marqué `is_delight_combo` au 9 décembre.
 - Retrait des anciennes versions et des relais : non fait.
 
 Retour d'une tablette à la 1.26 : il exigerait une désinstallation, donc la
