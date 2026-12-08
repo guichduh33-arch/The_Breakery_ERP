@@ -85,7 +85,12 @@ BEGIN
     LEFT JOIN expense_categories c ON c.id = e.category_id LEFT JOIN user_profiles up ON up.id = e.created_by
    WHERE h.n >= 5 AND e.amount <= h.p80 AND e.amount <= 5000000
      AND (e.receipt_url IS NOT NULL OR coalesce(e.invoice_exempt, false))
-     AND e.created_by IS DISTINCT FROM v_owner;
+     AND e.created_by IS DISTINCT FROM v_owner
+     -- circuit à plusieurs étapes : le propriétaire doit pouvoir valider l'étape suivante
+     -- (approve_expense refuserait sinon par missing_role ou sod_already_approved)
+     AND NOT EXISTS (SELECT 1 FROM expense_approvals a WHERE a.expense_id = e.id AND a.approver_user_id = v_owner)
+     AND coalesce(e.required_approval_steps_snapshot -> coalesce(e.current_approval_step, 0) -> 'role_codes',
+                  '["SUPER_ADMIN"]'::jsonb) ? 'SUPER_ADMIN';
 
   RETURN jsonb_build_object('bank', v_bank, 'waste', v_waste, 'expenses', v_exp);
 END $$;

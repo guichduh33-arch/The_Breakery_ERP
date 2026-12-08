@@ -68,4 +68,16 @@ describe('batch rules', () => {
     expect(conformingErrorText({ code: 'P0002', message: 'insufficient_stock' }))
       .toBe('Not enough stock for this quantity. Review it in its usual screen.');
   });
+
+  // Circuit de dépense à plusieurs étapes : refus clairs, et le lot continue.
+  it('explains multi-step expense refusals without stopping the batch', () => {
+    const already = 'approve_expense_v5: sod_already_approved — caller already approved this expense';
+    const role = 'approve_expense_v5: missing_role — step 2 requires one of {ADMIN}';
+    expect(conformingErrorText({ message: already })).toContain('already approved a step');
+    expect(conformingErrorText({ message: role })).toContain('needs another role');
+    expect(isStopError(already)).toBe(false);
+    expect(isStopError(role)).toBe(false);
+    expect(isStopError('reconciliation locked by another session')).toBe(false);
+    expect(isStopError('pin_locked')).toBe(true);
+  });
 });

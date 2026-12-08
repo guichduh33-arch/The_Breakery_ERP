@@ -160,7 +160,8 @@ export function bankItemId(b: ConformingBank): string {
 
 /** Un refus qui ARRÊTE le lot : retenter les suivants avec ce PIN compterait vers le verrouillage. */
 export function isStopError(message: string): boolean {
-  return /invalid_pin|pin_required|locked|lockout|super_admin_only|unauthenticated|session changed/i.test(message);
+  // « locked » seul arrêterait aussi un lot bancaire sur un rapprochement verrouillé : on vise le PIN.
+  return /invalid_pin|pin_required|pin[ _]locked|account[ _]locked|lockout|super_admin_only|unauthenticated|session changed/i.test(message);
 }
 
 export interface BatchOutcome {
@@ -217,9 +218,11 @@ export function conformingErrorText(e: unknown): string {
   if (raw.includes('super_admin_only')) return 'Only the owner can approve from the controls page.';
   if (/invalid_pin|Incorrect PIN/i.test(raw)) return 'Wrong PIN. The remaining items were not processed.';
   if (raw.includes('pin_required')) return 'Enter your PIN.';
-  if (/locked|lockout/i.test(raw)) return 'Account locked after too many wrong PINs. Try again later.';
+  if (/pin[ _]locked|account[ _]locked|lockout/i.test(raw)) return 'Account locked after too many wrong PINs. Try again later.';
   if (/session changed|unauthenticated/i.test(raw)) return 'Your session changed. Sign in again, then retry.';
   if (raw.includes('sod_creator_block')) return 'The creator of this expense cannot approve it.';
+  if (raw.includes('sod_already_approved')) return 'You already approved a step of this expense. Another person must approve the next step.';
+  if (raw.includes('missing_role')) return 'The next approval step of this expense needs another role.';
   if (/not submitted|already approved|steps already/i.test(raw)) return 'This expense is no longer waiting for approval.';
   if (/not pending|already (reviewed|approved|rejected)/i.test(raw)) return 'This declaration was already reviewed.';
   if (/(gl|bank)_line_|already_(matched|claimed)|unique_|match_/i.test(raw)) {
