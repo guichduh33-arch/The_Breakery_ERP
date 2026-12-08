@@ -26,6 +26,61 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 8 décembre 2026, soir — vitrine (ADR-058, ADR-059) et contrôles (ADR-060, ADR-061) en production côté base, Edge Function et back-office `4307f9a3`, caisse et APK 1.27 installées
+
+Relevé du 8 décembre 2026, de 18 h 08 à 20 h 06, UTC+8, boutique
+fermée. Base de production, base de dev, Edge Function `process-payment`,
+back-office, caisse, CS30 et Galaxy Tab A8. Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : mettre en production la PR #835 (ADR-058, ADR-059), la PR #837
+(ADR-060, ADR-061) et les correctifs de caisse sans migration #834 et #836. L'interrupteur
+`display_count_blocks_close` est resté éteint pendant ce relevé : son activation
+attendait que la caisse et chaque tablette portent le nouveau code. Mamat l'a
+activé le 9 décembre (ligne « Activation »).
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Base de production, avant écriture | À 18 h 08 : aucune session de caisse ouverte, aucune commande depuis 30 minutes, dernière migration `20261206224045` | — |
+| Migrations ADR-058 et ADR-059 | Les 23 fichiers `20261207000001` à `20261207000023` appliqués de `20261208180916` `adr058_display_settings_enums` à `20261208181957` `adr058_pin_session_policies`, chacun avec `SET LOCAL lock_timeout = '5s'`. Les 48 fonctions créées ou remplacées ont le même corps (`md5`, sans CR) et les mêmes droits qu'en dev. `stock_private.add_display_stock_v2` et `stock_private.return_display_to_kitchen_v2` supprimées. Interrupteur éteint. Croffle n'est plus un produit vitrine (`excluded`). Règles de fin de journée : `discard` 2, `freeze` 11, `delight_reserve` 12, `keep` 26 | Voir l'écart de la ligne suivante |
+| Écart sur `adr058_sale_helper_callers` | La garde finale du fichier `20261207000006` a refusé la migration en production : `_record_sale_stock_v1` y a encore quatre appelants internes que le dev n'a plus (`complete_order_with_payment_v30`, `pay_existing_order_v22`, `pay_existing_order_v23`, `finalize_order_v3`). Ils servent les relais publics `complete_order_with_payment_v32`, `pay_existing_order_v25` et `defer_pos_order_v5`, gardés pour les anciens clients. Transaction annulée, puis migration rejouée avec ces quatre noms ajoutés à la liste d'exclusion de la garde. Ces chemins anciens passent par la cale v1, qui délègue au helper v2 en mode `display` sans refus ni réserve Delight | Le fichier du dépôt n'est pas modifié. Les relais tombent au retrait des anciennes versions, après installation de la caisse et des tablettes |
+| Migrations ADR-060 et ADR-061 | Les 4 fichiers `20261208000001` à `20261208000004` appliqués de `20261208185420` `adr060_control_explanations` à `20261208185434` `adr061_controls_conforming`, par une table de transit vérifiée par `md5` puis supprimée. Table `control_explanations` et sa politique restrictive `pin_session_required` égales au dev. Sept fonctions : mêmes droits qu'en dev ; même corps pour cinq d'entre elles | `controls_conforming_v1` et `controls_weekly_v1` diffèrent du dev par des commentaires seulement ; la production porte ceux du fichier fusionné |
+| Edge Function `process-payment` | Version 6 déployée depuis les fichiers de `master` à 10 h 21 UTC, `verify_jwt` actif | Aucun paiement de production fait pour la vérifier |
+| Preuves sur `4307f9a3` | `ci.yml` run `48044032728` (push) vert. `pgtap-pr.yml` run `48044821403` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Publication | `production-backoffice.yml`, run `48051978796`, approuvé par Mamat, job `publish` vert à 11 h 42 UTC | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-C1zgna3b.js`. Sur 373 fichiers JS parcourus : `controls_daily_v1`, `controls_weekly_v1`, `controls_conforming_v1`, `control_explanation_set_v1`, `control_explanation_remove_v1`, `activate_display_count_v1`, `correct_display_day_count_v3`, `get_display_day_review_v1`, `set_delight_combo_v1` et `set_product_display_settings_v1` citées. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Paquet caisse | `package-shop-release.yml`, run `48051984954`, approuvé par Mamat. SHA-256 de l'archive `efac15ce…`, égal au fichier `.sha256` ; `release.json` : SHA `4307f9a3`, projet de production. Le bundle caisse `index-DoNS_V1S.js` ne cite que la référence de production | — |
+| Caisse, installation | Avant : aucune session de caisse ouverte en production à 19 h 59, dernière commande à 17 h 21. Archive copiée par MeshCentral en deux parts, recollée et relue sur la caisse (`certutil`, SHA-256 `efac15ce…` égal au fichier `.sha256`), extraite par le `tar` de `System32`. `shop-update.json` généré sur la caisse par script depuis celui de `bda02a30` : tâche en cours sous `Cashier`, une action ; lanceur `a6fb50ed…` relu et citant `bda02a30` ; Node et configuration externe inchangés. `Mettre-a-jour.cmd` : `SHOP_RELEASE_VERIFIED 4307f9a3`. `installation.json` à l'état `verified`, 12 h 01 UTC ; lanceur `a6fb50ed…` → `484d27fc…` | — |
+| Caisse servie | `/health` des deux origines : `release_sha` `4307f9a3`. Point d'entrée servi `index-DoNS_V1S.js`, égal à celui du paquet | Écrans caisse et client non rechargés au relevé |
+| Tablettes, APK 1.27 | Fabriquée par `assembleDebug` après copie du `dist` du paquet et `cap sync android` : `com.thebreakery.pos`, version 1.27 (code 28), SHA-256 `50227952541e631633c80d586945f223c591ba69c9cd95e01837e20514f61158`. Point d'entrée `index-DoNS_V1S.js`, égal à celui du paquet ; seule la référence de production. Certificat `100d48b8…`, égal à celui de l'APK 1.26. Conservée hors Git sous `.release-manifests/tablet-apk-1.27-20261208/` | — |
+| CS30 | `adb install -r` à 20 h 06 sur `A59T11BGT3A01119`, qui portait la 1.26 (code 27). Après : 1.27 (code 28), fichier installé de même SHA-256, date de première installation inchangée (2026-10-08). L'application s'ouvre sur l'écran du PIN | Aucune connexion par PIN, aucune commande, aucune impression essayées |
+| Galaxy Tab A8 | `adb install -r` à 20 h 05 sur `R9RT200NJHB`, qui portait la 1.26 (code 27). Après : 1.27 (code 28), fichier installé de même SHA-256, date de première installation inchangée (2026-08-22). L'application s'ouvre sur l'écran du PIN | Aucune connexion par PIN, aucune commande, aucune impression essayées |
+| Activation refusée, puis corrigée | Premier essai de Mamat dans le back-office : refus « UPDATE requires a WHERE clause ». Le rôle `authenticator` précharge `safeupdate`, et `activate_display_count_v1` mettait à jour `business_config` sans `WHERE`. Relu après le refus : interrupteur éteint, aucun `count_adjustment` d'amorçage, aucune ligne d'audit `display.count_activated`. Une recherche sur le source des fonctions de `public` et `*_private` ne trouve que ce cas, en dev comme en production. PR #839 fusionnée (`36a55ecd`) : `activate_display_count_v2` et garde pgTAP `safeupdate_where_guard`. Migration `adr058_activate_display_count_v2` appliquée en production : v2 de même corps (`md5`, sans CR) et mêmes droits qu'en dev, v1 supprimée, interrupteur toujours éteint | Back-office `36a55ecd` publié par le run 48077632112 (fin 16:01 UTC, rapporté par GitHub). Le servi n'a pas été relu ; l'activation qui suit passe par lui |
+| Activation, 9 décembre 2026, 00 h 21 UTC+8 | Relu le 9 décembre en production : une ligne d'audit `display.count_activated`, jour métier `2026-12-08`, comptage d'amorçage `6b82568c…` (révision 2), 11 produits ajustés. Table `display_delight_reserve` vide : l'amorçage remet la vitrine au reste compté, il ne crée pas de réserve (spécification 058x, « Activation et amorçage »). Aucun produit n'a `is_delight_combo` : ni « Morning Delight » ni « Morning Delight 5 », tous deux actifs | Les invendus Delight du 8 décembre sont en vitrine, pas en réserve. La première réserve naîtra du comptage du 9 au soir, pour le 10, et ne servira qu'un combo marqué au back-office |
+| Réserve Delight du 9 décembre, geste unique | Décision de Mamat du 9 décembre (option B) : passer les invendus Delight du comptage d'amorçage dans la réserve du jour, comme le ferait un comptage neuf. Script SQL ponctuel, hors dépôt, essai à blanc annulé puis application vers 00 h 40 UTC+8. Relu : 6 lignes `display_delight_reserve` du `2026-12-09` (Croissant Almond 3, Cruffin 2, mini choco almond 2, Croissant Nutella 1, Chocolatine Almond 1, New York Roll Strawberry 1), 6 mouvements `reserve_transfer`, vitrine de ces produits à 0, une ligne d'audit `display.delight_reserve_seeded`. `get_delight_reserve_availability_v1` lit la réserve du jour courant | Pas d'essai sur dev : aucune activation n'y existe. Les lignes du comptage du 8 gardent `transfer_qty` à 0. La réserve non vendue expirera au comptage du 9 au soir. Les combos doivent encore être marqués « Morning Delight combo » |
+| Contrôle quotidien hors dépôt | La requête vitrine du contrôle quotidien lit désormais les règles par produit au lieu de listes de noms. Lecture seule en production : 51 produits vitrine, 2 signalés | Fichier hors dépôt, sans revue Git |
+
+Retour de la caisse : republier le paquet `bda02a30` par le même installeur,
+avec un `shop-update.json` rafraîchi ; il reste sur la caisse sous `releases\`,
+et l'installeur garde `start.cjs.rollback-4307f9a3…`. Pour la livraison caisse
+suivante : `previousRelease` =
+`releases\4307f9a37db738c574fcc0ed82429399ccc3cba2`, empreinte du lanceur
+`484d27fc…`.
+
+### Non installé au 8 décembre 2026
+
+- Tout appareil Android autre que le CS30 et la Galaxy Tab A8 : non mis à
+  jour. Tant qu'un appareil ne porte pas l'APK 1.27, il utilise les anciens
+  relais.
+- Écrans caisse et client : pas rechargés au relevé.
+- Interrupteur `display_count_blocks_close` : éteint au relevé du 8 décembre.
+  Mamat l'a activé lui-même le 9 décembre à 00 h 21 (voir la ligne
+  « Activation »). L'activation est sans retour.
+- Combo Morning Delight : aucun combo marqué `is_delight_combo` au 9 décembre.
+- Retrait des anciennes versions et des relais : non fait.
+
+Retour d'une tablette à la 1.26 : il exigerait une désinstallation, donc la
+perte de ses données.
+
 ## Complément du 6 décembre 2026, soir — contre-passation bancaire (#832, ADR-057) en production côté base et back-office `49b2ad0e`
 
 Relevé du 6 décembre 2026, UTC+8. Base de production, base de dev et
