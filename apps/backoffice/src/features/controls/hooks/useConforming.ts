@@ -6,7 +6,7 @@
 //   · rapprochement : `sendBankManage` (même contrôle de session et de réponse
 //     que l'écran de rapprochement) ;
 //   · dépense : `useApproveExpense` (PIN en argument, refus `invalid_pin`) ;
-//   · perte : `approve_stock_declaration_v5`, appelée comme dans le panneau des
+//   · perte : `approve_stock_declaration_v6`, appelée comme dans le panneau des
 //     déclarations, dont la mutation est en ligne et non exportée.
 
 import { useCallback } from 'react';
@@ -56,7 +56,7 @@ export function useConformingApprovers() {
   }, []);
 
   const approveWaste = useCallback(async (item: ConformingWaste): Promise<void> => {
-    const { error } = await supabase.rpc('approve_stock_declaration_v5', { p_declaration_id: item.declarationId });
+    const { error } = await supabase.rpc('approve_stock_declaration_v6', { p_declaration_id: item.declarationId });
     if (error !== null) throw error;
   }, []);
 

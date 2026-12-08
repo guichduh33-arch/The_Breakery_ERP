@@ -20,6 +20,7 @@ import { useAdjustStock, AdjustStockError } from '../hooks/useAdjustStock.js';
 import { STOCK_LEVELS_QUERY_KEY, type StockLevelRow } from '../hooks/useStockLevels.js';
 import type { ProductTypeaheadRow } from '../hooks/useProductsForInventory.js';
 import { ProductTypeahead } from './ProductTypeahead.js';
+import { useAuthStore } from '@/stores/authStore.js';
 
 export interface AdjustModalProps {
   open:             boolean;
@@ -36,6 +37,9 @@ function stockLevelToTypeaheadRow(row: StockLevelRow): ProductTypeaheadRow {
 
 export function AdjustModal({ open, initialProduct, onClose }: AdjustModalProps): JSX.Element {
   const adjustMut = useAdjustStock();
+  // ADR-062 : la correction du propriétaire s'applique tout de suite ; celle
+  // des autres rôles attend son approbation. Le serveur décide, l'écran le dit.
+  const isOwner = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
   const qc = useQueryClient();
   const reactId = useId();
   const productInputId = `${reactId}-product`;
@@ -106,7 +110,9 @@ export function AdjustModal({ open, initialProduct, onClose }: AdjustModalProps)
       });
       // La modale se refermait en silence : l'utilisateur n'avait aucune
       // confirmation que son comptage était enregistré, ni sous quel nom.
-      toast.success(`Declaration ${res.idempotent_replay ? 'already submitted' : 'submitted'} — ${product.name}. Owner approval is required before stock changes.`);
+      toast.success(res.status === 'approved'
+        ? `Stock ${res.idempotent_replay ? 'already updated' : 'updated'} — ${product.name}.`
+        : `Declaration ${res.idempotent_replay ? 'already submitted' : 'submitted'} — ${product.name}. Owner approval is required before stock changes.`);
       setAttemptLocked(false);
       onClose();
     } catch (err) {
@@ -150,7 +156,9 @@ export function AdjustModal({ open, initialProduct, onClose }: AdjustModalProps)
           Declare stock count {isLockedProduct && initialProduct !== undefined ? `— ${initialProduct.name}` : ''}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          Declare the physical quantity for independent owner approval. Stock stays unchanged until approval.
+          {isOwner
+            ? 'Enter the physical quantity. As the owner, your correction applies to stock immediately.'
+            : 'Declare the physical quantity for independent owner approval. Stock stays unchanged until approval.'}
         </DialogDescription>
 
         <form onSubmit={(e) => { void handleSubmit(e); }} noValidate className="space-y-4">
@@ -225,14 +233,18 @@ export function AdjustModal({ open, initialProduct, onClose }: AdjustModalProps)
           {/* Le registre est append-only : l'ajustement n'écrase pas le stock,
               il émet un mouvement d'écart. Le dire avant le bouton, pas après. */}
           <p className="rounded-md border border-border-subtle bg-surface-inert p-2 text-xs text-text-secondary">
-            Your declaration is recorded in your name. Stock changes only after independent owner approval.
+            {isOwner
+              ? 'Your correction is recorded in your name and applied to stock immediately.'
+              : 'Your declaration is recorded in your name. Stock changes only after independent owner approval.'}
           </p>
 
           </fieldset>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="ghost" onClick={handleClose} disabled={attemptLocked || adjustMut.isPending}>Cancel</Button>
             <Button type="submit" variant="ink" disabled={!canSubmit}>
-              {adjustMut.isPending ? 'Submitting…' : attemptLocked ? 'Retry declaration' : 'Submit for approval'}
+              {adjustMut.isPending ? 'Submitting…' : attemptLocked
+                ? (isOwner ? 'Retry correction' : 'Retry declaration')
+                : (isOwner ? 'Apply correction' : 'Submit for approval')}
             </Button>
           </div>
         </form>

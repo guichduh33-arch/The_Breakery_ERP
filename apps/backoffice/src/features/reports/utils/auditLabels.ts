@@ -43,6 +43,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'stock.movement': 'Stock movement recorded',
   'stock.declaration_submitted': 'Stock change submitted for review',
   'stock.declaration_approved': 'Stock change approved',
+  'stock.declaration_self_approved': 'Stock change applied by the owner',
   'stock.declaration_rejected': 'Stock change rejected',
   'stock_lot.create': 'Stock lot created',
   'display.add': 'Stock sent to the display',

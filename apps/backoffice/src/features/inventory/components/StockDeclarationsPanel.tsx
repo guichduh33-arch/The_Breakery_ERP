@@ -10,7 +10,8 @@ import { invalidateStockQueries } from '../invalidateStockQueries.js';
 import { formatWasteReason } from '@/features/inventory-production/wasteReasons.js';
 
 type Declaration = Pick<Database['public']['Tables']['stock_declarations']['Row'],
-  'id' | 'operation' | 'quantity' | 'reason' | 'declared_by' | 'status' | 'declared_at' | 'display_withdrawal_applied' | 'waste_reason'> & {
+  'id' | 'operation' | 'quantity' | 'reason' | 'declared_by' | 'status' | 'declared_at' | 'display_withdrawal_applied' | 'waste_reason'
+  | 'self_reviewed'> & {
   product_name: string;
   product_sku: string;
   declared_by_name: string;
@@ -45,10 +46,10 @@ export function StockDeclarationsPanel() {
   const review = useMutation({
     mutationFn: async ({ id, reject }: { id: string; reject: boolean }) => {
       const response = reject
-        ? await supabase.rpc('reject_stock_declaration_v1', { p_declaration_id: id, p_reason: reasons[id] ?? '' })
-        // ADR-058 — la v5 ne refuse plus une vitrine insuffisante (vitrine
-        // négative permise) ; la v4 n'est plus qu'un relais.
-        : await supabase.rpc('approve_stock_declaration_v5', { p_declaration_id: id });
+        ? await supabase.rpc('reject_stock_declaration_v2', { p_declaration_id: id, p_reason: reasons[id] ?? '' })
+        // ADR-058 : vitrine négative permise. ADR-062 : le propriétaire peut
+        // approuver ou rejeter sa propre déclaration, et c'est tracé.
+        : await supabase.rpc('approve_stock_declaration_v6', { p_declaration_id: id });
       if (response.error) throw new Error(response.error.message);
     },
     onSuccess: async () => {
@@ -61,7 +62,7 @@ export function StockDeclarationsPanel() {
   return (
     <section className="space-y-3 rounded-md border border-border-subtle p-4" aria-label="Stock declarations">
       <h2 className="font-semibold text-text-primary">Stock declarations</h2>
-      <p className="text-sm text-text-secondary">Global stock corrections and losses require independent owner approval. Display losses are removed from the display immediately.</p>
+      <p className="text-sm text-text-secondary">Stock corrections and losses by staff require owner approval. The owner&apos;s own corrections and losses apply immediately. Display losses are removed from the display immediately.</p>
       {declarations.isLoading && <p role="status">Loading declarations…</p>}
       {declarations.error && <p role="alert">{declarations.error.message}</p>}
       {review.error && <p role="alert">{review.error.message}</p>}
@@ -69,7 +70,10 @@ export function StockDeclarationsPanel() {
       {declarations.data?.map((row) => (
         <article key={row.id} className="space-y-2 border-t border-border-subtle pt-3">
           <h3 className="font-medium">{row.product_name} · {row.product_sku}</h3>
-          <p className="text-sm">{OPERATION_LABELS[row.operation] ?? row.operation} · {row.quantity} {row.unit} · {row.status}</p>
+          <p className="text-sm">
+            {OPERATION_LABELS[row.operation] ?? row.operation} · {row.quantity} {row.unit} · {row.status}
+            {row.self_reviewed ? ' by the declarant (owner)' : ''}
+          </p>
           {row.operation === 'display_waste' && (
             <p className="text-sm text-text-secondary">
               {row.display_withdrawal_applied
@@ -79,7 +83,7 @@ export function StockDeclarationsPanel() {
           )}
           <p className="text-sm text-text-secondary">{row.declared_by_name} — {reasonText(row)}</p>
           <time className="block text-xs text-text-muted" dateTime={row.declared_at}>{formatDateTimeShortWita(row.declared_at)}</time>
-          {owner && row.status === 'pending' && row.declared_by !== user?.id && (
+          {owner && row.status === 'pending' && (
             <div className="flex flex-wrap items-end gap-2">
               <Button variant="secondary" disabled={review.isPending} onClick={() => { review.mutate({ id: row.id, reject: false }); }}>
                 Approve {row.product_name}

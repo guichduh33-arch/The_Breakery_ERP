@@ -8,10 +8,11 @@
 //   - Submit calls the `submit_stock_declaration` family with productId,
 //     quantity (positive), the reason code, the note and idempotencyKey
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WasteModal } from '../components/WasteModal.js';
+import { useAuthStore } from '@/stores/authStore.js';
 
 // Ordre de l'enum Postgres `waste_reason` (types générés) et libellés attendus.
 const EXPECTED_REASONS = [
@@ -109,7 +110,7 @@ describe('WasteModal', () => {
     fireEvent.change(screen.getByLabelText(/Quantity wasted.*kg/i), { target: { value: '0.125' } });
     expect(screen.queryByText(/2 kg →/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Submit for approval' }));
-    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('submit_stock_declaration_v3', expect.objectContaining({ p_operation: 'waste', p_quantity: 0.125 })));
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('submit_stock_declaration_v5', expect.objectContaining({ p_operation: 'waste', p_quantity: 0.125 })));
     await waitFor(() => expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('Owner approval is required')));
   });
 
@@ -175,7 +176,7 @@ describe('WasteModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit for approval' }));
 
     await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(1));
-    expect(mockRpc.mock.calls[0]).toEqual(['submit_stock_declaration_v3', expect.objectContaining({
+    expect(mockRpc.mock.calls[0]).toEqual(['submit_stock_declaration_v5', expect.objectContaining({
       p_operation: 'waste', p_waste_reason: 'other', p_reason: 'Freezer failure',
     })]);
   });
@@ -196,7 +197,7 @@ describe('WasteModal', () => {
 
     await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(1));
     const call = mockRpc.mock.calls[0] as [string, Record<string, unknown>];
-    expect(call[0]).toBe('submit_stock_declaration_v3');
+    expect(call[0]).toBe('submit_stock_declaration_v5');
     expect(call[1]).toMatchObject({
       p_product_id:   'p-1',
       p_quantity:     3,
@@ -255,5 +256,38 @@ describe('WasteModal', () => {
 
     await waitFor(() => { expect(mockToast.success).toHaveBeenCalledTimes(1); });
     expect(mockToast.success.mock.calls[0]?.[0]).toMatch(/already submitted/);
+  });
+
+  // ADR-062 — la perte du propriétaire s'applique tout de suite.
+  describe('as the owner', () => {
+    beforeEach(() => {
+      mockToast.success.mockReset();
+      useAuthStore.setState({ user: { id: 'owner', full_name: 'Owner', role_code: 'SUPER_ADMIN', employee_code: 'OWN' } });
+    });
+    afterEach(() => { useAuthStore.setState({ user: null }); });
+
+    it('says the loss applies immediately and confirms the stock update', async () => {
+      mockRpc.mockReturnValue({
+        data: { declaration_id: 'd-1', status: 'approved', self_approved: true, idempotent_replay: false }, error: null,
+      });
+      renderModal(STOCK_ROW);
+      expect(screen.getByText(/applied to stock immediately/i)).toBeInTheDocument();
+      expect(screen.queryByText(/independent owner approval/i)).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/Quantity wasted/i), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Record waste' }));
+      await waitFor(() => { expect(mockToast.success).toHaveBeenCalledTimes(1); });
+      expect(mockRpc).toHaveBeenCalledWith('submit_stock_declaration_v5', expect.objectContaining({ p_operation: 'waste', p_quantity: 3 }));
+      expect(mockToast.success.mock.calls[0]?.[0]).toBe('Waste recorded — Waste Sample. Stock updated.');
+    });
+
+    it('explains an insufficient stock refusal without promising a later review', async () => {
+      mockRpc.mockReturnValue({ data: null, error: { message: 'insufficient_stock' } });
+      renderModal(STOCK_ROW);
+      fireEvent.change(screen.getByLabelText(/Quantity wasted/i), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Record waste' }));
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent('Not enough stock for this loss. Check the quantity on hand.');
+      });
+    });
   });
 });

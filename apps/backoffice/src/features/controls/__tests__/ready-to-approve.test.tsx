@@ -59,7 +59,7 @@ beforeEach(() => {
   handlers = {
     controls_conforming_v1: () => ({ data: PAYLOAD, error: null }),
     bank_reconciliation_match_v3: () => ({ data: { ok: true, match_id: U(99), amount: '150000' }, error: null }),
-    approve_stock_declaration_v5: () => ({ data: { ok: true }, error: null }),
+    approve_stock_declaration_v6: () => ({ data: { ok: true }, error: null }),
     approve_expense_v5: (a) => ({ data: { expense_id: a.p_expense_id, step: 1, of_total: 1, status: 'approved' }, error: null }),
   };
   state.rpc.mockImplementation((fn: string, args?: unknown) =>
@@ -142,7 +142,7 @@ describe('ReadyToApprove', () => {
     renderSection();
     const dialog = await confirmBatch('waste');
     expect(await within(dialog).findByTestId('controls-batch-summary')).toHaveTextContent('1 approved, 0 failed.');
-    expect(callsOf('approve_stock_declaration_v5')).toEqual([{ p_declaration_id: U(31) }]);
+    expect(callsOf('approve_stock_declaration_v6')).toEqual([{ p_declaration_id: U(31) }]);
   });
 
   it('asks the PIN once and stops the batch at the first invalid_pin', async () => {

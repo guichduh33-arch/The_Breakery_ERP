@@ -14,10 +14,11 @@
 //     correct args (productId, newQty, reason, idempotencyKey).
 //   - The delta preview reflects (newQty - current_stock).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AdjustModal } from '../components/AdjustModal.js';
+import { useAuthStore } from '@/stores/authStore.js';
 
 // ---- Mocks ----------------------------------------------------------------
 
@@ -101,7 +102,7 @@ describe('AdjustModal', () => {
     fireEvent.change(screen.getByPlaceholderText(/At least 3 characters/i), { target: { value: 'Physical recount' } });
     expect(screen.queryByText(/2 kg →/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Submit for approval' }));
-    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('submit_stock_declaration_v3', expect.objectContaining({ p_operation: 'adjust', p_quantity: 1.375 })));
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('submit_stock_declaration_v5', expect.objectContaining({ p_operation: 'adjust', p_quantity: 1.375 })));
   });
 
   it('locks uncertain details and retries with the identical key and payload', async () => {
@@ -168,7 +169,7 @@ describe('AdjustModal', () => {
 
     await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(1));
     const call = mockRpc.mock.calls[0] as [string, Record<string, unknown>];
-    expect(call[0]).toBe('submit_stock_declaration_v3');
+    expect(call[0]).toBe('submit_stock_declaration_v5');
     expect(call[1]).toMatchObject({
       p_product_id: 'p-1',
       p_quantity:   22,
@@ -216,5 +217,41 @@ describe('AdjustModal', () => {
     fireEvent.change(screen.getByPlaceholderText(/At least 3 characters/i),
       { target: { value: 'hi' } });
     expect(screen.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
+  });
+
+  // ADR-062 — la correction du propriétaire s'applique tout de suite.
+  describe('as the owner', () => {
+    beforeEach(() => {
+      mockToast.success.mockReset();
+      useAuthStore.setState({ user: { id: 'owner', full_name: 'Owner', role_code: 'SUPER_ADMIN', employee_code: 'OWN' } });
+    });
+    afterEach(() => { useAuthStore.setState({ user: null }); });
+
+    it('says the correction applies immediately and confirms the stock update', async () => {
+      mockRpc.mockReturnValue({
+        data: { declaration_id: 'd-1', status: 'approved', self_approved: true, idempotent_replay: false }, error: null,
+      });
+      renderModal(STOCK_ROW);
+      expect(screen.getByText(/applied to stock immediately/i)).toBeInTheDocument();
+      expect(screen.queryByText(/independent owner approval/i)).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/New on-hand quantity/i), { target: { value: '22' } });
+      fireEvent.change(screen.getByPlaceholderText(/At least 3 characters/i),
+        { target: { value: 'Owner recount after closing' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply correction' }));
+      await waitFor(() => { expect(mockToast.success).toHaveBeenCalledTimes(1); });
+      expect(mockRpc).toHaveBeenCalledWith('submit_stock_declaration_v5', expect.objectContaining({ p_operation: 'adjust', p_quantity: 22 }));
+      expect(mockToast.success.mock.calls[0]?.[0]).toBe('Stock updated — Adjust Sample.');
+    });
+
+    it('trusts the server status: a pending answer keeps the approval message', async () => {
+      mockRpc.mockReturnValue({ data: { declaration_id: 'd-1', status: 'pending', idempotent_replay: false }, error: null });
+      renderModal(STOCK_ROW);
+      fireEvent.change(screen.getByLabelText(/New on-hand quantity/i), { target: { value: '22' } });
+      fireEvent.change(screen.getByPlaceholderText(/At least 3 characters/i),
+        { target: { value: 'Owner recount after closing' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply correction' }));
+      await waitFor(() => { expect(mockToast.success).toHaveBeenCalledTimes(1); });
+      expect(mockToast.success.mock.calls[0]?.[0]).toMatch(/Owner approval is required/);
+    });
   });
 });

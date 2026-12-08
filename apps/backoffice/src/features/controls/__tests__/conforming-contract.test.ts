@@ -58,7 +58,7 @@ describe('batch rules', () => {
   });
 
   it('never shows a raw server token', () => {
-    expect(conformingErrorText({ code: 'P0001', message: 'approve_stock_declaration_v5: something odd' }))
+    expect(conformingErrorText({ code: 'P0001', message: 'approve_stock_declaration_v6: something odd' }))
       .toBe('The server refused this approval. Open it in its usual screen.');
     expect(conformingErrorText({ code: 'P0001', message: 'weird_token' })).not.toContain('weird_token');
   });

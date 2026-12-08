@@ -222,8 +222,8 @@ SELECT is(pg_temp.probe(pg_temp.past_shift_sql('2 days','close_shift_v15')), 'P0
 INSERT INTO stock_declarations(operation,product_id,quantity,baseline_quantity,reason,waste_reason,declared_by,idempotency_key)
 SELECT 'display_waste',pg,50,(SELECT quantity FROM display_stock WHERE product_id=pg),'adr058 large waste','damaged',cp,gen_random_uuid() FROM _a;
 SELECT pg_temp.as_owner();
-SELECT is((approve_stock_declaration_v4((SELECT id FROM stock_declarations WHERE reason='adr058 large waste'))->>'new_display_stock')::numeric,
-  -47::numeric, 'P1 relais v4 → v5 : la vitrine devient négative sans refus');
+SELECT is((approve_stock_declaration_v6((SELECT id FROM stock_declarations WHERE reason='adr058 large waste'))->>'new_display_stock')::numeric,
+  -47::numeric, 'P1 la vitrine devient négative sans refus');
 SELECT ok((SELECT quantity<0 FROM display_stock WHERE product_id=(SELECT pg FROM _a)), 'P2 vitrine négative permise');
 
 -- ── Ajustement réservé au propriétaire ─────────────────────────────────────
@@ -239,11 +239,11 @@ SELECT is((SELECT quantity FROM display_stock WHERE product_id=(SELECT pg FROM _
 
 -- ── Droits ─────────────────────────────────────────────────────────────────
 SELECT ok(NOT has_function_privilege('anon','public.close_shift_v16(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)','EXECUTE')
-  AND NOT has_function_privilege('anon','public.approve_stock_declaration_v5(uuid)','EXECUTE')
+  AND NOT has_function_privilege('anon','public.approve_stock_declaration_v6(uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.adjust_display_stock_v7(uuid,numeric,text,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.activate_display_count_v2(date)','EXECUTE'), 'D1 anon n''exécute aucune RPC neuve');
 SELECT ok(has_function_privilege('authenticated','public.close_shift_v16(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)','EXECUTE')
-  AND has_function_privilege('authenticated','public.approve_stock_declaration_v5(uuid)','EXECUTE')
+  AND has_function_privilege('authenticated','public.approve_stock_declaration_v6(uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.adjust_display_stock_v7(uuid,numeric,text,uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.activate_display_count_v2(date)','EXECUTE'), 'D2 authenticated les exécute');
 SELECT ok(NOT has_function_privilege('authenticated','stock_private.display_count_active_v1()','EXECUTE')

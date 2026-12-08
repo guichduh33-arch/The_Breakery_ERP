@@ -1,7 +1,8 @@
 // apps/backoffice/src/features/inventory/hooks/useWasteStock.ts
 //
 // Soumet une déclaration de perte via la famille `submit_stock_declaration`.
-// Le stock ne bouge qu'à l'approbation du propriétaire. Le motif vient de la
+// Le stock ne bouge qu'à l'approbation du propriétaire ; la perte déclarée par le
+// propriétaire lui-même est approuvée tout de suite (ADR-062). Le motif vient de la
 // liste fermée `waste_reason` (S1-18) ; la note est facultative, sauf pour `other`.
 //
 // Server-side errors:
@@ -10,7 +11,7 @@
 //   P0003 'forbidden'                  — missing inventory.waste
 //   ''    'quantity_must_be_positive'  — quantity <= 0
 //   P0002 'product_not_found'          — product deleted
-//   P0002 'insufficient_stock'         — quantity > current_stock
+//   P0002 'insufficient_stock'         — quantity > current_stock (owner only: applied at once)
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Database } from '@breakery/supabase';
