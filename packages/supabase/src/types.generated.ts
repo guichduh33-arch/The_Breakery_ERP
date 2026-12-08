@@ -8548,6 +8548,7 @@ export type Database = {
         Args: { p_business_day?: string; p_control_key: string; p_note: string }
         Returns: string
       }
+      controls_conforming_v1: { Args: never; Returns: Json }
       controls_daily_v1: { Args: { p_day?: string }; Returns: Json }
       controls_weekly_v1: { Args: { p_end?: string }; Returns: Json }
       correct_display_day_count_v2: {
@@ -9502,7 +9503,7 @@ export type Database = {
         Args: { p_day: string; p_findings: Json }
         Returns: Json
       }
-      _controls_owner_v1: { Args: Record<PropertyKey, never>; Returns: string }
+      _controls_owner_v1: { Args: never; Returns: string }
       _create_cash_import_expense_v2: {
         Args: { p_entry: Json; p_je: string; p_profile: string }
         Returns: string
