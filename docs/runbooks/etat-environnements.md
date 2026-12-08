@@ -26,11 +26,11 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
-## Complément du 8 décembre 2026, soir — vitrine (ADR-058, ADR-059) et contrôles (ADR-060, ADR-061) en production côté base, Edge Function et back-office `4307f9a3` ; caisse installée, tablettes non installées
+## Complément du 8 décembre 2026, soir — vitrine (ADR-058, ADR-059) et contrôles (ADR-060, ADR-061) en production côté base, Edge Function et back-office `4307f9a3`, caisse et APK 1.27 installées
 
-Relevé du 8 décembre 2026, de 18 h 08 à 20 h 05, UTC+8, boutique
+Relevé du 8 décembre 2026, de 18 h 08 à 20 h 06, UTC+8, boutique
 fermée. Base de production, base de dev, Edge Function `process-payment`,
-back-office et caisse. Observé directement, sauf les lignes rapportées par GitHub.
+back-office, caisse, CS30 et Galaxy Tab A8. Observé directement, sauf les lignes rapportées par GitHub.
 
 Motif : mettre en production la PR #835 (ADR-058, ADR-059), la PR #837
 (ADR-060, ADR-061) et les correctifs de caisse sans migration #834 et #836. L'interrupteur
@@ -50,6 +50,9 @@ et chaque tablette portent le nouveau code.
 | Paquet caisse | `package-shop-release.yml`, run `48051984954`, approuvé par Mamat. SHA-256 de l'archive `efac15ce…`, égal au fichier `.sha256` ; `release.json` : SHA `4307f9a3`, projet de production. Le bundle caisse `index-DoNS_V1S.js` ne cite que la référence de production | — |
 | Caisse, installation | Avant : aucune session de caisse ouverte en production à 19 h 59, dernière commande à 17 h 21. Archive copiée par MeshCentral en deux parts, recollée et relue sur la caisse (`certutil`, SHA-256 `efac15ce…` égal au fichier `.sha256`), extraite par le `tar` de `System32`. `shop-update.json` généré sur la caisse par script depuis celui de `bda02a30` : tâche en cours sous `Cashier`, une action ; lanceur `a6fb50ed…` relu et citant `bda02a30` ; Node et configuration externe inchangés. `Mettre-a-jour.cmd` : `SHOP_RELEASE_VERIFIED 4307f9a3`. `installation.json` à l'état `verified`, 12 h 01 UTC ; lanceur `a6fb50ed…` → `484d27fc…` | — |
 | Caisse servie | `/health` des deux origines : `release_sha` `4307f9a3`. Point d'entrée servi `index-DoNS_V1S.js`, égal à celui du paquet | Écrans caisse et client non rechargés au relevé |
+| Tablettes, APK 1.27 | Fabriquée par `assembleDebug` après copie du `dist` du paquet et `cap sync android` : `com.thebreakery.pos`, version 1.27 (code 28), SHA-256 `50227952541e631633c80d586945f223c591ba69c9cd95e01837e20514f61158`. Point d'entrée `index-DoNS_V1S.js`, égal à celui du paquet ; seule la référence de production. Certificat `100d48b8…`, égal à celui de l'APK 1.26. Conservée hors Git sous `.release-manifests/tablet-apk-1.27-20261208/` | — |
+| CS30 | `adb install -r` à 20 h 06 sur `A59T11BGT3A01119`, qui portait la 1.26 (code 27). Après : 1.27 (code 28), fichier installé de même SHA-256, date de première installation inchangée (2026-10-08). L'application s'ouvre sur l'écran du PIN | Aucune connexion par PIN, aucune commande, aucune impression essayées |
+| Galaxy Tab A8 | `adb install -r` à 20 h 05 sur `R9RT200NJHB`, qui portait la 1.26 (code 27). Après : 1.27 (code 28), fichier installé de même SHA-256, date de première installation inchangée (2026-08-22). L'application s'ouvre sur l'écran du PIN | Aucune connexion par PIN, aucune commande, aucune impression essayées |
 | Contrôle quotidien hors dépôt | La requête vitrine du contrôle quotidien lit désormais les règles par produit au lieu de listes de noms. Lecture seule en production : 51 produits vitrine, 2 signalés | Fichier hors dépôt, sans revue Git |
 
 Retour de la caisse : republier le paquet `bda02a30` par le même installeur,
@@ -61,14 +64,17 @@ suivante : `previousRelease` =
 
 ### Non installé au 8 décembre 2026
 
-- APK tablettes 1.27 (code 28) : construite depuis le bundle caisse de
-  l'archive, même bundle `index-DoNS_V1S.js`, même certificat que l'APK 1.26.
-  Non installée. Tant qu'une tablette ne la porte pas, elle utilise les anciens
+- Tout appareil Android autre que le CS30 et la Galaxy Tab A8 : non mis à
+  jour. Tant qu'un appareil ne porte pas l'APK 1.27, il utilise les anciens
   relais.
+- Écrans caisse et client : pas rechargés au relevé.
 - Interrupteur `display_count_blocks_close` : éteint. Mamat l'active lui-même
   dans le back-office, après vérification de chaque poste. L'activation est
   sans retour.
 - Retrait des anciennes versions et des relais : non fait.
+
+Retour d'une tablette à la 1.26 : il exigerait une désinstallation, donc la
+perte de ses données.
 
 ## Complément du 6 décembre 2026, soir — contre-passation bancaire (#832, ADR-057) en production côté base et back-office `49b2ad0e`
 
