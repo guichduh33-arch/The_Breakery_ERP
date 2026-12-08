@@ -1,7 +1,7 @@
 // apps/backoffice/src/features/inventory/components/DisplayCountActivation.tsx
 //
 // ADR-058, lot L3 — allumage du comptage bloquant (spécification 058x, 6.2 et
-// 8) par `activate_display_count_v1` : geste du propriétaire, DÉFINITIF. Il
+// 8) par `activate_display_count_v2` : geste du propriétaire, DÉFINITIF. Il
 // remet chaque produit de vitrine au reste compté du jour choisi (veille ou
 // jour courant), puis allume `display_count_blocks_close`, dans la même
 // transaction. Aucun geste du back-office ne l'éteint.
