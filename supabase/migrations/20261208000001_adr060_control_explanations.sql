@@ -23,6 +23,11 @@ CREATE UNIQUE INDEX control_explanations_active_uq
   WHERE removed_at IS NULL;
 ALTER TABLE public.control_explanations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.control_explanations FROM PUBLIC, anon, authenticated;
+-- Toute table publique sous RLS porte la policy RESTRICTIVE `pin_session_required`
+-- (gardée par `pin_session_enforcement.test.sql`).
+CREATE POLICY pin_session_required ON public.control_explanations AS RESTRICTIVE
+  FOR ALL TO authenticated USING (public.request_has_active_pin_session_v1())
+  WITH CHECK (public.request_has_active_pin_session_v1());
 COMMENT ON TABLE public.control_explanations IS
   'ADR-060 — notes « déjà expliqué » des alertes de la page Contrôles. Lecture/écriture par RPC SUPER_ADMIN seulement.';
 
