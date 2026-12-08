@@ -9,7 +9,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { POS_STOCK_PRODUCTS_KEY } from './usePOSStockProducts';
-import { DisplayGestureError } from './useReturnToKitchen';
+import { DisplayGestureError } from './displayGestureError';
 import type { WasteReason } from '../wasteReasons';
 
 export interface WasteDisplayArgs {

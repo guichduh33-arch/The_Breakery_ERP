@@ -30,7 +30,6 @@ export interface POSStockCardProps {
   retryPending?: boolean;
   onReceive?: ((qty: number) => Promise<boolean>) | undefined;
   /** Closure gestures (display-stock isolation). Optional — gated by display.manage upstream. */
-  onReturnToKitchen?: ((qty: number) => Promise<boolean>) | undefined;
   onWaste?: ((qty: number, choice: WasteChoice) => Promise<boolean>) | undefined;
   onAdjust?: ((newQty: number, reason: string) => Promise<boolean>) | undefined;
 }
@@ -40,17 +39,16 @@ export function POSStockCard({
   isReceiving,
   retryPending = false,
   onReceive,
-  onReturnToKitchen,
   onWaste,
   onAdjust,
 }: POSStockCardProps): JSX.Element {
-  const entry = useStockQuickEntry(product, { onReceive, onReturnToKitchen, onWaste, onAdjust });
+  const entry = useStockQuickEntry(product, { onReceive, onWaste, onAdjust });
   const { qty, increments } = entry;
 
   const busy = isReceiving || retryPending;
   const disabled = busy || !onReceive;
-  const hasEntry = Boolean(onReceive ?? onReturnToKitchen);
-  const hasClosure = Boolean(onReturnToKitchen ?? onWaste ?? onAdjust);
+  const hasEntry = Boolean(onReceive);
+  const hasClosure = Boolean(onWaste ?? onAdjust);
 
   return (
     <div
@@ -151,17 +149,6 @@ export function POSStockCard({
       {/* Closure gestures (display-stock isolation) — only rendered when wired by the view. */}
       {hasClosure && (
         <div className="grid grid-cols-2 gap-2">
-          {onReturnToKitchen && (
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => { void entry.submitReturn(); }}
-              disabled={busy || qty <= 0 || !isDisplayQuantity(qty)}
-              className="col-span-2 w-full"
-            >
-              Return to kitchen
-            </Button>
-          )}
           {onWaste && (
             <Button
               variant="ghostDestructive"

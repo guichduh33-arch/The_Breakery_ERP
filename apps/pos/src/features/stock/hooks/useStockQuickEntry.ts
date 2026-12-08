@@ -2,8 +2,8 @@
 //
 // Session 72 — shared quick-entry state for the POS "Stock vitrine" surfaces
 // (card + dense list row). Encapsulates the local pending qty, the unit-aware
-// quick-add increments, and the four gesture submitters (receive /
-// return-to-kitchen / waste / adjust). Keeps POSStockCard and POSStockRow
+// quick-add increments, and the three gesture submitters (receive /
+// waste / adjust). Keeps POSStockCard and POSStockRow
 // presentational and DRY.
 //
 // ADR-058 (section 9) — plus d'état « épuisé / bas » : il lisait la quantité de
@@ -16,7 +16,6 @@ import type { WasteChoice } from '../wasteReasons';
 
 export interface StockQuickEntryCallbacks {
   onReceive?: ((qty: number) => Promise<boolean>) | undefined;
-  onReturnToKitchen?: ((qty: number) => Promise<boolean>) | undefined;
   onWaste?: ((qty: number, choice: WasteChoice) => Promise<boolean>) | undefined;
   onAdjust?: ((newQty: number, reason: string) => Promise<boolean>) | undefined;
 }
@@ -34,7 +33,6 @@ export interface StockQuickEntry {
   /** Immediate receive of a preset increment (no confirm step). */
   submitPreset: (preset: number) => Promise<boolean>;
   submitReceive: () => Promise<boolean>;
-  submitReturn: () => Promise<boolean>;
   confirmWaste: (wasteQty: number, choice: WasteChoice) => Promise<boolean>;
   confirmAdjust: (newQty: number, reason: string) => Promise<boolean>;
 }
@@ -64,12 +62,6 @@ export function useStockQuickEntry(
     if (ok) setQtyRaw(0);
     return ok;
   };
-  const submitReturn = async (): Promise<boolean> => {
-    if (qty <= 0 || !cb.onReturnToKitchen) return false;
-    const ok = await cb.onReturnToKitchen(qty);
-    if (ok) setQtyRaw(0);
-    return ok;
-  };
   const confirmWaste = async (wasteQty: number, choice: WasteChoice): Promise<boolean> => {
     if (!cb.onWaste) return false;
     const ok = await cb.onWaste(wasteQty, choice);
@@ -94,7 +86,6 @@ export function useStockQuickEntry(
     setAdjustOpen,
     submitPreset,
     submitReceive,
-    submitReturn,
     confirmWaste,
     confirmAdjust,
   };
