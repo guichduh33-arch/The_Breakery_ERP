@@ -62,4 +62,10 @@ describe('batch rules', () => {
       .toBe('The server refused this approval. Open it in its usual screen.');
     expect(conformingErrorText({ code: 'P0001', message: 'weird_token' })).not.toContain('weird_token');
   });
+
+  // Refus réel observé sur dev : la perte dépasse le stock courant à la validation.
+  it('explains a waste refused for lack of stock', () => {
+    expect(conformingErrorText({ code: 'P0002', message: 'insufficient_stock' }))
+      .toBe('Not enough stock for this quantity. Review it in its usual screen.');
+  });
 });

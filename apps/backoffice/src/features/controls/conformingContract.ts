@@ -225,6 +225,7 @@ export function conformingErrorText(e: unknown): string {
   if (/(gl|bank)_line_|already_(matched|claimed)|unique_|match_/i.test(raw)) {
     return 'This bank line or entry is already matched or changed. Reconcile it manually.';
   }
+  if (raw.includes('insufficient_stock')) return 'Not enough stock for this quantity. Review it in its usual screen.';
   if (/not found/i.test(raw)) return 'This item no longer exists. Refresh the list.';
   // Une phrase serveur préfixée par une fonction (« approve_x_v5: … ») n'apprend rien au propriétaire.
   if (/_v\d+:/.test(raw)) return 'The server refused this approval. Open it in its usual screen.';
