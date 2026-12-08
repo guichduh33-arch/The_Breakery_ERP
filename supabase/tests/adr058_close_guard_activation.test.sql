@@ -98,12 +98,12 @@ SELECT is((pg_temp.v3_qty(pg)->'display_stock'->>'quantity')::numeric, 10::numer
   'I1a interrupteur éteint : get_operational_products_v3 inchangée, quantité de vitrine rendue au caissier') FROM _a;
 
 -- ── Activation ────────────────────────────────────────────────────────────
-SELECT throws_ok($q$SELECT activate_display_count_v1(current_date-1)$q$, 'P0003', 'owner_required',
+SELECT throws_ok($q$SELECT activate_display_count_v2(current_date-1)$q$, 'P0003', 'owner_required',
   'A1 le caissier n''active pas le comptage');
 SELECT pg_temp.as_owner();
-SELECT throws_ok($q$SELECT activate_display_count_v1(current_date-1)$q$, 'P0002', 'display_bootstrap_count_required',
+SELECT throws_ok($q$SELECT activate_display_count_v2(current_date-1)$q$, 'P0002', 'display_bootstrap_count_required',
   'A2 activation sans comptage ancien du jour : refus');
-SELECT throws_ok($q$SELECT activate_display_count_v1(current_date-3)$q$, '22023', 'invalid_business_day',
+SELECT throws_ok($q$SELECT activate_display_count_v2(current_date-3)$q$, '22023', 'invalid_business_day',
   'A3 jour d''amorçage hors fenêtre : refus');
 SELECT pg_temp.as_cashier();
 SELECT ok((submit_display_day_closing_v2(current_date-1,
@@ -112,7 +112,7 @@ SELECT ok((submit_display_day_closing_v2(current_date-1,
   'A4 interrupteur éteint : l''ancien comptage sert (veille)') FROM _a;
 SELECT pg_temp.as_owner();
 -- Amorçage incomplet : pg2 (solde 6) absent du comptage ; pg3 (solde 0) absent aussi, mais accepté.
-CREATE TEMP TABLE _inc AS SELECT pg_temp.probe_detail('SELECT activate_display_count_v1(current_date-1)') r;
+CREATE TEMP TABLE _inc AS SELECT pg_temp.probe_detail('SELECT activate_display_count_v2(current_date-1)') r;
 SELECT ok((SELECT r LIKE 'P0001:display_bootstrap_incomplete | %' FROM _inc),
   'A4b produit actif non exclu, absent du comptage, solde non nul : refus display_bootstrap_incomplete');
 SELECT ok((SELECT r LIKE '%adr058 close uncounted ('||pg2::text||')%' AND r NOT LIKE '%'||pg3::text||'%'
@@ -129,10 +129,10 @@ UPDATE display_day_closings SET recorded_at=now()-interval '10 minutes' WHERE bu
 ALTER TABLE public.display_day_closings ENABLE TRIGGER display_day_closings_immutable;
 INSERT INTO display_movements(product_id,movement_type,quantity,reason,created_by,created_at)
 SELECT pg,'sale',-1,'adr058 late sale',op,now()-interval '5 minutes' FROM _a;
-CREATE TEMP TABLE _stale AS SELECT pg_temp.probe_detail('SELECT activate_display_count_v1(current_date-1)') r;
+CREATE TEMP TABLE _stale AS SELECT pg_temp.probe_detail('SELECT activate_display_count_v2(current_date-1)') r;
 SELECT ok((SELECT r LIKE 'P0001:display_bootstrap_stale | %' FROM _stale),
   'A4e vente de vitrine postérieure au comptage : refus display_bootstrap_stale');
-SELECT is(pg_temp.probe('SELECT activate_display_count_v1(current_date-1)'), 'P0001:display_bootstrap_stale',
+SELECT is(pg_temp.probe('SELECT activate_display_count_v2(current_date-1)'), 'P0001:display_bootstrap_stale',
   'A4e2 sans correction, le refus persiste (pas de blocage levé par un simple nouvel appel)');
 -- Correction propriétaire du comptage D (révision 2, mêmes restes) : sa date
 -- est postérieure à la vente, l'amorçage redevient à jour.
@@ -140,17 +140,21 @@ SELECT is((correct_display_day_count_v3((SELECT id FROM display_day_closings WHE
   jsonb_build_array(jsonb_build_object('product_id',pg,'remaining_qty',4),jsonb_build_object('product_id',pg4,'remaining_qty',2)),
   'Recount after the late sale', gen_random_uuid())->>'revision')::int, 2,
   'A4e3 correction propriétaire du comptage D : révision 2') FROM _a;
-SELECT is(pg_temp.probe('SELECT activate_display_count_v1(current_date-1)'), 'ok',
+SELECT is(pg_temp.probe('SELECT activate_display_count_v2(current_date-1)'), 'ok',
   'A4e4 après la correction, l''activation passe : la date de la dernière révision fait foi');
 SELECT ok((SELECT prosrc LIKE '%HINT=''Correct the day count (owner correction) after the last sale, then activate''%'
-   FROM pg_proc WHERE oid='public.activate_display_count_v1(date)'::regprocedure),
+   FROM pg_proc WHERE oid='public.activate_display_count_v2(date)'::regprocedure),
   'A4e5 le HINT du refus périmé renvoie à la correction propriétaire');
+SELECT ok(to_regprocedure('public.activate_display_count_v1(date)') IS NULL
+   AND (SELECT prosrc LIKE '%display_count_blocks_close=true,updated_at=now() WHERE id=v_config_id;%'
+     FROM pg_proc WHERE oid='public.activate_display_count_v2(date)'::regprocedure),
+  'A4e6 v1 supprimée ; v2 vise la ligne de configuration (safeupdate refuse un UPDATE sans WHERE sous PostgREST)');
 SELECT is(pg_temp.probe(format('INSERT INTO display_movements(product_id,movement_type,quantity,reason,created_by,created_at,reference_type) '
   ||'VALUES(%L,''sale'',-1,''adr058 late reserve sale'',%L,now()+interval ''1 minute'',''delight_reserve''); '
-  ||'SELECT activate_display_count_v1(current_date-1)',
+  ||'SELECT activate_display_count_v2(current_date-1)',
   (SELECT pg FROM _a),(SELECT op FROM _a))), 'ok',
   'A4f vente sur la réserve Delight postérieure : ne périme pas l''amorçage');
-CREATE TEMP TABLE _act AS SELECT activate_display_count_v1(current_date-1) v;
+CREATE TEMP TABLE _act AS SELECT activate_display_count_v2(current_date-1) v;
 SELECT ok((SELECT (v->>'active')::boolean AND (v->>'adjusted')::int=2 AND NOT (v->>'idempotent_replay')::boolean FROM _act),
   'A5 activation : deux produits amorcés, interrupteur allumé');
 SELECT is((SELECT quantity FROM display_stock WHERE product_id=(SELECT pg FROM _a)), 4::numeric, 'A6 la vitrine prend le reste du dernier comptage');
@@ -159,7 +163,7 @@ SELECT ok((SELECT quantity FROM display_stock WHERE product_id=pg4)=2 AND (SELEC
 SELECT ok((SELECT quantity=-6 AND reason='amorçage ADR-058' AND created_by=(SELECT op FROM _a) FROM display_movements
    WHERE product_id=(SELECT pg FROM _a) AND movement_type='count_adjustment'), 'A7 amorçage tracé par un count_adjustment');
 SELECT ok((SELECT display_count_blocks_close FROM business_config LIMIT 1), 'A8 interrupteur allumé');
-SELECT is((activate_display_count_v1(current_date-1)->>'idempotent_replay')::boolean, true, 'A9 seconde activation : sans effet');
+SELECT is((activate_display_count_v2(current_date-1)->>'idempotent_replay')::boolean, true, 'A9 seconde activation : sans effet');
 SELECT is((SELECT count(*) FROM display_movements WHERE product_id=(SELECT pg FROM _a) AND movement_type='count_adjustment'),
   1::bigint, 'A10 aucun second amorçage');
 SELECT ok(EXISTS(SELECT 1 FROM audit_logs WHERE action='display.count_activated' AND actor_id=(SELECT op FROM _a)),
@@ -237,11 +241,11 @@ SELECT is((SELECT quantity FROM display_stock WHERE product_id=(SELECT pg FROM _
 SELECT ok(NOT has_function_privilege('anon','public.close_shift_v16(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)','EXECUTE')
   AND NOT has_function_privilege('anon','public.approve_stock_declaration_v5(uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.adjust_display_stock_v7(uuid,numeric,text,uuid)','EXECUTE')
-  AND NOT has_function_privilege('anon','public.activate_display_count_v1(date)','EXECUTE'), 'D1 anon n''exécute aucune RPC neuve');
+  AND NOT has_function_privilege('anon','public.activate_display_count_v2(date)','EXECUTE'), 'D1 anon n''exécute aucune RPC neuve');
 SELECT ok(has_function_privilege('authenticated','public.close_shift_v16(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)','EXECUTE')
   AND has_function_privilege('authenticated','public.approve_stock_declaration_v5(uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.adjust_display_stock_v7(uuid,numeric,text,uuid)','EXECUTE')
-  AND has_function_privilege('authenticated','public.activate_display_count_v1(date)','EXECUTE'), 'D2 authenticated les exécute');
+  AND has_function_privilege('authenticated','public.activate_display_count_v2(date)','EXECUTE'), 'D2 authenticated les exécute');
 SELECT ok(NOT has_function_privilege('authenticated','stock_private.display_count_active_v1()','EXECUTE')
   AND NOT has_function_privilege('authenticated','stock_private.guard_display_count_switch_v1()','EXECUTE'), 'D3 helpers fermés au client');
 SELECT ok((SELECT prosrc LIKE '%pg_advisory_xact_lock(hashtextextended(''display-close-guard'', 0))%'
