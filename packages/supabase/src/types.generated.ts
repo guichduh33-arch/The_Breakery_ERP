@@ -9865,7 +9865,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      activate_display_count_v1: {
+      activate_display_count_v2: {
         Args: { p_business_day: string }
         Returns: Json
       }

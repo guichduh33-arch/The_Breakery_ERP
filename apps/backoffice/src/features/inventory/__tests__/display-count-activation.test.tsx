@@ -1,4 +1,4 @@
-// ADR-058, lot L3 — activation du comptage bloquant (activate_display_count_v1) :
+// ADR-058, lot L3 — activation du comptage bloquant (activate_display_count_v2) :
 // propriétaire seul, jour = veille ou jour courant avec un comptage,
 // confirmation explicite, refus d'amorçage expliqués en clair.
 
@@ -68,7 +68,7 @@ describe('End-of-day count activation', () => {
     expect(state.rpc).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox', { name: /no old shift is still open/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Activate now' }));
-    await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('activate_display_count_v1', { p_business_day: previousIsoDate(todayIsoDate()) }));
+    await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('activate_display_count_v2', { p_business_day: previousIsoDate(todayIsoDate()) }));
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['display-day-review'] }));
   });
 

@@ -3,7 +3,7 @@
 // ADR-058, lot L3 — contrat de la revue d'un jour de comptage de vitrine
 // (`get_display_day_review_v1`, migration 20261207000022) et des deux gestes
 // du propriétaire : correction (`correct_display_day_count_v3`) et activation
-// du comptage bloquant (`activate_display_count_v1`).
+// du comptage bloquant (`activate_display_count_v2`).
 //
 // La forme est relue ici champ par champ : un `numeric` Postgres arrive en
 // nombre JSON, mais une ligne ancienne peut porter NULL. Rien n'est inventé :
@@ -245,7 +245,7 @@ export async function correctDisplayDayCount(input: DisplayCountCorrection): Pro
 }
 
 export async function activateDisplayCount(day: string): Promise<{ adjusted: number | null }> {
-  const { data, error } = await supabase.rpc('activate_display_count_v1', { p_business_day: day });
+  const { data, error } = await supabase.rpc('activate_display_count_v2', { p_business_day: day });
   if (error !== null) throw toDisplayRpcError(error);
   if (!isObj(data) || data.active !== true) throw new Error('The server did not confirm the activation.');
   return { adjusted: num(data.adjusted) };
