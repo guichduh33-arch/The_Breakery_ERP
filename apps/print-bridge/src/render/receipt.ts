@@ -31,7 +31,8 @@ export function renderReceipt(p: PrinterLike, r: ReceiptPayload): void {
   p.alignLeft();
   p.leftRight(`#${r.order.order_number}`, r.order.order_type === 'dine_in' ? 'Dine in' : 'Take out');
   p.leftRight(new Date(r.order.created_at).toLocaleString('en-GB'), r.order.cashier_name);
-  if (r.customer) p.println(`Customer: ${r.customer.name}${r.customer.loyalty_tier ? ` (${r.customer.loyalty_tier})` : ''}`);
+  // ADR-064 — plus de palier de fidélité : le ticket ne nomme que le client.
+  if (r.customer) p.println(`Customer: ${r.customer.name}`);
   p.drawLine();
 
   for (const item of r.items) {

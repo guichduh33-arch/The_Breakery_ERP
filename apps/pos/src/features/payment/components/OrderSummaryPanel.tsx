@@ -1,11 +1,12 @@
 // apps/pos/src/features/payment/components/OrderSummaryPanel.tsx
 // Iso-behaviour extraction of PaymentTerminal's LEFT order-summary column.
-// Pure render. Loyalty multiplier math stays inline (was already inline in PT).
+// Pure render. ADR-064 — la prévision des points arrive calculée (useLoyaltyPreview).
 
 import { Currency, LoyaltyBadge, PromotionLineRow, cn } from '@breakery/ui';
-import { tierFromLifetime, resolveLoyaltyMultiplier, earnPointsFor, lineTotalOf } from '@breakery/domain';
+import { lineTotalOf } from '@breakery/domain';
 import type { Cart, AppliedPromotion, CartTotals } from '@breakery/domain';
 import type { CustomerWithCategory } from '@/stores/cartStore';
+import type { LoyaltyPreview } from '@/features/loyalty/hooks/useLoyaltyPreview';
 
 // Mirror the shape PaymentTerminal builds (CartTotals + overridden total/tax_amount).
 type Totals = CartTotals & { total: number; tax_amount: number };
@@ -17,6 +18,8 @@ export interface OrderSummaryPanelProps {
   totals: Totals;
   /** Mode taxe serveur (useTaxConfig) — même libellé conditionnel que le panier. */
   taxInclusive: boolean;
+  /** ADR-064 — points prévus ; `null` si le client n'est pas dans le programme. */
+  loyaltyPreview?: LoyaltyPreview | null;
 }
 
 export function OrderSummaryPanel({
@@ -25,6 +28,7 @@ export function OrderSummaryPanel({
   appliedPromotions,
   totals,
   taxInclusive,
+  loyaltyPreview = null,
 }: OrderSummaryPanelProps) {
   return (
     <section className="bg-bg-base p-6 overflow-y-auto max-[1099px]:overflow-visible max-[1099px]:shrink-0">
@@ -90,21 +94,15 @@ export function OrderSummaryPanel({
       </table>
       <div className="mt-6 space-y-1 text-sm">
         {attachedCustomer && (() => {
-          const tier = tierFromLifetime(attachedCustomer.lifetime_points);
-          // S72: shared multiplier + points helpers (single source of truth,
-          // identical to the cart line's LoyaltyPointsLine).
-          const cumulMultiplier = resolveLoyaltyMultiplier(
-            attachedCustomer.lifetime_points,
-            attachedCustomer.category?.points_multiplier ?? 1.0,
-          );
-          const ptsToEarn = earnPointsFor(totals.total, cumulMultiplier);
           return (
             <div className="mb-3 pb-3 border-b border-border-subtle">
               <div className="flex items-center justify-between">
-                <LoyaltyBadge tier={tier} points={attachedCustomer.loyalty_points} />
-                <span className="text-xs text-text-secondary font-mono tabular-nums">
-                  +{ptsToEarn} pts to earn ({cumulMultiplier.toFixed(2)}x)
-                </span>
+                <LoyaltyBadge points={attachedCustomer.loyalty_points} />
+                {loyaltyPreview && (
+                  <span className="text-xs text-text-secondary font-mono tabular-nums" data-testid="summary-points-to-earn">
+                    +{loyaltyPreview.points} pts to earn
+                  </span>
+                )}
               </div>
               {/* ADR-013 Lot 4 — solde d'avoir (snapshot v4, optionnel). */}
               {(attachedCustomer.store_credit_balance ?? 0) > 0 && (
@@ -126,7 +124,7 @@ export function OrderSummaryPanel({
         </div>
         {totals.redemption_amount > 0 && (
           <div className="flex justify-between text-text-secondary">
-            <span>Loyalty redeem ({cart.loyaltyPointsToRedeem} pts)</span>
+            <span>Loyalty voucher ({cart.loyaltyPointsToRedeem} pts)</span>
             <span className="font-mono text-red-as-text">-<Currency amount={totals.redemption_amount} /></span>
           </div>
         )}

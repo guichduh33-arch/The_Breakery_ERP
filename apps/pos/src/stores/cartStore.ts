@@ -22,6 +22,7 @@ import type { CartState } from './cartTypes';
 export type { CartState, CustomerWithCategory, ReopenOrderItem, ReopenOrderPayload } from './cartTypes';
 import { customerPricingPatch } from './cartCustomerPricing';
 import { reconcilePromotions } from './cartPromotions';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 import { guardCartActions, isCartPaymentLocked } from './cartPaymentGuard';
 
 export const useCartStore = create<CartState>()(
@@ -255,7 +256,8 @@ export const useCartStore = create<CartState>()(
       setRedeemPoints: (points) =>
         set((s) => ({ cart: domainSetRedeemPoints(s.cart, points) })),
 
-      redemptionAmount: () => pointsToValue(get().cart.loyaltyPointsToRedeem ?? 0),
+      // ADR-064 — valeur en bons, selon les réglages fidélité en cache.
+      redemptionAmount: () => pointsToValue(get().cart.loyaltyPointsToRedeem ?? 0, readLoyaltyConfig()),
 
       canEdit: (lineId) => !isCartPaymentLocked() && !get().lockedItemIds.includes(lineId) && !get().cart.items.find((item) => item.id === lineId)?.is_cancelled,
 

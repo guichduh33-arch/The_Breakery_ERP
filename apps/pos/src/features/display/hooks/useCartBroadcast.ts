@@ -2,6 +2,7 @@ import { displayChannel } from '../displaySource';
 import { usePaymentStore } from '@/stores/paymentStore';
 import { useEffect } from 'react';
 import { useCartStore } from '@/stores/cartStore';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 import { calculateTotals, DEFAULT_TAX_RATE } from '@breakery/domain';
 export const CART_CHANNEL = 'breakery-cart';
 
@@ -79,7 +80,8 @@ export function useCartBroadcast(
       // setAppliedPromotions) : calculateTotals applique l'ordre canonique
       // items → promo → redemption → remise → taxe (split PB1 unique), miroir
       // de usePaymentFlowLogic, source of truth for what the customer owes.
-      const baseTotals = calculateTotals(cart, taxRate, taxInclusive);
+      // ADR-064 — valeur du bon lue dans le cache des réglages fidélité.
+      const baseTotals = calculateTotals(cart, taxRate, taxInclusive, readLoyaltyConfig());
       const { tax_amount, total } = baseTotals;
       const msg: CartBroadcastMessage = {
         type: 'cart_update',

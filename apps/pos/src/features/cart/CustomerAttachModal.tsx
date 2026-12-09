@@ -1,8 +1,7 @@
 // Sélecteur client : recherche/création injectées, fermeture après confirmation des prix.
 import { Heart, QrCode, Search, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import type { Customer, LoyaltyTier } from '@breakery/domain';
-import { tierFromLifetime } from '@breakery/domain';
+import type { Customer } from '@breakery/domain';
 import {
   CustomerCategoryBadge,
   Dialog,
@@ -28,26 +27,6 @@ type TabKey = 'search' | 'favorites' | 'qr' | 'new';
 
 const SR_ONLY = 'absolute -m-px h-px w-px overflow-hidden whitespace-nowrap border-0 p-0';
 
-// Alpha modifiers on bare `var()` color tokens generate no CSS (Tailwind
-// drops the rule silently) — only the `-soft` tokens or the full-strength
-// color are usable here. `warning`/`info` share the same underlying color as
-// `amber-warn`/`blue-info` (see packages/ui/src/tokens/colors.css) so their
-// `-soft` variants are a faithful swap; `silver` has no soft token for
-// `text-secondary` so it falls back to the full-strength color (deviation).
-const TIER_PILL: Record<LoyaltyTier, string> = {
-  bronze: 'bg-warning-soft text-amber-warn border-warning',
-  silver: 'bg-surface-2 text-text-secondary border-text-secondary',
-  gold: 'bg-gold-soft text-gold border-gold',
-  platinum: 'bg-info-soft text-blue-info border-info',
-};
-
-const TIER_LABEL: Record<LoyaltyTier, string> = {
-  bronze: 'Bronze',
-  silver: 'Silver',
-  gold: 'Gold',
-  platinum: 'Platinum',
-};
-
 function firstInitial(name: string): string {
   const trimmed = name.trim();
   if (trimmed.length === 0) return '?';
@@ -61,7 +40,6 @@ function CustomerRow({
   customer: CustomerWithCategory;
   onSelect: () => void;
 }): JSX.Element {
-  const tier = tierFromLifetime(customer.lifetime_points);
   const initial = firstInitial(customer.name);
   const tint = avatarTint(customer.id);
   // Use phone as sub-line; fall back to email or company name if available.
@@ -104,16 +82,9 @@ function CustomerRow({
         {customer.category !== undefined && (
           <CustomerCategoryBadge category={customer.category ?? null} />
         )}
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold uppercase tracking-widest',
-            TIER_PILL[tier],
-          )}
-        >
-          <span>{TIER_LABEL[tier]}</span>
-          <span className="font-mono normal-case tracking-normal text-text-muted">
-            {customer.loyalty_points.toLocaleString('id-ID')} pts
-          </span>
+        {/* ADR-064 — plus de palier : seul le solde de points s'affiche. */}
+        <span className="inline-flex items-center rounded-full border border-gold bg-gold-soft px-2 py-0.5 text-xs font-mono text-gold">
+          {customer.loyalty_points.toLocaleString('id-ID')} pts
         </span>
       </div>
     </button>

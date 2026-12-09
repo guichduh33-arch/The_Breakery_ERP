@@ -2,77 +2,87 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { RedeemPointsModal } from '../RedeemPointsModal.js';
 
-function pressKey(label: string) {
-  fireEvent.click(screen.getByRole('button', { name: label }));
-}
+// ADR-064 — le caissier choisit des bons (10 pts = 30 000 IDR par défaut).
+const more = () => fireEvent.click(screen.getByRole('button', { name: 'One voucher more' }));
+const less = () => fireEvent.click(screen.getByRole('button', { name: 'One voucher less' }));
+const count = () => screen.getByTestId('voucher-count').textContent;
 
 describe('RedeemPointsModal', () => {
   const baseProps = {
     open: true,
     onClose: vi.fn(),
     onConfirm: vi.fn(),
-    customerBalance: 2500,
-    itemsTotal: 35000,
+    customerBalance: 25,
+    itemsTotal: 100_000,
   };
 
-  it('shows customer balance in header', () => {
+  it('shows the balance and the vouchers it holds', () => {
     render(<RedeemPointsModal {...baseProps} />);
-    expect(screen.getByText(/2[,.]?500 pts/)).toBeInTheDocument();
+    expect(screen.getByText(/25 pts/)).toBeInTheDocument();
+    expect(screen.getByText(/2 vouchers of 30[.,]000 IDR \(10 pts each\)/)).toBeInTheDocument();
   });
 
-  it('numpad input updates displayed points', () => {
+  it('steps vouchers and shows their value and points', () => {
     render(<RedeemPointsModal {...baseProps} />);
-    pressKey('5');
-    pressKey('0');
-    pressKey('0');
-    expect(screen.getByText('500')).toBeInTheDocument();
+    more();
+    expect(count()).toBe('1');
+    expect(screen.getByText(/30[.,]000 IDR/, { selector: 'span' })).toBeInTheDocument();
+    more();
+    expect(count()).toBe('2');
+    expect(screen.getByText(/20 pts/)).toBeInTheDocument();
+    less();
+    expect(count()).toBe('1');
   });
 
-  it('shows live IDR conversion', () => {
+  it('caps at the vouchers the balance holds', () => {
     render(<RedeemPointsModal {...baseProps} />);
-    pressKey('5');
-    pressKey('0');
-    pressKey('0');
-    expect(screen.getByText(/5[.,]?000 IDR/)).toBeInTheDocument();
+    more(); more(); more();
+    expect(count()).toBe('2');
+    expect(screen.getByRole('button', { name: 'One voucher more' })).toBeDisabled();
   });
 
-  it('shows validation error for non-multiple of 100', () => {
-    render(<RedeemPointsModal {...baseProps} />);
-    pressKey('9');
-    pressKey('9');
-    expect(screen.getByText(/multiple of 100/i)).toBeInTheDocument();
+  it('caps at the order total', () => {
+    render(<RedeemPointsModal {...baseProps} customerBalance={100} itemsTotal={65_000} />);
+    more(); more(); more();
+    expect(count()).toBe('2');
   });
 
-  it('shows error when points exceed balance', () => {
-    render(<RedeemPointsModal {...baseProps} customerBalance={100} />);
-    pressKey('2');
-    pressKey('0');
-    pressKey('0');
-    expect(screen.getByText(/insufficient/i)).toBeInTheDocument();
+  it('explains when no voucher fits the order', () => {
+    render(<RedeemPointsModal {...baseProps} itemsTotal={20_000} />);
+    expect(screen.getByText('The order total is below one voucher.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'One voucher more' })).toBeDisabled();
   });
 
-  it('Confirm button is disabled when input is invalid', () => {
+  it('explains when the balance is below one voucher', () => {
+    render(<RedeemPointsModal {...baseProps} customerBalance={7} />);
+    expect(screen.getByText('Not enough points: a voucher needs 10 pts.')).toBeInTheDocument();
+  });
+
+  it('Confirm is disabled with no voucher', () => {
     render(<RedeemPointsModal {...baseProps} />);
-    pressKey('9');
-    pressKey('9');
     expect(screen.getByRole('button', { name: /Confirm/i })).toBeDisabled();
   });
 
-  it('Confirm button is disabled with no input', () => {
-    render(<RedeemPointsModal {...baseProps} />);
-    expect(screen.getByRole('button', { name: /Confirm/i })).toBeDisabled();
-  });
-
-  it('Confirm button is enabled for valid input and calls onConfirm', () => {
+  it('confirms the points of the chosen vouchers', () => {
     const onConfirm = vi.fn();
     render(<RedeemPointsModal {...baseProps} onConfirm={onConfirm} />);
-    pressKey('5');
-    pressKey('0');
-    pressKey('0');
-    const confirmBtn = screen.getByRole('button', { name: /Confirm/i });
-    expect(confirmBtn).not.toBeDisabled();
-    fireEvent.click(confirmBtn);
-    expect(onConfirm).toHaveBeenCalledWith(500);
+    more(); more();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm/i }));
+    expect(onConfirm).toHaveBeenCalledWith(20);
+  });
+
+  it('follows the configured voucher', () => {
+    const onConfirm = vi.fn();
+    render(
+      <RedeemPointsModal
+        {...baseProps}
+        onConfirm={onConfirm}
+        config={{ trancheAmount: 50_000, pointsPerVoucher: 5, voucherValue: 20_000 }}
+      />,
+    );
+    more(); more(); more();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm/i }));
+    expect(onConfirm).toHaveBeenCalledWith(15);
   });
 
   it('calls onClose when Cancel is pressed', () => {
@@ -80,13 +90,5 @@ describe('RedeemPointsModal', () => {
     render(<RedeemPointsModal {...baseProps} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it('shows error when redemption exceeds items total', () => {
-    render(<RedeemPointsModal {...baseProps} customerBalance={5000} itemsTotal={1000} />);
-    pressKey('2');
-    pressKey('0');
-    pressKey('0');
-    expect(screen.getByText(/exceeds order total/i)).toBeInTheDocument();
   });
 });

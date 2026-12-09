@@ -28,12 +28,10 @@ export interface CustomersListRow {
 }
 
 export type CustomersSort = 'last_visit' | 'name' | 'spend' | 'points';
-export type CustomersTier = 'all' | 'bronze' | 'silver' | 'gold' | 'platinum';
 
 export interface CustomersListFilters {
   search?:     string;
   categoryId?: string | null;
-  tier?:       CustomersTier;
   sort?:       CustomersSort;
 }
 
@@ -61,13 +59,6 @@ export interface CustomersListResult {
   rows:   CustomersListRow[];
   capped: boolean;
 }
-
-const TIER_RANGES: Record<Exclude<CustomersTier, 'all'>, { min: number; max: number | null }> = {
-  bronze:   { min: 0,    max: 499  },
-  silver:   { min: 500,  max: 1999 },
-  gold:     { min: 2000, max: 4999 },
-  platinum: { min: 5000, max: null },
-};
 
 // Same scrubbing rationale as useLoyaltyCustomersList — PostgREST .or() is
 // metacharacter-sensitive.
@@ -129,11 +120,6 @@ export function useCustomersList(filters: CustomersListFilters = {}) {
       }
       if (filters.categoryId !== undefined && filters.categoryId !== null && filters.categoryId !== '') {
         q = q.eq('category_id', filters.categoryId);
-      }
-      if (filters.tier !== undefined && filters.tier !== 'all') {
-        const range = TIER_RANGES[filters.tier];
-        q = q.gte('lifetime_points', range.min);
-        if (range.max !== null) q = q.lte('lifetime_points', range.max);
       }
 
       const sort = filters.sort ?? 'last_visit';

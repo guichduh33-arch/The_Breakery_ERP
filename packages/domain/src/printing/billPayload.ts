@@ -16,6 +16,7 @@ import type { Cart, CartItem, ComboComponent } from '../types/index.js';
 import type { ModifierOption } from '../modifiers/types.js';
 import { lineTotalOf } from '../cart/lineTotal.js';
 import { calculateTotals } from '../cart/calculateTotals.js';
+import type { LoyaltyConfig } from '../loyalty/config.js';
 import { calculateDiscountAmount } from '../discounts/calculateDiscountAmount.js';
 import type { StationTicketItem, StationTicketPayload } from './payloads.js';
 import type { PrinterRole } from './types.js';
@@ -83,12 +84,13 @@ export function cartToBillPayload(
   taxRate: number,
   taxInclusive: boolean,
   meta: BillMeta,
+  loyalty?: LoyaltyConfig,
 ): StationTicketPayload {
   const live = cart.items.filter((item) => !item.is_cancelled);
   const items = live.map((item) =>
     billItem(item.name, item.quantity, cartLineAmount(item), modifierLines(item.modifiers, item.combo_components ?? [])),
   );
-  const t = calculateTotals(cart, taxRate, taxInclusive);
+  const t = calculateTotals(cart, taxRate, taxInclusive, loyalty);
   const taxable = taxInclusive ? t.total : t.total - t.tax_amount;
   const discount = t.subtotal - taxable;
   const tableNumber = cart.tableNumber ?? null;

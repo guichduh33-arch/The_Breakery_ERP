@@ -219,6 +219,6 @@ describe('CustomerSearchModal', () => {
       await Promise.resolve();
     });
     vi.useRealTimers();
-    await waitFor(() => expect(screen.getByText('Gold')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/2[,.]?500 pts/)).toBeInTheDocument());
   });
 });

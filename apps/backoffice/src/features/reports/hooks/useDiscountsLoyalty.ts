@@ -3,8 +3,8 @@
 // Query hook pour `get_discounts_loyalty_v3` — l'argent consenti (quatre
 // leviers) et le flux de points. Le TOTAL consenti, le taux et les parts se
 // recalculent dans la page depuis summary/by_day — la bande ne peut pas
-// diverger des ventilations. Le passif PROJETÉ des points se valorise avec
-// REDEMPTION_RATE (packages/domain) côté client : le consenti, lui, vient de
+// diverger des ventilations. Le passif PROJETÉ des points se valorise avec les
+// réglages fidélité (valeur d'un bon, ADR-064) côté client : le consenti, lui, vient de
 // orders.loyalty_redemption_amount — le montant réellement décompté.
 
 import { useQuery } from '@tanstack/react-query';

@@ -19,13 +19,15 @@ import { MapPin, ShoppingBag, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { DiscountModal, PinVerificationModal, SectionLabel, cn } from '@breakery/ui';
 import { formatIdr } from '@breakery/utils';
-import { calculateTotals, resolveLoyaltyMultiplier } from '@breakery/domain';
+import { calculateTotals } from '@breakery/domain';
 import type { CartItem, OrderType } from '@breakery/domain';
 import { useCartStore } from '@/stores/cartStore';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
 import { usePOSPresets } from '@/features/settings/hooks/usePOSPresets';
 import { useApplyLineDiscount, lineDiscountBase } from '@/features/discounts/hooks/useApplyLineDiscount';
 import { LoyaltyPointsLine } from '@/features/loyalty/components/LoyaltyPointsLine';
+import { useLoyaltyPreview } from '@/features/loyalty/hooks/useLoyaltyPreview';
+import { useLoyaltyConfig } from '@/features/settings/hooks/useLoyaltyConfig';
 import { PromotionsList } from '@/features/promotions/components/PromotionsList';
 import { CartLineRow } from './CartLineRow';
 import { CustomerBadge } from './CustomerBadge';
@@ -90,6 +92,8 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
   // the money-path RPC charges this same split; no hardcoded 0.10 on the
   // encaissement path. Also feeds the customer-display mirror's tax line.
   const { taxRate, taxInclusive } = useTaxConfig();
+  const loyaltyConfig = useLoyaltyConfig();
+  const loyaltyPreview = useLoyaltyPreview();
 
   // ── orchestrators anchored here (single source of truth) ─────────────────
 
@@ -132,7 +136,7 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
   // La promo vit dans `cart.promotionTotal` (écrit par setAppliedPromotions) ;
   // calculateTotals applique items → promo → redemption → remise → taxe et le
   // split PB1 une seule fois. Plus aucun post-traitement ici.
-  const baseTotals = calculateTotals(cart, taxRate, taxInclusive);
+  const baseTotals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   const { tax_amount, total } = baseTotals;
 
   const isEmpty = cart.items.length === 0;
@@ -247,15 +251,7 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
       {/* Totals footer — no buttons ──────────────────────────────────────── */}
       {!isEmpty && (
         <footer className="shrink-0 px-4 py-3 border-t border-border-subtle space-y-1 bg-bg-elevated">
-          {attachedCustomer?.customer_type === 'retail' && (attachedCustomer.category?.loyalty_enabled ?? true) && (
-            <LoyaltyPointsLine
-              total={total}
-              multiplier={resolveLoyaltyMultiplier(
-                attachedCustomer.lifetime_points,
-                attachedCustomer.category?.points_multiplier ?? 1.0,
-              )}
-            />
-          )}
+          {loyaltyPreview && <LoyaltyPointsLine preview={loyaltyPreview} />}
 
           <div className="flex items-center justify-between text-xs text-text-muted">
             <span className="uppercase tracking-wide">Subtotal</span>
@@ -271,7 +267,7 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
           {baseTotals.redemption_amount > 0 && (
             <div className="flex items-center justify-between text-xs text-red-as-text">
               <span className="uppercase tracking-wide">
-                Loyalty Discount ({cart.loyaltyPointsToRedeem ?? 0} pts)
+                Loyalty voucher ({cart.loyaltyPointsToRedeem ?? 0} pts)
               </span>
               <span className="font-mono tabular-nums">-{formatIdr(baseTotals.redemption_amount)}</span>
             </div>
