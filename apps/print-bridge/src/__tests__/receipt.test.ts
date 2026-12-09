@@ -73,6 +73,14 @@ describe('renderReceipt', () => {
     expect(flat).toContain('Promotions | -5.000');
   });
 
+  // ADR-064 — plus de palier de fidélité : la ligne client ne porte que le nom.
+  it('prints the customer name without any loyalty tier', () => {
+    const { p, log } = makeFake();
+    renderReceipt(p, { ...BASE, customer: { name: 'Sari' } });
+    expect(log).toContain('Customer: Sari');
+    expect(log.join('\n')).not.toMatch(/Bronze|Silver|Gold|Platinum/);
+  });
+
   it('omits promo/loyalty/footer blocks when absent', () => {
     const { p, log } = makeFake();
     renderReceipt(p, BASE);

@@ -1,7 +1,8 @@
 // apps/backoffice/src/features/loyalty/hooks/useLoyaltyCustomersList.ts
 //
 // React Query hook for the BO loyalty customer list. Server-side filters
-// (search + tier range) keep the round-trip small even on big customer sets.
+// (search) keep the round-trip small even on big customer sets. ADR-064 :
+// plus de filtre de palier.
 // Mirrors the promotions list hook in shape.
 
 import { useQuery } from '@tanstack/react-query';
@@ -20,11 +21,8 @@ export interface CustomerListRow {
   created_at:       string;
 }
 
-export type TierFilter = 'all' | 'bronze' | 'silver' | 'gold' | 'platinum';
-
 export interface LoyaltyCustomersFilters {
   search?: string;
-  tier?:   TierFilter;
 }
 
 export const LOYALTY_CUSTOMERS_QUERY_KEY = ['loyalty-customers'] as const;
@@ -49,13 +47,6 @@ export interface LoyaltyCustomersResult {
   rows:   CustomerListRow[];
   capped: boolean;
 }
-
-const TIER_RANGES: Record<Exclude<TierFilter, 'all'>, { min: number; max: number | null }> = {
-  bronze:   { min: 0,    max: 499  },
-  silver:   { min: 500,  max: 1999 },
-  gold:     { min: 2000, max: 4999 },
-  platinum: { min: 5000, max: null },
-};
 
 const SELECT_COLS = [
   'id','name','phone','email',
@@ -91,11 +82,6 @@ export function useLoyaltyCustomersList(filters: LoyaltyCustomersFilters = {}) {
         if (term !== '') {
           q = q.or(`name.ilike.%${term}%,phone.ilike.${term}%`);
         }
-      }
-      if (filters.tier !== undefined && filters.tier !== 'all') {
-        const range = TIER_RANGES[filters.tier];
-        q = q.gte('lifetime_points', range.min);
-        if (range.max !== null) q = q.lte('lifetime_points', range.max);
       }
 
       // Après le tri : la tranche rendue est la tête du classement (plus gros

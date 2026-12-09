@@ -1505,6 +1505,10 @@ export type Database = {
           kot_copies_kitchen: number
           kot_copies_waiter: number
           logo_url: string | null
+          loyalty_card_since: string | null
+          loyalty_points_per_voucher: number
+          loyalty_tranche_amount: number
+          loyalty_voucher_value: number
           name: string
           npwp: string | null
           offline_payments_enabled: boolean
@@ -1552,6 +1556,10 @@ export type Database = {
           kot_copies_kitchen?: number
           kot_copies_waiter?: number
           logo_url?: string | null
+          loyalty_card_since?: string | null
+          loyalty_points_per_voucher?: number
+          loyalty_tranche_amount?: number
+          loyalty_voucher_value?: number
           name?: string
           npwp?: string | null
           offline_payments_enabled?: boolean
@@ -1599,6 +1607,10 @@ export type Database = {
           kot_copies_kitchen?: number
           kot_copies_waiter?: number
           logo_url?: string | null
+          loyalty_card_since?: string | null
+          loyalty_points_per_voucher?: number
+          loyalty_tranche_amount?: number
+          loyalty_voucher_value?: number
           name?: string
           npwp?: string | null
           offline_payments_enabled?: boolean
@@ -8608,6 +8620,27 @@ export type Database = {
         Args: { p_count_id: string; p_idempotency_key?: string }
         Returns: Json
       }
+      find_customers_by_phone_v2: {
+        Args: { p_phone: string }
+        Returns: {
+          category: Json
+          category_id: string
+          created_at: string
+          customer_type: Database["public"]["Enums"]["customer_type"]
+          deleted_at: string
+          email: string
+          id: string
+          last_visit_at: string
+          lifetime_points: number
+          loyalty_points: number
+          name: string
+          phone: string
+          store_credit_balance: number
+          total_spent: number
+          total_visits: number
+          updated_at: string
+        }[]
+      }
       fire_counter_order_v15: {
         Args: {
           p_client_uuid: string
@@ -9303,6 +9336,14 @@ export type Database = {
         Args: { p_copies: number }
         Returns: undefined
       }
+      set_loyalty_settings_v1: {
+        Args: {
+          p_points_per_voucher: number
+          p_tranche_amount: number
+          p_voucher_value: number
+        }
+        Returns: Json
+      }
       set_opname_count_v3: {
         Args: {
           p_count_item_id: string
@@ -9638,6 +9679,20 @@ export type Database = {
         Returns: boolean
       }
       _kitchen_profile_v1: { Args: never; Returns: string }
+      _loyalty_before_card_v1: { Args: { p_at: string }; Returns: boolean }
+      _loyalty_eligible_amount_v1: {
+        Args: { p_order_id: string }
+        Returns: number
+      }
+      _loyalty_points_for_order_v1: {
+        Args: { p_order_id: string }
+        Returns: number
+      }
+      _loyalty_points_per_voucher_v1: { Args: never; Returns: number }
+      _loyalty_redemption_value_v1: {
+        Args: { p_points: number }
+        Returns: number
+      }
       _next_b2b_invoice_number_v1: { Args: never; Returns: string }
       _notif_substitute: {
         Args: { p_source: string; p_vars: Json }
@@ -9659,6 +9714,7 @@ export type Database = {
         Args: { p_current: number; p_previous: number }
         Returns: number
       }
+      _phone_national_digits_v2: { Args: { p_phone: string }; Returns: string }
       _pos_order_snapshot_data_v1: {
         Args: { p_order_id: string }
         Returns: Json
@@ -10194,7 +10250,7 @@ export type Database = {
         }
         Returns: Json
       }
-      refund_order_rpc_v15: {
+      refund_order_rpc_v16: {
         Args: {
           p_acting_auth_user_id: string
           p_authorized_by: string
@@ -10221,7 +10277,7 @@ export type Database = {
         }
         Returns: Json
       }
-      void_order_rpc_v14: {
+      void_order_rpc_v15: {
         Args: {
           p_acting_auth_user_id: string
           p_authorized_by: string
@@ -10287,7 +10343,7 @@ export type Database = {
         Args: { p_product_id: string; p_target_flour_qty: number }
         Returns: Json
       }
-      convert_loyalty_to_store_credit_v2: {
+      convert_loyalty_to_store_credit_v3: {
         Args: {
           p_customer_id: string
           p_idempotency_key: string

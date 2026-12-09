@@ -1,13 +1,9 @@
 // apps/pos/src/__tests__/loyalty-multiplier.smoke.test.tsx
 /// <reference types="@testing-library/jest-dom" />
 //
-// Smoke tests for loyalty multiplier: Gold (1.1) vs Bronze (1.0).
-// Spec §5 (session 6):
-//   Gold customer (lifetime_points=2500) → cart 35000 → checkout →
-//     buildOrderPayload produces loyalty_multiplier=1.1
-//     p_loyalty_multiplier: 1.1 in RPC payload
-//     floor(35000 × 1.1 / 1000) = 38 points
-//   Bronze customer (lifetime_points=0) → multiplier=1.0 → earn = 35
+// Smoke tests : aucun multiplicateur de points dans le paiement envoyé.
+// ADR-064 — les paliers ne changent plus le gain ; le serveur compte seul
+// les points (1 par tranche de montant éligible).
 //
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';

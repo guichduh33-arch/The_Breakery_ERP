@@ -65,7 +65,7 @@ export interface ReceiptPayload {
     cashier_name: string;
     order_type: 'dine_in' | 'take_out';
   };
-  customer?: { name: string; loyalty_tier?: string };
+  customer?: { name: string };
   items: {
     name: string;
     quantity: number;

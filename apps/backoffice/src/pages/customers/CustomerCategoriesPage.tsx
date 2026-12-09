@@ -134,7 +134,7 @@ export default function CustomerCategoriesPage(): JSX.Element {
       id: 'loyalty', header: 'Loyalty', width: '12%', minWidth: '7rem',
       render: (cat) => (
         cat.loyalty_enabled
-          ? <span className="font-data tabular-nums text-text-secondary">×{cat.points_multiplier}</span>
+          ? <span className="text-text-secondary">Enabled</span>
           : <span className="text-text-subtle" aria-hidden>—</span>
       ),
     },

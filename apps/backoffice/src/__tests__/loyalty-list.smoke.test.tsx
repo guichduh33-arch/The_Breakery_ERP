@@ -4,6 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import LoyaltyPage from '@/pages/Loyalty.js';
 
+const { rpcMock, perms } = vi.hoisted(() => ({
+  rpcMock: vi.fn((..._args: unknown[]): Promise<{ data: unknown; error: unknown }> => Promise.resolve({ data: null, error: null })),
+  perms: { settingsUpdate: false },
+}));
+
 vi.mock('@/lib/supabase.js', () => {
   const builder = () => ({
     select: () => builder(),
@@ -14,6 +19,11 @@ vi.mock('@/lib/supabase.js', () => {
     lte:    () => builder(),
     order:  () => builder(),
     limit:  () => builder(),
+    // ADR-064 — lecture des réglages fidélité sur business_config.
+    maybeSingle: () => Promise.resolve({
+      data: { loyalty_tranche_amount: 50000, loyalty_points_per_voucher: 10, loyalty_voucher_value: 30000 },
+      error: null,
+    }),
     then:   (resolve: (v: unknown) => void) => resolve({
       data: [
         { id: '1', name: 'Bronze Bob',   phone: '+62810000001', email: null, loyalty_points: 100,  lifetime_points: 100,  total_spent: 0, total_visits: 0, last_visit_at: null, created_at: '2026-01-01T00:00:00Z' },
@@ -23,7 +33,7 @@ vi.mock('@/lib/supabase.js', () => {
       error: null,
     }),
   });
-  return { supabase: { from: () => builder(), rpc: () => Promise.resolve({ data: null, error: null }) } };
+  return { supabase: { from: () => builder(), rpc: (...args: unknown[]) => rpcMock(...args) } };
 });
 
 vi.mock('@/stores/authStore.js', () => ({
@@ -31,7 +41,7 @@ vi.mock('@/stores/authStore.js', () => ({
     sel({ hasPermission: (p) => [
       'loyalty.read', 'loyalty.adjust',
       'customers.create', 'customers.update', 'customers.delete',
-    ].includes(p) }),
+    ].includes(p) || (p === 'settings.update' && perms.settingsUpdate) }),
 }));
 
 function LocationProbe() {
@@ -52,45 +62,71 @@ function renderPage(url = '/backoffice/loyalty') {
 }
 
 describe('Loyalty BO page', () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); perms.settingsUpdate = false; });
 
   it('opens on the Sales breadcrumb and a counter strip without icon tiles', () => {
     renderPage();
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(crumbs).toHaveTextContent('Sales');
     expect(crumbs).toHaveTextContent('Loyalty');
-    expect(screen.getByRole('group', { name: 'Loyalty tier filters' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Loyalty counters' })).toBeInTheDocument();
   });
 
-  it('keeps the tier in the URL and ignores an unknown value', () => {
+  // ADR-064 — les paliers sont supprimés : ni filtre, ni compteur, ni badge.
+  it('shows no tier filter, counter or badge', async () => {
     renderPage('/backoffice/loyalty?tier=gold');
-    expect(screen.getByLabelText('Tier filter')).toHaveValue('gold');
-    fireEvent.click(screen.getByTestId('counter-silver'));
-    expect(screen.getByTestId('location')).toHaveTextContent('?tier=silver');
-    fireEvent.click(screen.getByTestId('counter-all'));
-    expect(screen.getByTestId('location')).toHaveTextContent(/^$/);
-  });
-
-  it('falls back to all tiers for an unknown URL value', () => {
-    renderPage('/backoffice/loyalty?tier=diamond');
-    expect(screen.getByLabelText('Tier filter')).toHaveValue('all');
-    expect(screen.getByTestId('counter-all')).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('renders three rows with the right tier badges', async () => {
-    renderPage();
     await waitFor(() => expect(screen.getByText('Bronze Bob')).toBeInTheDocument());
-
-    // Tier mapping is asserted per-row so a regression in tierFromLifetime
-    // (e.g. wrong boundary) fails the smoke test instead of slipping through.
-    // The badge wraps its label in its own <span>, so an exact-string match
-    // resolves to the badge (not the row's name cell that contains "Bronze Bob").
-    const bob   = screen.getByText('Bronze Bob').closest('tr')!;
-    const sara  = screen.getByText('Silver Sara').closest('tr')!;
+    expect(screen.queryByLabelText('Tier filter')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('counter-silver')).not.toBeInTheDocument();
     const greta = screen.getByText('Gold Greta').closest('tr')!;
-    expect(within(bob).getByText('Bronze')).toBeInTheDocument();
-    expect(within(sara).getByText('Silver')).toBeInTheDocument();
-    expect(within(greta).getByText('Gold')).toBeInTheDocument();
+    expect(within(greta).queryByText('Gold')).not.toBeInTheDocument();
+    // Solde et cumul (fixture égale) : le montant reste, seul le palier part.
+    expect(within(greta).getAllByText('2.500')).toHaveLength(2);
+  });
+
+  it('shows the programme settings and saves them through set_loyalty_settings_v1', async () => {
+    perms.settingsUpdate = true;
+    renderPage();
+    const card = screen.getByTestId('loyalty-settings');
+    const threshold = await within(card).findByLabelText('Points threshold');
+    await waitFor(() => expect(threshold).toHaveValue(50000));
+    expect(within(card).getByTestId('loyalty-settings-summary')).toHaveTextContent(/10 points/);
+    fireEvent.change(threshold, { target: { value: '60000' } });
+    fireEvent.click(within(card).getByTestId('loyalty-settings-save'));
+    await waitFor(() => expect(rpcMock).toHaveBeenCalledWith('set_loyalty_settings_v1', {
+      p_tranche_amount: 60000, p_points_per_voucher: 10, p_voucher_value: 30000,
+    }));
+  });
+
+  it('rejects an out-of-range value before calling the server', async () => {
+    perms.settingsUpdate = true;
+    renderPage();
+    const card = screen.getByTestId('loyalty-settings');
+    const perVoucher = await within(card).findByLabelText('Points per voucher');
+    await waitFor(() => expect(perVoucher).toHaveValue(10));
+    fireEvent.change(perVoucher, { target: { value: '0' } });
+    expect(within(card).getByText(/Whole number between 1 and 1\.000/)).toBeInTheDocument();
+    expect(within(card).getByTestId('loyalty-settings-save')).toBeDisabled();
+  });
+
+  it('maps a server permission refusal to an English message', async () => {
+    perms.settingsUpdate = true;
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'permission_denied' } });
+    renderPage();
+    const card = screen.getByTestId('loyalty-settings');
+    const value = await within(card).findByLabelText('Voucher value');
+    await waitFor(() => expect(value).toHaveValue(30000));
+    fireEvent.change(value, { target: { value: '25000' } });
+    fireEvent.click(within(card).getByTestId('loyalty-settings-save'));
+    expect(await within(card).findByTestId('loyalty-settings-error'))
+      .toHaveTextContent('You do not have permission to change loyalty settings.');
+  });
+
+  it('keeps the settings read-only without settings.update', async () => {
+    renderPage();
+    const card = screen.getByTestId('loyalty-settings');
+    expect(await within(card).findByLabelText('Points threshold')).toBeDisabled();
+    expect(within(card).queryByTestId('loyalty-settings-save')).not.toBeInTheDocument();
   });
 
   it('donne un anneau de focus VIVANT à la cellule du nom', async () => {

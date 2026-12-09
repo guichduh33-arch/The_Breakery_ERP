@@ -121,6 +121,22 @@ describe('CustomerCategoriesPage CRUD', () => {
     expect(screen.getByLabelText('Slug')).toHaveValue('wholesale');
   });
 
+  // ADR-064 — le multiplicateur de catégorie est inerte : ni affiché, ni éditable,
+  // et la valeur stockée repart telle quelle vers la RPC (signature inchangée).
+  it('hides the inert points multiplier and resends the stored value on save', () => {
+    vi.spyOn(categoriesMod, 'useCustomerCategories').mockReturnValue(
+      fakeQuery([{ ...ONE_CATEGORY, points_multiplier: 1.5 }]),
+    );
+    render(wrap(<CustomerCategoriesPage />));
+    expect(screen.queryByText('×1.5')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /edit wholesale/i }));
+    expect(screen.queryByLabelText('Points multiplier')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('category-form-submit'));
+    expect(updateMutate).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(updateMutate.mock.calls[0]?.[0])).toContain('"points_multiplier":1.5');
+  });
+
   it('triggers the delete mutation on confirm', () => {
     render(wrap(<CustomerCategoriesPage />));
     fireEvent.click(screen.getByRole('button', { name: /delete wholesale/i }));

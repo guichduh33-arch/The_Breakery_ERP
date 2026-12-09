@@ -25,7 +25,12 @@ BEGIN
   IF shift IS NULL THEN
     INSERT INTO public.pos_sessions(opened_by,opening_cash,status) VALUES(profile,0,'open') RETURNING id INTO shift;
   END IF;
-  UPDATE public.business_config SET tax_inclusive=true,tax_rate=0.1 WHERE id=1;
+  -- ADR-064 : les réglages de fidélité sont posés sur l'ancien barème
+  -- (1 point par 1 000, paquets de 100 points valant 1 000) pour garder
+  -- l'arithmétique de restitution de ce fichier ; les nouvelles valeurs par
+  -- défaut sont couvertes par adr064_loyalty_card.test.sql.
+  UPDATE public.business_config SET tax_inclusive=true,tax_rate=0.1,
+    loyalty_tranche_amount=1000,loyalty_points_per_voucher=100,loyalty_voucher_value=1000 WHERE id=1;
   UPDATE public.promotions SET is_active=false WHERE is_active;
   INSERT INTO public.categories(id,name,slug) VALUES(category,'Refund redemption fixture','rr-'||category);
   INSERT INTO public.customer_categories(id,name,slug,is_default,loyalty_enabled,points_multiplier)

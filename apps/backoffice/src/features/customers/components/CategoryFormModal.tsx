@@ -39,7 +39,6 @@ export function CategoryFormModal({
   const [slug, setSlug] = useState('');
   const [priceModifierType, setPriceModifierType] = useState<PriceModifierType>('retail');
   const [discountPercentage, setDiscountPercentage] = useState('0');
-  const [pointsMultiplier, setPointsMultiplier] = useState('1');
   const [loyaltyEnabled, setLoyaltyEnabled] = useState(true);
   const [isDefault, setIsDefault] = useState(false);
   const [color, setColor] = useState('');
@@ -53,7 +52,6 @@ export function CategoryFormModal({
     setSlug(initial?.slug ?? '');
     setPriceModifierType(initial?.price_modifier_type ?? 'retail');
     setDiscountPercentage(String(initial?.discount_percentage ?? 0));
-    setPointsMultiplier(String(initial?.points_multiplier ?? 1));
     setLoyaltyEnabled(initial?.loyalty_enabled ?? true);
     setIsDefault(initial?.is_default ?? false);
     setColor(initial?.color ?? '');
@@ -74,18 +72,16 @@ export function CategoryFormModal({
       setLocalError('Discount must be between 0 and 100.');
       return;
     }
-    const multiplier = Number(pointsMultiplier);
-    if (!Number.isFinite(multiplier) || multiplier < 0) {
-      setLocalError('Points multiplier must be ≥ 0.');
-      return;
-    }
     setLocalError(null);
     onSubmit({
       name: name.trim(),
       slug: slug.trim(),
       price_modifier_type: priceModifierType,
       discount_percentage: discount,
-      points_multiplier: multiplier,
+      // ADR-064 : le multiplicateur de points de catégorie est inerte (le serveur
+      // compte 1 point par tranche). Le champ n'est plus éditable ; la RPC garde
+      // son argument, on renvoie la valeur stockée telle quelle.
+      points_multiplier: initial?.points_multiplier ?? 1,
       loyalty_enabled: loyaltyEnabled,
       color: color.trim() === '' ? null : color.trim(),
       icon: icon.trim() === '' ? null : icon.trim(),
@@ -143,14 +139,6 @@ export function CategoryFormModal({
               />
             </div>
           )}
-
-          <div>
-            <label htmlFor="cc-multiplier" className={labelCls}>Points multiplier</label>
-            <Input
-              id="cc-multiplier" aria-label="Points multiplier" inputMode="decimal"
-              value={pointsMultiplier} onChange={(e) => setPointsMultiplier(e.target.value)}
-            />
-          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>

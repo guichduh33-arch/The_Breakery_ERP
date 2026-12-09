@@ -10,7 +10,7 @@
 import { isOrderSending } from '@/stores/orderSendGuard';
 import { useEffect, useState } from 'react';
 import {
-  calculateTotals, earnPointsForCustomer,
+  calculateTotals,
   validateTenders, sumTenders, computeRemaining,
   classifyCheckoutError, type RetryClassification,
   type Tender,
@@ -23,6 +23,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useCheckout } from './useCheckout';
 import { emitPosEvent } from '@/features/audit/emitPosEvent';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 import { useEnabledPaymentMethods } from '@/features/settings/hooks/useEnabledPaymentMethods';
 import { usePOSPresets } from '@/features/settings/hooks/usePOSPresets';
 import { useFireToStations } from '@/features/cart/hooks/useFireToStations';
@@ -73,6 +74,7 @@ export function usePaymentFlowLogic() {
   const taxConfig = useTaxConfig();
   const taxRate = activeAttempt?.taxRate ?? taxConfig.taxRate;
   const taxInclusive = activeAttempt?.taxInclusive ?? taxConfig.taxInclusive;
+  const loyaltyConfig = readLoyaltyConfig(); // ADR-064 — cache lu par le panier, sans requête.
   const enabledMethods = useEnabledPaymentMethods();
   // S64 — si la méthode draft vient d'être désactivée au BO (ou si le défaut
   // 'cash' posé par open() est désactivé), on désélectionne. paymentStore.
@@ -99,7 +101,7 @@ export function usePaymentFlowLogic() {
   const quickAmounts = presets.quickPayments;
 
   // Estimation au tarif serveur ; le reçu utilise les montants confirmés.
-  const totals = calculateTotals(cart, taxRate, taxInclusive);
+  const totals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   const { tax_amount, total } = totals;
 
   const tenderedSum = sumTenders(tenders);
@@ -404,10 +406,8 @@ export function usePaymentFlowLogic() {
         ...(result.lines ? { lines: result.lines } : {}),
         ...(result.paid_items ? { paidItems: result.paid_items } : {}),
         changeGiven: result.change_given,
-        pointsEarned: result.loyalty_points_earned
-          ?? (attachedCustomer
-            ? earnPointsForCustomer(result.total, attachedCustomer.lifetime_points)
-            : 0),
+        // ADR-064 — seul le serveur compte les points ; aucune estimation client.
+        pointsEarned: result.loyalty_points_earned ?? 0,
         ...(result.loyalty_balance_after != null ? { loyaltyBalanceAfter: result.loyalty_balance_after } : {}),
         customerName: attachedCustomer?.name ?? undefined,
         paymentMethod: tendersToShip[0]?.method ?? 'cash',

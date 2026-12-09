@@ -28,7 +28,7 @@
         "Honnêteté sur les volumes: signale le faible volume de données fidélité en dev, et marque toute donnée synthétique de la maquette comme telle",
         "Mapping composants: chaque graphique proposé est mappé sur un composant existant nommé (TrendLineChart, ParetoChart, HeatmapGrid, StackedBarsChart, PairedBarsChart, BreakdownCard) quand une forme existante porte la donnée",
         "KPIs disciplinés: 3 à 5 tuiles maximum, chacune avec comparaison/delta OU une étiquette snapshot explicite pour une métrique instantanée (encours, passif)",
-        "Constantes métier du domaine: le barème fidélité (points par montant, multiplicateurs, seuils de palier, valeur de rachat) est tiré de packages/domain ou d'une RPC live et cité comme tel — pas déduit des données de l'échantillon",
+        "Constantes métier du domaine: le barème fidélité (montant d'une tranche, points par bon, valeur du bon) est tiré des réglages business_config ou de packages/domain et cité comme tel — pas déduit des données de l'échantillon",
         "Cohérence numérique interne: les séries des graphiques de la maquette recoupent les KPIs affichés (les flux somment au total, les pourcentages somment à 100)",
         "Question métier: la spec formule la question/décision à laquelle le rapport répond",
         "Maquette autonome: le HTML ne référence aucun CDN ni ressource externe"
