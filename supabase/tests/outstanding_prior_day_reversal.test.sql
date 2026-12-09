@@ -37,13 +37,13 @@ BEGIN
  PERFORM set_config('prior.shift',current_shift::text,true);
 END $fixture$;
 INSERT INTO prior_day_checks SELECT throws_ok(format(
- 'SELECT public.void_order_rpc_v14(%L,''Prior day void fixture'',%L,%L,%L,''pos'',%L)',
+ 'SELECT public.void_order_rpc_v15(%L,''Prior day void fixture'',%L,%L,%L,''pos'',%L)',
  current_setting('prior.order'),current_setting('prior.actor'),current_setting('prior.auth'),gen_random_uuid(),current_setting('prior.shift')),
  '23514','outstanding_prior_day_requires_refund','prior-day void cannot erase a recognized invoice');
 INSERT INTO prior_day_checks SELECT is((SELECT status::text FROM orders WHERE id=current_setting('prior.order')::uuid),'paid','refused void leaves the original invoice intact');
 INSERT INTO prior_day_checks SELECT is((SELECT count(*)::int FROM refunds WHERE order_id=current_setting('prior.order')::uuid),0,'refused void creates no refund');
 INSERT INTO prior_day_checks SELECT is((SELECT current_stock FROM products WHERE id=current_setting('prior.product')::uuid),99::numeric,'refused void does not restore stock');
-CREATE TEMP TABLE prior_day_refund AS SELECT public.refund_order_rpc_v15(
+CREATE TEMP TABLE prior_day_refund AS SELECT public.refund_order_rpc_v16(
  p_order_id:=current_setting('prior.order')::uuid,
  p_lines:=(SELECT jsonb_agg(jsonb_build_object('order_item_id',id,'qty',quantity)) FROM order_items WHERE order_id=current_setting('prior.order')::uuid),
  p_tenders:='[{"method":"qris","amount":100000}]',p_reason:='Prior day full return fixture',

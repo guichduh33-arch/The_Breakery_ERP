@@ -2,31 +2,30 @@
 //
 // Programme de fidélité — instance de l'archétype LIST. La bande de compteurs
 // `ListCounterStrip` remplace les tuiles à icônes (DESIGN.md § Tuile de KPI :
-// sans icône) ; les compteurs de palier SONT les filtres, et le palier actif
-// vit dans l'URL (`?tier=`) pour que le retour arrière rende la liste qu'on
-// regardait (audit Sales 2026-11-21).
+// sans icône). ADR-064 : les paliers sont supprimés — plus de compteurs ni de
+// filtre de palier ; la carte des réglages du programme vit en tête de page,
+// là où le propriétaire voit les membres et leurs soldes.
 //
 // Les mutations passent toujours par les modales existantes
 // (CustomerFormModal / LoyaltyAdjustModal / CustomerDeleteConfirm /
 // LoyaltyHistoryDrawer).
 
 import { useMemo, useState, type JSX } from 'react';
-import { ChevronDown, Plus, Search } from 'lucide-react';
-import { LoyaltyBadge, useDebouncedValue, type DataTableColumn } from '@breakery/ui';
+import { Plus, Search } from 'lucide-react';
+import { useDebouncedValue, type DataTableColumn } from '@breakery/ui';
 import { Card, DataTable } from '@/components/BackofficeUi.js';
-import { tierFromLifetime } from '@breakery/domain';
 import { useAuthStore } from '@/stores/authStore.js';
 import { CustomerAvatar } from '@/features/customers/components/CustomerAvatar.js';
 import { CustomerFormModal } from '@/features/loyalty/components/CustomerFormModal.js';
 import { CustomerDeleteConfirm } from '@/features/loyalty/components/CustomerDeleteConfirm.js';
 import { LoyaltyHistoryDrawer } from '@/features/loyalty/components/LoyaltyHistoryDrawer.js';
 import { LoyaltyAdjustModal } from '@/features/loyalty/components/LoyaltyAdjustModal.js';
+import { LoyaltySettingsCard } from '@/features/loyalty/components/LoyaltySettingsCard.js';
 import {
   useLoyaltyCustomersList,
   LOYALTY_FETCH_CAP,
   type CustomerListRow as Row,
   type LoyaltyCustomersFilters,
-  type TierFilter,
 } from '@/features/loyalty/hooks/useLoyaltyCustomersList.js';
 import { useLoyaltyStats } from '@/features/loyalty/hooks/useLoyaltyStats.js';
 import { TOOLBAR_BTN_PRIMARY } from '@/components/toolbarButton.js';
@@ -35,23 +34,10 @@ import { PageHeader } from '@/components/PageHeader.js';
 import { Breadcrumb } from '@/components/Breadcrumb.js';
 import { ListCounterStrip, type ListCounter } from '@/components/ListCounterStrip.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
-import { useListParams } from '@/hooks/useListParams.js';
 import { RowActionsMenu } from '@/components/RowActionsMenu.js';
 
 // Le cran du Command Palette et de la liste clients — le dépôt n'en a qu'un.
 const SEARCH_DEBOUNCE_MS = 250;
-
-const TIER_OPTIONS: readonly { value: TierFilter; label: string }[] = [
-  { value: 'all',      label: 'Tier: All' },
-  { value: 'bronze',   label: 'Bronze' },
-  { value: 'silver',   label: 'Silver' },
-  { value: 'gold',     label: 'Gold' },
-  { value: 'platinum', label: 'Platinum' },
-];
-
-function isTier(v: string | null): v is Exclude<TierFilter, 'all'> {
-  return v === 'bronze' || v === 'silver' || v === 'gold' || v === 'platinum';
-}
 
 function formatLastVisit(iso: string | null): string {
   if (iso === null) return '—';
@@ -71,11 +57,6 @@ export default function LoyaltyPage(): JSX.Element {
   const canDelete = hasPermission('customers.delete');
 
   const [search, setSearch] = useState<string>('');
-  const [params, patchParams] = useListParams();
-  const tierRaw = params.get('tier');
-  // Une valeur inconnue dans l'URL retombe sur « tous », jamais en filtre serveur.
-  const tier: TierFilter = isTier(tierRaw) ? tierRaw : 'all';
-  const pickTier = (next: TierFilter): void => { patchParams({ tier: next === 'all' ? null : next }); };
 
   // La saisie vit en local ; seule la valeur POSÉE atteint les filtres. Poussée
   // à la frappe, elle changeait la `queryKey` à chaque caractère et lançait donc
@@ -83,8 +64,8 @@ export default function LoyaltyPage(): JSX.Element {
   const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
 
   const filters = useMemo<LoyaltyCustomersFilters>(
-    () => ({ ...(debouncedSearch !== '' ? { search: debouncedSearch } : {}), tier }),
-    [debouncedSearch, tier],
+    () => (debouncedSearch !== '' ? { search: debouncedSearch } : {}),
+    [debouncedSearch],
   );
 
   const list  = useLoyaltyCustomersList(filters);
@@ -110,11 +91,7 @@ export default function LoyaltyPage(): JSX.Element {
   const unknown = stats.isError || s === undefined;
   const num = (n: number | undefined): string => (unknown || n === undefined ? '—' : n.toLocaleString('id-ID'));
   const counters: ListCounter[] = [
-    { id: 'all', label: 'All members', value: num(s?.members), onSelect: () => { pickTier('all'); } },
-    { id: 'bronze', label: 'Bronze', value: num(s?.bronze), onSelect: () => { pickTier('bronze'); } },
-    { id: 'silver', label: 'Silver', value: num(s?.silver), onSelect: () => { pickTier('silver'); } },
-    { id: 'gold', label: 'Gold', value: num(s?.gold), onSelect: () => { pickTier('gold'); } },
-    { id: 'platinum', label: 'Platinum', value: num(s?.platinum), onSelect: () => { pickTier('platinum'); } },
+    { id: 'all', label: 'All members', value: num(s?.members) },
     { id: 'points', label: 'Points outstanding', value: num(s?.totalPoints), title: 'Sum of current balances — every member, not the filter.' },
     { id: 'lifetime', label: 'Lifetime points earned', value: num(s?.lifetimePoints), title: 'Every member, not the filter.' },
   ];
@@ -139,17 +116,6 @@ export default function LoyaltyPage(): JSX.Element {
             )}
           </div>
         </button>
-      ),
-    },
-    {
-      id:     'tier',
-      header: 'Tier',
-      align:  'center',
-      render: (row) => (
-        <LoyaltyBadge
-          tier={tierFromLifetime(row.lifetime_points)}
-          points={row.loyalty_points}
-        />
       ),
     },
     {
@@ -211,6 +177,8 @@ export default function LoyaltyPage(): JSX.Element {
         ) : undefined}
       />
 
+      <LoyaltySettingsCard />
+
       {stats.isError && (
         <QueryErrorBanner
           detail={stats.error.message}
@@ -222,8 +190,7 @@ export default function LoyaltyPage(): JSX.Element {
       )}
       <ListCounterStrip
         counters={counters}
-        activeId={tier}
-        ariaLabel="Loyalty tier filters"
+        ariaLabel="Loyalty counters"
         data-testid="loyalty-counters"
       />
 
@@ -241,20 +208,6 @@ export default function LoyaltyPage(): JSX.Element {
               className={`h-9 w-full rounded-md bg-transparent text-sm text-text-primary placeholder:text-text-muted ${FOCUS_RING}`}
             />
           </label>
-          <label className="flex items-center gap-2">
-            <span className="sr-only">Tier filter</span>
-            <select
-              aria-label="Tier filter"
-              value={tier}
-              onChange={(e) => { pickTier(isTier(e.target.value) ? e.target.value : 'all'); }}
-              className={`h-9 rounded-md border border-border-strong bg-bg-input px-3 text-sm text-text-primary ${FOCUS_RING}`}
-            >
-              {TIER_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-            <ChevronDown className="h-4 w-4 text-text-muted" aria-hidden />
-          </label>
         </div>
       </Card>
 
@@ -271,7 +224,7 @@ export default function LoyaltyPage(): JSX.Element {
         // elle-même, la gouttière du conteneur de page l'emporterait.
         <div className="space-y-2">
           <DataTable
-            caption="Member, tier, point balance, lifetime points and last visit per loyalty member"
+            caption="Member, point balance, lifetime points and last visit per loyalty member"
             columns={columns}
             rows={rows}
             getRowKey={(r) => r.id}
@@ -289,7 +242,7 @@ export default function LoyaltyPage(): JSX.Element {
               className="font-data text-xs tabular-nums text-text-muted"
               data-testid="loyalty-truncated"
             >
-              First {LOYALTY_FETCH_CAP.toLocaleString('id-ID')} loaded — refine the search or tier filter to see the rest.
+              First {LOYALTY_FETCH_CAP.toLocaleString('id-ID')} loaded — refine the search to see the rest.
             </p>
           )}
         </div>

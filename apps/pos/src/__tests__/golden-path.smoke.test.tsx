@@ -326,14 +326,18 @@ describe('Session 3 golden path — customer attach + loyalty earn', () => {
     useCartStore.getState().attachCustomer(BRONZE_CUSTOMER);
     render(wrapper(<ActiveOrderPanel onOpenCustomerSearch={vi.fn()} />));
     expect(screen.getByText('Loyal Bronze Customer')).toBeInTheDocument();
-    expect(screen.getByText('Bronze')).toBeInTheDocument();
+    // ADR-064 — plus de palier affiché, seulement le solde de points.
+    expect(screen.queryByText('Bronze')).not.toBeInTheDocument();
+    expect(screen.getByTestId('customer-badge')).toHaveTextContent(/pts/);
   });
 
-  it('shows points to earn for 35000 cart (= 35 pts)', () => {
+  it('shows 0 points to earn for a 35000 cart, and what is missing (ADR-064)', () => {
     useCartStore.getState().attachCustomer(BRONZE_CUSTOMER);
     render(wrapper(<ActiveOrderPanel onOpenCustomerSearch={vi.fn()} />));
     expect(screen.getByText(/points to earn/i)).toBeInTheDocument();
-    expect(screen.getByText('35 pts')).toBeInTheDocument();
+    // 1 point par 50 000 IDR : 35 000 n'en donne aucun, il manque 15 000.
+    expect(screen.getByText('0 pts')).toBeInTheDocument();
+    expect(screen.getByTestId('loyalty-points-line')).toHaveTextContent(/15\.000/);
   });
 
   it('resetCartAfterCheckout clears customer and loyalty state', () => {

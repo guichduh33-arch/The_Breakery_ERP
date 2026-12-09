@@ -5,6 +5,7 @@ import { useLocalDisplayConnection } from '../hooks/useCartBroadcastReceiver';
 import { getDisplaySourceId } from '../displaySource';
 import { useCartStore } from '@/stores/cartStore';
 import { usePaymentStore } from '@/stores/paymentStore';
+import { useDisplayPhoneRequests } from '@/features/cart/hooks/useDisplayPhoneRequests';
 
 class Channel {
   static all = new Set<Channel>();
@@ -37,5 +38,17 @@ describe('local customer display', () => {
     act(() => { vi.advanceTimersByTime(8000); });
     expect(receiver.result.current.connected).toBe(false);
     expect(receiver.result.current.message).toBeNull();
+  });
+  it('ADR-064 — sends the phone to the till and receives its status on the same channel', async () => {
+    const findFn = vi.fn().mockResolvedValue([]);
+    renderHook(() => useDisplayPhoneRequests({ findFn, attachFn: vi.fn() }));
+    const receiver = renderHook(() => useLocalDisplayConnection(getDisplaySourceId()));
+    expect(receiver.result.current.submitPhone('0812')).toBeNull();
+    let id: string | null = null;
+    act(() => { id = receiver.result.current.submitPhone('081234567890'); });
+    expect(id).not.toBeNull();
+    await act(async () => { await Promise.resolve(); });
+    expect(findFn).toHaveBeenCalledWith('081234567890');
+    expect(receiver.result.current.phoneStatus).toMatchObject({ requestId: id, status: 'see_cashier' });
   });
 });

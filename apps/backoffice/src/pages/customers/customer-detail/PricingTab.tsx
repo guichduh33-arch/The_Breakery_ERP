@@ -99,7 +99,7 @@ export function PricingTab({ customer }: { customer: CustomerDetailRow }): JSX.E
           <p className="text-sm text-text-secondary">Standard retail pricing — no category discount.</p>
         )}
         <p className="pt-1 text-xs text-text-muted">
-          Loyalty multiplier ×{category.points_multiplier} · loyalty {category.loyalty_enabled ? 'enabled' : 'disabled'}
+          Loyalty {category.loyalty_enabled ? 'enabled' : 'disabled'}
         </p>
       </Card>
 

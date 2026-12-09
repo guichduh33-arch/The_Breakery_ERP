@@ -1,13 +1,16 @@
 // apps/backoffice/src/features/customers/components/ConvertLoyaltyModal.tsx
 // ADR-013 Lot 4 (D6) — conversion points fidélité → avoir (BO seulement).
-// Points par multiples de 100, taux serveur 1 pt = Rp 10 (préversion client
-// indicative — le serveur reste autoritaire). Clé et payload durables jusqu'à confirmation.
+// ADR-064 — par bons : points multiples de loyalty_points_per_voucher, valeur =
+// bons × loyalty_voucher_value (préversion client indicative — le serveur reste
+// autoritaire). Clé et payload durables jusqu'à confirmation.
 
 import { useEffect, useState, type JSX } from 'react';
 import { toast } from 'sonner';
 import { Dialog, DialogDescription } from '@breakery/ui';
 import { Button, DialogContent, DialogTitle } from '@/components/BackofficeUi.js';
 import { formatCurrency } from '@breakery/utils';
+import { DEFAULT_LOYALTY_CONFIG, pointsToValue } from '@breakery/domain';
+import { useLoyaltySettings } from '@/features/loyalty/hooks/useLoyaltySettings.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { useFinancialAttempt } from '@/lib/useFinancialAttempt.js';
 import { FinancialAttemptError, PENDING_MESSAGE } from '@/lib/pendingFinancialAttempts.js';
@@ -16,12 +19,8 @@ import {
   useConvertLoyaltyToStoreCredit, ConvertStoreCreditError, type ConvertErrorCode,
 } from '../hooks/useConvertLoyaltyToStoreCredit.js';
 
-// Miroir de la constante serveur (conversion points → avoir : ×10).
-const RP_PER_POINT = 10;
-
-const ERROR_COPY: Record<ConvertErrorCode, string> = {
+const ERROR_COPY: Record<Exclude<ConvertErrorCode, 'invalid_points'>, string> = {
   forbidden:           'You no longer have permission to convert points. Please refresh.',
-  invalid_points:      'Points must be a positive multiple of 100.',
   insufficient_points: 'The customer does not have enough points.',
   customer_not_found:  'This customer was deleted in another session.',
   fiscal_closed:       'The fiscal period is closed — conversion refused.',
@@ -42,6 +41,10 @@ export function ConvertLoyaltyModal({
   const [pointsStr, setPointsStr] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const m = useConvertLoyaltyToStoreCredit();
+  const loyalty = useLoyaltySettings().data ?? DEFAULT_LOYALTY_CONFIG;
+  const step = loyalty.pointsPerVoucher;
+  const errorCopy = (code: ConvertErrorCode): string =>
+    code === 'invalid_points' ? `Points must be a positive multiple of ${step}.` : ERROR_COPY[code];
   const attempt = useFinancialAttempt('loyalty_conversion', customerId, open);
   const snapshot = attempt.pending?.payload;
   const sessionToken = useAuthStore((s) => s.sessionToken);
@@ -49,7 +52,7 @@ export function ConvertLoyaltyModal({
 
   const points = snapshot?.points ?? Number(pointsStr || '0');
   const pointsOk =
-    Number.isInteger(points) && points > 0 && points % 100 === 0 && points <= loyaltyPoints;
+    Number.isInteger(points) && points > 0 && points % step === 0 && points <= loyaltyPoints;
   const pointsInvalid = !snapshot && !pointsOk && pointsStr.length > 0;
   const canSubmit = attempt.allowed && (Boolean(snapshot) || pointsOk) && !attempt.busy && !attempt.storageError;
 
@@ -76,7 +79,7 @@ export function ConvertLoyaltyModal({
       const err = outcome.error;
       const code: ConvertErrorCode = err instanceof ConvertStoreCreditError ? err.code : 'unknown';
       setFormError(snapshot ? 'The original result remains unconfirmed. Keep the saved details and check this pending conversion.'
-        : err instanceof FinancialAttemptError && code === 'unknown' ? err.message : ERROR_COPY[code]);
+        : err instanceof FinancialAttemptError && code === 'unknown' ? err.message : errorCopy(code));
     }
   };
 
@@ -85,7 +88,7 @@ export function ConvertLoyaltyModal({
       <DialogContent className="max-w-md">
         <DialogTitle>Convert points to store credit — {customerName}</DialogTitle>
         <DialogDescription className="sr-only">
-          Converts loyalty points into store credit (multiples of 100 points).
+          Converts loyalty points into store credit, one voucher at a time ({step} points each).
         </DialogDescription>
         <p className="text-sm text-text-secondary">
           Available: <span className="font-medium tabular-nums">{loyaltyPoints.toLocaleString('id-ID')}</span> points
@@ -97,8 +100,8 @@ export function ConvertLoyaltyModal({
           <input
             id="convert-points"
             type="number"
-            min={100}
-            step={100}
+            min={step}
+            step={step}
             value={snapshot ? String(snapshot.points) : pointsStr}
             disabled={Boolean(snapshot) || attempt.busy}
             onChange={(e) => setPointsStr(e.target.value)}
@@ -106,17 +109,17 @@ export function ConvertLoyaltyModal({
             aria-invalid={pointsInvalid}
             {...(pointsInvalid ? { 'aria-describedby': 'convert-points-error' } : {})}
             className={`mt-1 w-full border border-border-strong rounded p-2 text-sm tabular-nums placeholder:text-text-muted ${FOCUS_RING}`}
-            placeholder="100"
+            placeholder={String(step)}
             data-testid="convert-points"
           />
           {pointsInvalid && (
             <p id="convert-points-error" className="text-xs text-danger mt-1">
-              Positive multiple of 100, up to {loyaltyPoints.toLocaleString('id-ID')} points
+              Positive multiple of {step}, up to {loyaltyPoints.toLocaleString('id-ID')} points
             </p>
           )}
           {pointsOk && (
             <p className="text-xs text-text-secondary mt-1" data-testid="convert-preview">
-              = {formatCurrency(points * RP_PER_POINT)} store credit
+              = {formatCurrency(pointsToValue(points, loyalty))} store credit
             </p>
           )}
         </div>

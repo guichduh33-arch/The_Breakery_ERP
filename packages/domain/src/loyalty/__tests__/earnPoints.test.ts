@@ -1,118 +1,68 @@
 import { describe, it, expect } from 'vitest';
-import { earnPointsFor, earnPointsForCustomer, resolveLoyaltyMultiplier } from '../earnPoints';
+import { pointsFor, amountToNextPoint } from '../earnPoints';
+import { DEFAULT_LOYALTY_CONFIG, normalizeLoyaltyConfig } from '../config';
 
-describe('earnPointsFor', () => {
-  it('returns 0 for amount below 1000', () => {
-    expect(earnPointsFor(999)).toBe(0);
-    expect(earnPointsFor(0)).toBe(0);
-    expect(earnPointsFor(1)).toBe(0);
+describe('pointsFor (ADR-064 — 1 point per full tranche)', () => {
+  it('gives no point below one tranche (30 000 / 35 000 IDR tickets)', () => {
+    expect(pointsFor(30_000)).toBe(0);
+    expect(pointsFor(35_000)).toBe(0);
+    expect(pointsFor(49_999)).toBe(0);
   });
 
-  it('returns 1 for exactly 1000 IDR', () => {
-    expect(earnPointsFor(1000)).toBe(1);
+  it('counts full tranches only', () => {
+    expect(pointsFor(50_000)).toBe(1);
+    expect(pointsFor(99_999)).toBe(1);
+    expect(pointsFor(149_999)).toBe(2);
+    expect(pointsFor(150_000)).toBe(3);
   });
 
-  it('floors fractional results', () => {
-    expect(earnPointsFor(1999)).toBe(1);
-    expect(earnPointsFor(1500)).toBe(1);
+  it('returns 0 for zero, negative or non-finite amounts', () => {
+    expect(pointsFor(0)).toBe(0);
+    expect(pointsFor(-50_000)).toBe(0);
+    expect(pointsFor(NaN)).toBe(0);
+    expect(pointsFor(Infinity)).toBe(0);
   });
 
-  it('returns 35 for 35000 IDR (Bronze multiplier 1.0)', () => {
-    expect(earnPointsFor(35000)).toBe(35);
+  it('follows the configured tranche', () => {
+    expect(pointsFor(100_000, { ...DEFAULT_LOYALTY_CONFIG, trancheAmount: 25_000 })).toBe(4);
   });
 
-  it('handles large amounts', () => {
-    expect(earnPointsFor(1_000_000)).toBe(1000);
-    expect(earnPointsFor(9_999_999)).toBe(9999);
-  });
-
-  it('returns 0 for negative input', () => {
-    expect(earnPointsFor(-1000)).toBe(0);
-    expect(earnPointsFor(-1)).toBe(0);
-  });
-
-  it('returns 0 for non-finite input', () => {
-    expect(earnPointsFor(Infinity)).toBe(0);
-    expect(earnPointsFor(-Infinity)).toBe(0);
-    expect(earnPointsFor(NaN)).toBe(0);
-  });
-
-  it('applies Silver multiplier 1.05 — 35000 → 36 (floor)', () => {
-    // floor(35000 * 1.05 / 1000) = floor(36.75) = 36
-    expect(earnPointsFor(35000, 1.05)).toBe(36);
-  });
-
-  it('applies Gold multiplier 1.1 — 35000 → 38 (floor)', () => {
-    // floor(35000 * 1.1 / 1000) = floor(38.5) = 38
-    expect(earnPointsFor(35000, 1.1)).toBe(38);
-  });
-
-  it('applies Platinum multiplier 1.2 — 35000 → 42 (floor)', () => {
-    // floor(35000 * 1.2 / 1000) = floor(42.0) = 42
-    expect(earnPointsFor(35000, 1.2)).toBe(42);
-  });
-
-  it('returns 0 for 0 amount with multiplier', () => {
-    expect(earnPointsFor(0, 1.2)).toBe(0);
-  });
-
-  it('returns 0 for invalid multiplier', () => {
-    expect(earnPointsFor(35000, 0)).toBe(0);
-    expect(earnPointsFor(35000, -1)).toBe(0);
-    expect(earnPointsFor(35000, NaN)).toBe(0);
+  it('returns 0 when the tranche is invalid', () => {
+    expect(pointsFor(100_000, { ...DEFAULT_LOYALTY_CONFIG, trancheAmount: 0 })).toBe(0);
   });
 });
 
-describe('earnPointsForCustomer', () => {
-  it('uses Bronze multiplier (1.0) for 0 lifetime points', () => {
-    // floor(35000 * 1.0 / 1000) = 35
-    expect(earnPointsForCustomer(35000, 0)).toBe(35);
+describe('amountToNextPoint', () => {
+  it('is the whole tranche for an empty ticket', () => {
+    expect(amountToNextPoint(0)).toBe(50_000);
   });
 
-  it('uses Bronze multiplier (1.0) for 499 lifetime points', () => {
-    expect(earnPointsForCustomer(35000, 499)).toBe(35);
+  it('is what is missing to the next full tranche', () => {
+    expect(amountToNextPoint(35_000)).toBe(15_000);
+    expect(amountToNextPoint(60_000)).toBe(40_000);
   });
 
-  it('uses Silver multiplier (1.05) for 500 lifetime points', () => {
-    expect(earnPointsForCustomer(35000, 500)).toBe(36);
-  });
-
-  it('uses Gold multiplier (1.1) for 2000 lifetime points', () => {
-    expect(earnPointsForCustomer(35000, 2000)).toBe(38);
-  });
-
-  it('uses Gold multiplier (1.1) for 2500 lifetime points', () => {
-    expect(earnPointsForCustomer(35000, 2500)).toBe(38);
-  });
-
-  it('uses Platinum multiplier (1.2) for 5000 lifetime points', () => {
-    expect(earnPointsForCustomer(35000, 5000)).toBe(42);
+  it('asks for a whole tranche when exactly on a boundary', () => {
+    expect(amountToNextPoint(100_000)).toBe(50_000);
   });
 });
 
-describe('resolveLoyaltyMultiplier (S72 — tier × category)', () => {
-  it('tier only when no category multiplier given', () => {
-    expect(resolveLoyaltyMultiplier(0)).toBe(1.0);       // bronze
-    expect(resolveLoyaltyMultiplier(500)).toBeCloseTo(1.05); // silver
-    expect(resolveLoyaltyMultiplier(5000)).toBeCloseTo(1.2); // platinum
+describe('normalizeLoyaltyConfig', () => {
+  it('reads the three business_config columns, numeric strings included', () => {
+    expect(normalizeLoyaltyConfig({
+      loyalty_tranche_amount: '60000',
+      loyalty_points_per_voucher: 8,
+      loyalty_voucher_value: 25000,
+    })).toEqual({ trancheAmount: 60_000, pointsPerVoucher: 8, voucherValue: 25_000 });
   });
 
-  it('multiplies tier by category', () => {
-    // gold 1.1 × category 2.0 = 2.2
-    expect(resolveLoyaltyMultiplier(2000, 2.0)).toBeCloseTo(2.2);
-    // silver 1.05 × category 1.5 = 1.575
-    expect(resolveLoyaltyMultiplier(500, 1.5)).toBeCloseTo(1.575);
+  it('falls back to the ADR values field by field', () => {
+    expect(normalizeLoyaltyConfig(null)).toEqual(DEFAULT_LOYALTY_CONFIG);
+    expect(normalizeLoyaltyConfig({ loyalty_tranche_amount: 0, loyalty_points_per_voucher: 2.5, loyalty_voucher_value: -1 }))
+      .toEqual(DEFAULT_LOYALTY_CONFIG);
   });
 
-  it('falls back to tier-only for an invalid category multiplier', () => {
-    expect(resolveLoyaltyMultiplier(2000, 0)).toBeCloseTo(1.1);
-    expect(resolveLoyaltyMultiplier(2000, -1)).toBeCloseTo(1.1);
-    expect(resolveLoyaltyMultiplier(2000, NaN)).toBeCloseTo(1.1);
-  });
-
-  it('feeds earnPointsFor identically to the cart line and payment summary', () => {
-    // gold 1.1 × category 2.0, 35000 IDR -> floor(35000 * 2.2 / 1000) = 77
-    const mult = resolveLoyaltyMultiplier(2000, 2.0);
-    expect(earnPointsFor(35000, mult)).toBe(77);
+  it('defaults to 50 000 IDR per point and 10 points for a 30 000 IDR voucher', () => {
+    expect(DEFAULT_LOYALTY_CONFIG).toEqual({ trancheAmount: 50_000, pointsPerVoucher: 10, voucherValue: 30_000 });
   });
 });

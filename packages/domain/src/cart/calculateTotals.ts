@@ -2,6 +2,7 @@
 import type { Cart, CartTotals } from '../types/index.js';
 import { lineTotalOf } from './lineTotal.js';
 import { pointsToValue } from '../loyalty/redeemValue.js';
+import { DEFAULT_LOYALTY_CONFIG, type LoyaltyConfig } from '../loyalty/config.js';
 import { calculateDiscountAmount } from '../discounts/calculateDiscountAmount.js';
 import { splitPb1 } from '../orders/taxRate.js';
 
@@ -36,8 +37,17 @@ export class DiscountExceedsTotalError extends Error {
  *   total         = post_redemp - cart_discount    (throw DiscountExceedsTotalError if < 0)
  *   inclusive : tax_amount = round(total * taxRate / (1 + taxRate))
  *   exclusive : tax_amount = round(total * taxRate) ; total += tax_amount
+ *
+ * ADR-064 — `loyalty` valorise le rachat en bons entiers (points ÷ points par
+ * bon × valeur du bon). Par défaut, les valeurs de l'ADR ; un appelant qui
+ * affiche un rachat passe la configuration lue sur business_config.
  */
-export function calculateTotals(cart: Cart, taxRate: number, taxInclusive = true): CartTotals {
+export function calculateTotals(
+  cart: Cart,
+  taxRate: number,
+  taxInclusive = true,
+  loyalty: LoyaltyConfig = DEFAULT_LOYALTY_CONFIG,
+): CartTotals {
   let items_total = 0;
   let item_count = 0;
 
@@ -63,7 +73,7 @@ export function calculateTotals(cart: Cart, taxRate: number, taxInclusive = true
     throw new DiscountExceedsTotalError();
   }
 
-  const redemption_amount = pointsToValue(cart.loyaltyPointsToRedeem ?? 0);
+  const redemption_amount = pointsToValue(cart.loyaltyPointsToRedeem ?? 0, loyalty);
   if (redemption_amount > post_promotion) {
     throw new RedemptionExceedsTotalError();
   }

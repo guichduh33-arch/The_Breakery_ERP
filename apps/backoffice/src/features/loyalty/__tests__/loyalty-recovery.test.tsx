@@ -21,7 +21,7 @@ const scope = (operation: 'loyalty_conversion' | 'loyalty_adjustment') => ({
 function confirmed(args: Record<string, unknown>, operation = 'conversion') {
   return { data: { customer_id: args.p_customer_id, actor_id: 'profile-a', idempotency_key: args.p_idempotency_key,
     idempotent_replay: true, ...(operation === 'conversion'
-      ? { ledger_id: 'ledger-1', points_converted: args.p_points, amount: Number(args.p_points) * 10, balance_after: 10000, expires_at: null }
+      ? { ledger_id: 'ledger-1', points_converted: args.p_points, amount: Number(args.p_points) / 10 * 30000, balance_after: 10000, expires_at: null }
       : { txn_id: 'txn-1', delta: args.p_delta, reason: args.p_reason, new_balance: 0, new_lifetime: 1000 }) }, error: null };
 }
 function mount(operation: 'conversion' | 'adjustment', balance = 1000) {

@@ -81,17 +81,18 @@ describe('Loyalty smoke — customer attach + earn display', () => {
     expect(screen.getByRole('button', { name: /detach customer/i })).toBeInTheDocument();
   });
 
-  it('shows loyalty badge tier Gold and points for attached customer', () => {
+  // ADR-064 — plus de palier : le badge client ne montre que le solde.
+  it('shows the points balance and no tier for the attached customer', () => {
     useCartStore.getState().attachCustomer(GOLD_CUSTOMER);
     render(wrapper(<ActiveOrderPanel onOpenCustomerSearch={vi.fn()} />));
-    expect(screen.getByText('Gold')).toBeInTheDocument();
+    expect(screen.queryByText('Gold')).not.toBeInTheDocument();
     expect(screen.getByText(/2\.500 pts/)).toBeInTheDocument();
   });
 
   it('shows Points to earn line when items in cart and customer attached', () => {
     useCartStore.setState({
       cart: {
-        items: [{ id: 'l1', product_id: 'p1', name: 'Americano', unit_price: 35000, quantity: 1, modifiers: [] }],
+        items: [{ id: 'l1', product_id: 'p1', name: 'Cake', unit_price: 120000, quantity: 1, modifiers: [] }],
         order_type: 'dine_in',
       },
       lockedItemIds: [],
@@ -99,10 +100,35 @@ describe('Loyalty smoke — customer attach + earn display', () => {
     });
     render(wrapper(<ActiveOrderPanel onOpenCustomerSearch={vi.fn()} />));
     expect(screen.getByText(/points to earn/i)).toBeInTheDocument();
-    // S72 audit fix: the cart line now applies the tier multiplier (Gold ×1.1),
-    // matching the payment screen — floor(35000 × 1.1 / 1000) = 38 (was a
-    // bronze-rate 35 while a Gold customer was attached).
-    expect(screen.getByText('38 pts')).toBeInTheDocument();
+    // ADR-064 — 1 point par tranche complète de 50 000 IDR, sans multiplicateur :
+    // 120 000 → 2 points, il manque 30 000 pour le troisième.
+    expect(screen.getByText('2 pts')).toBeInTheDocument();
+    expect(screen.getByTestId('loyalty-points-line')).toHaveTextContent(/Rp\s?30\.000\s*more for the next point/);
+  });
+
+  it('shows 0 points and what is missing on a ticket below one tranche', () => {
+    useCartStore.setState({
+      cart: { items: [{ id: 'l1', product_id: 'p1', name: 'Americano', unit_price: 35000, quantity: 1, modifiers: [] }], order_type: 'dine_in' },
+      lockedItemIds: [],
+      attachedCustomer: GOLD_CUSTOMER,
+    });
+    render(wrapper(<ActiveOrderPanel onOpenCustomerSearch={vi.fn()} />));
+    expect(screen.getByText('0 pts')).toBeInTheDocument();
+    expect(screen.getByTestId('loyalty-points-line')).toHaveTextContent(/Rp\s?15\.000\s*more for the next point/);
+  });
+
+  it('earns nothing on a ticket with a cart-level discount', () => {
+    useCartStore.setState({
+      cart: {
+        items: [{ id: 'l1', product_id: 'p1', name: 'Cake', unit_price: 120000, quantity: 1, modifiers: [] }],
+        order_type: 'dine_in',
+        cartDiscount: { type: 'fixed_amount', value: 5000, amount: 5000, reason: 'regular customer' },
+      },
+      lockedItemIds: [],
+      attachedCustomer: GOLD_CUSTOMER,
+    });
+    render(wrapper(<ActiveOrderPanel onOpenCustomerSearch={vi.fn()} />));
+    expect(screen.getByText('0 pts')).toBeInTheDocument();
   });
 
   it.each([
@@ -116,26 +142,28 @@ describe('Loyalty smoke — customer attach + earn display', () => {
     // La projection de recherche peut contenir B2B malgré le type retail du domaine.
     const customer = { ...GOLD_CUSTOMER, customer_type: type, category } as unknown as CustomerWithCategory;
     useCartStore.setState({ cart: { items: [{ id: 'l1', product_id: 'p1', name: 'Americano',
-      unit_price: 35000, quantity: 1, modifiers: [] }], order_type: 'dine_in' }, attachedCustomer: customer });
+      unit_price: 120000, quantity: 1, modifiers: [] }], order_type: 'dine_in' }, attachedCustomer: customer });
     render(wrapper(<ActiveOrderPanel />));
-    if (visible) expect(screen.getByText('38 pts')).toBeInTheDocument();
+    if (visible) expect(screen.getByText('2 pts')).toBeInTheDocument();
     else expect(screen.queryByText(/points to earn/i)).not.toBeInTheDocument();
   });
 
   it('shows redemption discount line when points redeemed', () => {
     useCartStore.setState({
       cart: {
-        items: [{ id: 'l1', product_id: 'p1', name: 'Americano', unit_price: 35000, quantity: 1, modifiers: [] }],
+        items: [{ id: 'l1', product_id: 'p1', name: 'Cake', unit_price: 80000, quantity: 1, modifiers: [] }],
         order_type: 'dine_in',
         customerId: GOLD_CUSTOMER.id,
-        loyaltyPointsToRedeem: 500,
+        loyaltyPointsToRedeem: 10,
       },
       lockedItemIds: [],
       attachedCustomer: GOLD_CUSTOMER,
     });
     render(wrapper(<ActiveOrderPanel onOpenCustomerSearch={vi.fn()} />));
-    expect(screen.getByText(/loyalty discount/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Rp 30.000/).length).toBeGreaterThan(0);
+    // ADR-064 — 10 points = un bon de 30 000 IDR ; total 80 000 − 30 000 = 50 000.
+    expect(screen.getByText(/loyalty voucher \(10 pts\)/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/-Rp 30.000/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Rp 50.000/).length).toBeGreaterThan(0);
   });
 
   it('detachCustomer removes customer and resets loyalty points', () => {
@@ -150,11 +178,12 @@ describe('Loyalty smoke — customer attach + earn display', () => {
 
   it('redemptionAmount computed getter returns correct value', () => {
     useCartStore.getState().attachCustomer(GOLD_CUSTOMER);
-    useCartStore.getState().setRedeemPoints(500);
-    expect(useCartStore.getState().redemptionAmount()).toBe(5000);
+    useCartStore.getState().setRedeemPoints(20);
+    // ADR-064 — 2 bons de 30 000 IDR (réglages par défaut, cache vide).
+    expect(useCartStore.getState().redemptionAmount()).toBe(60000);
   });
 
-  it('Redeem Points action appears in the bottom-bar More menu when customer attached', () => {
+  it('Use vouchers action appears in the bottom-bar More menu when customer attached', () => {
     useCartStore.setState({
       cart: {
         items: [{ id: 'l1', product_id: 'p1', name: 'Americano', unit_price: 35000, quantity: 1, modifiers: [] }],
@@ -165,6 +194,6 @@ describe('Loyalty smoke — customer attach + earn display', () => {
     });
     render(wrapper(<BottomActionBar onOpenCustomerSearch={vi.fn()} />));
     fireEvent.click(screen.getByRole('button', { name: /more/i }));
-    expect(screen.getByRole('button', { name: /redeem points/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /use vouchers/i })).toBeInTheDocument();
   });
 });

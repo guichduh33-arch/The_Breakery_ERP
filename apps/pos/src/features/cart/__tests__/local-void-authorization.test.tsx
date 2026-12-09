@@ -10,6 +10,10 @@ const { verify } = vi.hoisted(() => ({ verify: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/features/discounts/hooks/useVerifyManagerPin', () => ({ useVerifyManagerPin: () => verify }));
 vi.mock('@/features/settings/hooks/useTaxConfig', () => ({ useTaxConfig: () => ({ taxRate: 0.1, taxInclusive: true }) }));
+vi.mock('@/features/settings/hooks/useLoyaltyConfig', async () => {
+  const { DEFAULT_LOYALTY_CONFIG } = await import('@breakery/domain');
+  return { useLoyaltyConfig: () => DEFAULT_LOYALTY_CONFIG };
+});
 vi.mock('@/features/settings/hooks/usePOSPresets', () => ({ usePOSPresets: () => ({ presets: { discountPresets: [] } }) }));
 vi.mock('@/features/shift/hooks/useShift', () => ({ useCurrentShift: () => ({ isLoading: false }) }));
 vi.mock('@/features/heldOrders/hooks/useHeldOrdersQuery', () => ({ useHeldOrdersQuery: () => ({ data: [] }) }));

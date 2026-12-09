@@ -18,7 +18,7 @@ export const readBankList = (account: string, before: string | null) => read(sup
   ...(account ? { p_account_id: account } : {}), ...(before ? { p_before: before } : {}), p_limit: 50,
 }), (data) => { const v = record(data); return { items: rows(v.items).map(parseReconciliation), next: v.next_before == null ? null : id(v.next_before) }; });
 /** `outsideDays` (ADR-053) : jours autour de la période pour lister les écritures libres hors période. */
-export const readBankDetail = (reconciliationId: string, bankAfter: number, glAfter: string | null, outsideDays = 0) => read(supabase.rpc('bank_reconciliation_detail_v3', {
+export const readBankDetail = (reconciliationId: string, bankAfter: number, glAfter: string | null, outsideDays = 0) => read(supabase.rpc('bank_reconciliation_detail_v4', {
   p_reconciliation_id: reconciliationId, p_bank_after: bankAfter, ...(glAfter ? { p_gl_after: glAfter } : {}), p_limit: 100, p_outside_days: outsideDays,
 }),parseDetail);
 export const readBankClearing = (reconciliationId: string, after: string | null) => read(supabase.rpc('bank_reconciliation_clearing_v3', {
@@ -27,7 +27,7 @@ export const readBankClearing = (reconciliationId: string, after: string | null)
 export const readBankClearingDays = (reconciliationId: string) => read(supabase.rpc('bank_reconciliation_clearing_days_v1', {
   p_reconciliation_id: reconciliationId,
 }), (data) => rows(record(data).items).map(parseClearingDay));
-export const readBankSuggestions =(reconciliationId: string, after: number) => read(supabase.rpc('bank_reconciliation_suggestions_v1', {
+export const readBankSuggestions =(reconciliationId: string, after: number) => read(supabase.rpc('bank_reconciliation_suggestions_v2', {
   p_reconciliation_id: reconciliationId, p_after: after, p_limit: 100,
 }),parseSuggestions);
 export const previewBankImport = (statement: BankImportPayload) => read(supabase.rpc('bank_reconciliation_import_v2', {

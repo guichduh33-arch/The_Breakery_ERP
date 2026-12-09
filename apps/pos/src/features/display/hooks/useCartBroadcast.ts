@@ -1,8 +1,10 @@
 import { displayChannel } from '../displaySource';
 import { usePaymentStore } from '@/stores/paymentStore';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useCartStore } from '@/stores/cartStore';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 import { calculateTotals, DEFAULT_TAX_RATE } from '@breakery/domain';
+import { firstNameOf } from '../phoneEntry';
 export const CART_CHANNEL = 'breakery-cart';
 
 /** S57 C-D4 — how long the customer display shows the "Merci" / change screen
@@ -17,7 +19,17 @@ export interface CartUpdateMessage {
    *  config — informational tax line on the display. `tax_inclusive` mirrors
    *  business_config (Lot 6b) so the display labels it correctly. */
   totals: { subtotal: number; total: number; tax_amount: number; item_count: number; tax_inclusive: boolean };
-  customer: { name: string } | null;
+  /** ADR-064 — prénom seul (jamais le nom complet ni le téléphone) et, pour
+   *  un client du programme, la prévision de fidélité calculée par la caisse. */
+  customer: { name: string; loyalty: DisplayLoyalty | null } | null;
+}
+
+/** ADR-064 — prévision affichée au client ; le serveur fait foi au paiement. */
+export interface DisplayLoyalty {
+  /** Points que ce ticket devrait donner. */
+  points: number;
+  /** Montant éligible (IDR) qui manque pour le point suivant. */
+  to_next: number;
 }
 
 /** S57 C-D4 — one-shot broadcast emitted at checkout success so the customer
@@ -32,7 +44,7 @@ export interface PaymentCompleteMessage {
   tax_amount: number;
   /** Global tax mode at checkout time — labels the display's tax line (Lot 6b). */
   tax_inclusive: boolean;
-  /** Attached customer's name; null for anonymous sales. */
+  /** Attached customer's FIRST name (ADR-064); null for anonymous sales. */
   customer_name: string | null;
   /** Loyalty points earned on this sale; null when no customer / no points. */
   points_earned: number | null;
@@ -51,7 +63,9 @@ export function broadcastPaymentComplete(
   payload: Omit<PaymentCompleteMessage, 'type'>,
 ): void {
   const bc = new BroadcastChannel(displayChannel());
-  paymentSnapshot = { message: { type: 'payment_complete', ...payload }, expires: Date.now() + PAYMENT_COMPLETE_DISPLAY_MS };
+  // ADR-064 — l'écran client n'affiche que le prénom, quel que soit l'appelant.
+  const message: PaymentCompleteMessage = { type: 'payment_complete', ...payload, customer_name: firstNameOf(payload.customer_name) };
+  paymentSnapshot = { message, expires: Date.now() + PAYMENT_COMPLETE_DISPLAY_MS };
   bc.postMessage(paymentSnapshot.message);
   bc.close();
 }
@@ -67,7 +81,14 @@ export function broadcastPaymentComplete(
 export function useCartBroadcast(
   taxRate: number = DEFAULT_TAX_RATE,
   taxInclusive = true,
+  loyalty: DisplayLoyalty | null = null,
 ): void {
+  // ADR-064 — la prévision vient d'un hook React (catalogue, promotions) :
+  // lue par ref pour ne pas rouvrir le canal à chaque changement.
+  const loyaltyRef = useRef(loyalty);
+  loyaltyRef.current = loyalty;
+  const publishRef = useRef<(() => void) | null>(null);
+  const publishedLoyaltyRef = useRef<string | null>(null);
   useEffect(() => {
     const bc = new BroadcastChannel(displayChannel());
     const publish = (): void => {
@@ -79,7 +100,8 @@ export function useCartBroadcast(
       // setAppliedPromotions) : calculateTotals applique l'ordre canonique
       // items → promo → redemption → remise → taxe (split PB1 unique), miroir
       // de usePaymentFlowLogic, source of truth for what the customer owes.
-      const baseTotals = calculateTotals(cart, taxRate, taxInclusive);
+      // ADR-064 — valeur du bon lue dans le cache des réglages fidélité.
+      const baseTotals = calculateTotals(cart, taxRate, taxInclusive, readLoyaltyConfig());
       const { tax_amount, total } = baseTotals;
       const msg: CartBroadcastMessage = {
         type: 'cart_update',
@@ -91,10 +113,14 @@ export function useCartBroadcast(
           item_count: baseTotals.item_count,
           tax_inclusive: taxInclusive,
         },
-        customer: attachedCustomer ? { name: attachedCustomer.name } : null,
+        customer: attachedCustomer
+          ? { name: firstNameOf(attachedCustomer.name) ?? '', loyalty: loyaltyRef.current }
+          : null,
       };
+      publishedLoyaltyRef.current = loyaltyKey(loyaltyRef.current);
       bc.postMessage(msg);
     };
+    publishRef.current = publish;
     bc.onmessage = (event: MessageEvent<{ type?: string }>) => {
       if (event.data?.type === 'request_state') {
         if (paymentSnapshot && paymentSnapshot.expires > Date.now()) bc.postMessage(paymentSnapshot.message);
@@ -130,7 +156,18 @@ export function useCartBroadcast(
       unsubPayment();
       if (frame !== null) cancelAnimationFrame(frame);
       clearInterval(heartbeat);
+      publishRef.current = null;
       bc.close();
     };
   }, [taxRate, taxInclusive]);
+  // La prévision change après le panier (rendu React) : republier seulement
+  // si l'écran n'a pas déjà ces chiffres.
+  const key = loyaltyKey(loyalty);
+  useEffect(() => {
+    if (key !== publishedLoyaltyRef.current) publishRef.current?.();
+  }, [key]);
+}
+
+function loyaltyKey(loyalty: DisplayLoyalty | null): string {
+  return loyalty ? `${loyalty.points}:${loyalty.to_next}` : '';
 }

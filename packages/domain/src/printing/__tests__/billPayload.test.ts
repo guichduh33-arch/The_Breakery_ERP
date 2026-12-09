@@ -26,12 +26,15 @@ const ITEMS: CartItem[] = [
   { id: 'l4', product_id: 'p5', name: 'Cancelled cake', unit_price: 99_000, quantity: 1, modifiers: [], is_cancelled: true },
 ];
 
+// ADR-064 — un bon de 100 points à 1 000 IDR garde les montants historiques.
+const UNIT_VOUCHER = { trancheAmount: 50_000, pointsPerVoucher: 100, voucherValue: 1_000 };
+
 const CART: Cart = {
   items: ITEMS,
   order_type: 'dine_in',
   tableNumber: '3',
   promotionTotal: 7_000,
-  loyaltyPointsToRedeem: 100, // 1 000 IDR
+  loyaltyPointsToRedeem: 100, // 1 bon de 100 pts = 1 000 IDR (UNIT_VOUCHER)
   cartDiscount: { type: 'fixed_amount', value: 9_000, amount: 9_000, reason: 'Regular customer' },
 };
 
@@ -44,7 +47,7 @@ function reconcile(p: StationTicketPayload): number {
 
 describe('cartToBillPayload', () => {
   it('prices every live line, groups all discounts and reconciles with inclusive tax', () => {
-    const p = cartToBillPayload(CART, 0.1, true, META);
+    const p = cartToBillPayload(CART, 0.1, true, META, UNIT_VOUCHER);
     expect(p.kind).toBe('bill');
     expect(p.role).toBe('cashier');
     expect(p.order_number).toBe('Table 3');
@@ -62,7 +65,7 @@ describe('cartToBillPayload', () => {
   });
 
   it('adds the tax on top in exclusive mode and still reconciles', () => {
-    const p = cartToBillPayload(CART, 0.1, false, { ...META, role: 'waiter' });
+    const p = cartToBillPayload(CART, 0.1, false, { ...META, role: 'waiter' }, UNIT_VOUCHER);
     expect(p.role).toBe('waiter');
     expect(p.totals).toEqual({ subtotal: 147_000, discount: 17_000, tax: 13_000, tax_inclusive: false, total: 143_000 });
     expect(reconcile(p)).toBe(143_000);

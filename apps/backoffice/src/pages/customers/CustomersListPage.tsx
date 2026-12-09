@@ -41,7 +41,6 @@ import { useAuthStore } from '@/stores/authStore.js';
 import {
   useCustomersList,
   CUSTOMERS_FETCH_CAP,
-  type CustomersTier,
   type CustomersSort,
 } from '@/features/customers/hooks/useCustomersList.js';
 import {
@@ -61,14 +60,7 @@ import { ImportEntityModal } from '@/features/data-import/components/ImportEntit
 import { customersImportDef } from '@/features/customers/import/customersImportDef.js';
 import { useCustomersExport } from '@/features/customers/hooks/useCustomersExport.js';
 
-const TIER_OPTIONS: readonly { value: CustomersTier; label: string }[] = [
-  { value: 'all',      label: 'All tiers' },
-  { value: 'bronze',   label: 'Bronze' },
-  { value: 'silver',   label: 'Silver' },
-  { value: 'gold',     label: 'Gold' },
-  { value: 'platinum', label: 'Platinum' },
-];
-
+// ADR-064 — les paliers de fidélité sont supprimés : plus de filtre de palier.
 const SORT_OPTIONS: readonly { value: CustomersSort; label: string }[] = [
   { value: 'last_visit', label: 'Sort: last visit' },
   { value: 'name',       label: 'Sort: name (A→Z)' },
@@ -78,7 +70,6 @@ const SORT_OPTIONS: readonly { value: CustomersSort; label: string }[] = [
 
 const CUSTOMERS_PAGE_SIZE_DEFAULT = 50;
 
-const TIERS = new Set<string>(TIER_OPTIONS.map((o) => o.value));
 const SORTS = new Set<string>(SORT_OPTIONS.map((o) => o.value));
 // Un id de catégorie est un UUID : tout autre texte de l'URL est ignoré avant
 // d'atteindre la requête.
@@ -106,8 +97,6 @@ export default function CustomersListPage(): JSX.Element {
   const urlSearch   = params.get('q') ?? '';
   const categoryRaw = params.get('category');
   const categoryId  = categoryRaw !== null && UUID.test(categoryRaw) ? categoryRaw : null;
-  const tierRaw     = params.get('tier') ?? '';
-  const tier        = (TIERS.has(tierRaw) ? tierRaw : 'all') as CustomersTier;
   const sortRaw     = params.get('sort') ?? '';
   const sort        = (SORTS.has(sortRaw) ? sortRaw : 'last_visit') as CustomersSort;
   // Pagination CLIENT : le hook charge d'un coup la tête du classement, dans la
@@ -127,7 +116,6 @@ export default function CustomersListPage(): JSX.Element {
   // que 2 afficherait une table vide qu'on croirait cassée. Une valeur par
   // défaut sort de l'URL, qui reste propre.
   function applyCategory(next: string | null): void { patchParams({ category: next, page: null }); }
-  function applyTier(next: CustomersTier): void { patchParams({ tier: next === 'all' ? null : next, page: null }); }
   function applySort(next: CustomersSort): void { patchParams({ sort: next === 'last_visit' ? null : next, page: null }); }
 
   // La saisie vit en local ; seule la valeur POSÉE atteint l'URL et les
@@ -155,10 +143,9 @@ export default function CustomersListPage(): JSX.Element {
     () => ({
       ...(urlSearch !== '' ? { search: urlSearch } : {}),
       categoryId: knownCategory,
-      tier,
       sort,
     }),
-    [urlSearch, knownCategory, tier, sort],
+    [urlSearch, knownCategory, sort],
   );
 
   const list  = useCustomersList(filters);
@@ -369,17 +356,6 @@ export default function CustomersListPage(): JSX.Element {
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </Select>
-        <label htmlFor="cust-tier" className="sr-only">Loyalty tier</label>
-        <Select
-          id="cust-tier"
-          value={tier}
-          onChange={(e) => applyTier((TIERS.has(e.target.value) ? e.target.value : 'all') as CustomersTier)}
-          className="w-36"
-        >
-          {TIER_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </Select>
         <label htmlFor="cust-sort" className="sr-only">Sort</label>
         <Select
           id="cust-sort"
@@ -402,7 +378,7 @@ export default function CustomersListPage(): JSX.Element {
         </p>
       ) : (
         <DataTable
-          caption="Customer, category, loyalty tier, B2B balance, points, total spent and last visit per customer"
+          caption="Customer, category, B2B balance, points, total spent and last visit per customer"
           columns={columns}
           rows={pageRows}
           getRowKey={(r) => r.id}

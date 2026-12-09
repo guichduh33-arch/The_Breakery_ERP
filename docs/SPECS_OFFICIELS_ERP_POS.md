@@ -266,7 +266,8 @@ d'une ardoise. Chacune porte sa clé d'idempotence. La règle d'`AGENTS.md` qui 
    négatif ou supérieur au sous-total serveur de sa ligne.
 6. Moins les promotions, chacune revalidée serveur et dont le montant doit être
    **strictement égal** à celui calculé par le serveur.
-7. Moins le rachat de points (1 point = 10 IDR, par multiples de 100 points).
+7. Moins le rachat de points : par paquets de points, chaque paquet vaut un bon
+   (réglages de fidélité, ADR-064).
 8. Moins la remise de commande — **montant libre envoyé par la caisse**.
 9. Toute remise, de ligne ou de commande, exige un jeton d'autorisation à usage
    unique émis par Edge Function après vérification du PIN manager, et la
@@ -274,8 +275,10 @@ d'une ardoise. Chacune porte sa clé d'idempotence. La règle d'`AGENTS.md` qui 
 10. Gardes étagées : total après promotions ≥ 0, rachat ≤ total après
     promotions, total ≥ 0.
 11. Extraction de la PB1 (taxe incluse).
-12. Points gagnés = partie entière de (total × multiplicateur / 1000), calculé
-    **après** toutes les remises et après extraction de la taxe.
+12. Points gagnés = partie entière de (montant éligible / montant d'une
+    tranche). Le montant éligible exclut les lignes remisées et les lignes de
+    combo Morning Delight, vaut 0 si le ticket entier porte une remise, et
+    retire la valeur du bon utilisé (ADR-064).
 
 **RÈGLE** — La remise de ligne doit être **plafonnée au sous-total serveur de la
 ligne** concernée.
@@ -918,6 +921,18 @@ lignes du compte banque (décision de Mamat du 2026-12-06, ADR-057).
 l'historique du relevé, sous PIN et motif. Non publiée en production à cette
 date.
 
+**RÈGLE** — Le rapprochement bancaire trie les lignes du relevé et du compte
+banque par montant ou par nom, nomme le client, le fournisseur ou le
+bénéficiaire de chaque écriture, signale les écritures enregistrées comme
+payées ou encaissées sans ligne correspondante sur le relevé, et automatise au
+maximum le rapprochement dès l'import du relevé (demande de Mamat du 2026-12-09).
+**FAIT** — Développé en dev le 2026-12-09 : tri par date, taille du montant ou
+nom ; tiers résolu depuis la source de l'écriture ; liste des écritures sans
+ligne de relevé, à vérifier au-delà de 5 jours ; suggestions selon les règles
+d'ADR-061 bornées au relevé, reliées toutes par « Match all » après une
+confirmation, sans liaison automatique (ADR-061). Non publié en production à
+cette date.
+
 **RÈGLE** — Les comptes d'attente doivent être soldés par le **rapprochement
 bancaire**, mois par mois depuis l'ouverture.
 **À LIVRER** — Les 4 fonctions de rapprochement absentes de la production, puis
@@ -1058,21 +1073,36 @@ prix par catégorie et par produit, est câblé et **vide**.
 d'**un** client alors qu'il s'applique à **toute** sa catégorie.
 
 **FAIT** — Fidélité : types de mouvement `earn`, `redeem`, `adjust`, `refund`.
-1 point par tranche de 1 000 IDR dépensée, **1 point = 10 IDR** au rachat, par
-multiples de 100 points, soit un taux de retour de **1 %**. Les points sont
-gagnés **après** toutes les remises, après le rachat et après extraction de la
-taxe. 9 clients ont des points. Conversion des points en avoir disponible.
+Conversion des points en avoir disponible.
+**RÈGLE** — Carte à dix points (ADR-064) : 1 point par tranche complète de
+50 000 IDR de montant éligible d'une commande ; 10 points donnent un bon de
+30 000 IDR, utilisé à la caisse par paquets de 10 points. Ne comptent pas : une
+ligne de combo Morning Delight, une ligne qui porte une remise (remise de
+ligne, promotion, remise de catégorie client), ni aucune ligne d'une commande
+qui porte une remise sur le ticket entier. Un bon utilisé n'est pas une remise :
+sa valeur est retirée du montant éligible. Les trois valeurs se règlent dans le
+back-office, page Loyalty.
+**FAIT** — Le 2026-12-09, la règle de l'ADR-064 est appliquée sur la base dev,
+pas en production. Jusqu'à sa mise en production, la production applique
+l'ancienne règle : 1 point par 1 000 IDR, 1 point = 10 IDR au rachat par
+multiples de 100 points, et 20 clients y ont des points.
+**RÈGLE** — À la mise en service de l'ADR-064, le solde de points de chaque
+client est remis à 0.
 **RÈGLE** — Créditer des points depuis le back-office exige un PIN manager ;
 débiter des points n'en exige pas (ADR-045).
 **FAIT** — Depuis le 2026-11-21, en production, le serveur refuse tout crédit
 de points sans autorisation de PIN manager à usage unique.
 
 **ABANDONNÉ** — La remise automatique par palier de fidélité, le bonus
-anniversaire configurable et la livraison offerte. Les paliers ne servent qu'au
-**multiplicateur de points**.
+anniversaire configurable et la livraison offerte.
+**ABANDONNÉ** — Les paliers de fidélité (Bronze, Silver, Gold, Platinum) et
+leur multiplicateur de points (ADR-064).
 **ABANDONNÉ** — Le numéro de membre et le code QR client.
-**OUVERT** — La base de calcul des points gagnés : recommandé de les calculer
-avant remises, non tranché.
+**RÈGLE** — Le client se reconnaît en tapant son numéro de téléphone sur l'écran
+client ouvert par la caisse. La caisse affiche le client trouvé ; le caissier
+confirme le nom avant de rattacher la commande. L'écran client n'affiche que le
+prénom. Aucun PIN client, ni pour gagner des points, ni pour utiliser un bon
+(ADR-064).
 
 **FAIT** — Un combo est facturé au **prix public**.
 **RÈGLE** — C'est voulu : un combo est une formule à prix fixe, ni le prix
@@ -1372,7 +1402,6 @@ Ces règles ne sont pas négociables sans nouvel arbitrage. Elles complètent
 
 | # | Sujet | Recommandation |
 |---|---|---|
-| 2 | Base de calcul des points de fidélité | Avant remises, et écrire la valeur du point |
 | 3 | Base du seuil de montant minimum de panier | Avant les remises de ligne, partout |
 | 4 | L'annulation de fournée ne défait pas le coût moyen | Restaurer le coût antérieur |
 | 5 | Aucune annulation de dépense après soumission | Ouvrir ce geste |

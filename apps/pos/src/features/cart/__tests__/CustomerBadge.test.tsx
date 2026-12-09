@@ -1,7 +1,7 @@
 // apps/pos/src/features/cart/__tests__/CustomerBadge.test.tsx
 //
 // Session 14 / Phase 2.B — verify the badge:
-//   - shows the customer name, tier label, points (when > 0),
+//   - shows the customer name and the points balance (ADR-064 : plus de palier),
 //   - exposes a `Detach customer` aria-labelled button,
 //   - renders the initial inside an avatar circle.
 
@@ -25,10 +25,11 @@ const baseCustomer: CustomerWithCategory = {
 };
 
 describe('CustomerBadge', () => {
-  it('renders name + tier (Bronze when no lifetime points)', () => {
+  it('renders name + a zero balance and no tier label', () => {
     render(<CustomerBadge customer={baseCustomer} onDetach={() => undefined} />);
     expect(screen.getByText('Bali Organic Store')).toBeInTheDocument();
-    expect(screen.getByText('Bronze')).toBeInTheDocument();
+    expect(screen.getByText(/^0 pts$/)).toBeInTheDocument();
+    expect(screen.queryByText('Bronze')).not.toBeInTheDocument();
   });
 
   it('renders first initial inside the avatar circle', () => {
@@ -37,14 +38,14 @@ describe('CustomerBadge', () => {
     expect(screen.getByText('B', { selector: 'span[aria-hidden]' })).toBeInTheDocument();
   });
 
-  it('shows the Gold tier and points pill when balance > 0', () => {
+  it('shows the points balance without a tier when balance > 0', () => {
     render(
       <CustomerBadge
         customer={{ ...baseCustomer, name: 'Loyal Gold Customer', loyalty_points: 2500, lifetime_points: 2500 }}
         onDetach={() => undefined}
       />,
     );
-    expect(screen.getByText('Gold')).toBeInTheDocument();
+    expect(screen.queryByText('Gold')).not.toBeInTheDocument();
     expect(screen.getByText(/2\.500 pts/)).toBeInTheDocument();
   });
 
