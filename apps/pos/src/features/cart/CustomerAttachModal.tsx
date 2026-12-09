@@ -21,6 +21,8 @@ interface CustomerAttachModalProps {
   selecting?: boolean;
   searchFn: (query: string) => Promise<CustomerWithCategory[]>;
   createFn?: (input: { name: string; phone: string; email?: string }) => Promise<Customer>;
+  /** ADR-064 — numéro tapé sur l'écran client : ouvre la création rapide préremplie. */
+  initialPhone?: string;
 }
 
 type TabKey = 'search' | 'favorites' | 'qr' | 'new';
@@ -100,11 +102,13 @@ interface QuickCreateState {
 function QuickCreateForm({
   onSubmit,
   isSubmitting,
+  initialPhone = '',
 }: {
   onSubmit: (data: QuickCreateState) => void;
   isSubmitting: boolean;
+  initialPhone?: string;
 }): JSX.Element {
-  const [form, setForm] = useState<QuickCreateState>({ name: '', phone: '', email: '' });
+  const [form, setForm] = useState<QuickCreateState>({ name: '', phone: initialPhone, email: '' });
 
   function handleSubmit(e: React.FormEvent): void {
     e.preventDefault();
@@ -208,8 +212,9 @@ export function CustomerAttachModal({
   searchFn,
   createFn,
   selecting,
+  initialPhone,
 }: CustomerAttachModalProps): JSX.Element {
-  const [tab, setTab] = useState<TabKey>('search');
+  const [tab, setTab] = useState<TabKey>(initialPhone && createFn ? 'new' : 'search');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CustomerWithCategory[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -422,6 +427,7 @@ export function CustomerAttachModal({
 
           {tab === 'new' && (
             <QuickCreateForm
+              {...(initialPhone ? { initialPhone } : {})}
               onSubmit={(d) => {
                 void handleCreate(d);
               }}

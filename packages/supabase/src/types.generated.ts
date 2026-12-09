@@ -8617,6 +8617,27 @@ export type Database = {
         Args: { p_count_id: string; p_idempotency_key?: string }
         Returns: Json
       }
+      find_customers_by_phone_v1: {
+        Args: { p_phone: string }
+        Returns: {
+          category: Json
+          category_id: string
+          created_at: string
+          customer_type: Database["public"]["Enums"]["customer_type"]
+          deleted_at: string
+          email: string
+          id: string
+          last_visit_at: string
+          lifetime_points: number
+          loyalty_points: number
+          name: string
+          phone: string
+          store_credit_balance: number
+          total_spent: number
+          total_visits: number
+          updated_at: string
+        }[]
+      }
       fire_counter_order_v15: {
         Args: {
           p_client_uuid: string
@@ -9689,6 +9710,7 @@ export type Database = {
         Args: { p_current: number; p_previous: number }
         Returns: number
       }
+      _phone_national_digits_v1: { Args: { p_phone: string }; Returns: string }
       _pos_order_snapshot_data_v1: {
         Args: { p_order_id: string }
         Returns: Json

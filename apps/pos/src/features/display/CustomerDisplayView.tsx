@@ -38,7 +38,7 @@
 //   - Primitives from `@breakery/ui` only (BrandMark, EmptyState, Currency,
 //     SectionLabel).
 
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import {
@@ -103,6 +103,8 @@ export interface CustomerDisplayViewProps {
   orderLabel?: string | null;
   /** Footer microcopy override. Default: opening hours line. */
   footer?: string;
+  /** ADR-064 — slot fidélité (écran local seulement), rendu au-dessus des totaux. */
+  loyaltySlot?: ReactNode;
 }
 
 // ── Fit-to-panel scaling ─────────────────────────────────────────────
@@ -344,6 +346,7 @@ export function CustomerDisplayView({
   totals,
   orderLabel,
   footer,
+  loyaltySlot,
 }: CustomerDisplayViewProps): JSX.Element {
   const hasItems = items.length > 0;
   // Scale the whole list down to fit the panel when it would overflow — the
@@ -416,6 +419,7 @@ export function CustomerDisplayView({
                 ))}
               </ul>
             </div>
+            {loyaltySlot}
             {totals !== undefined && <TotalsBand totals={totals} />}
           </div>
         )}

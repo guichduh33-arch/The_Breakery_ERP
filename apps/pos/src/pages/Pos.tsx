@@ -33,6 +33,7 @@ import { CategoryNav } from '@/features/products/CategoryNav';
 import { ProductTapHandler } from '@/features/products/ProductTapHandler';
 import { SideMenuDrawer } from '@/features/nav/SideMenuDrawer';
 import { CartEffects } from '@/features/cart/CartEffects';
+import { DisplayPhoneAttach } from '@/features/cart/DisplayPhoneAttach';
 import { ResponsiveOrderPanel } from '@/features/cart/ResponsiveOrderPanel';
 import { useProducts } from '@/features/products/hooks/useProducts';
 import { BottomActionBar } from '@/features/cart/BottomActionBar';
@@ -77,6 +78,8 @@ export default function PosPage() {
     if (catalog.data && selectedSlug === 'favorites' && !catalog.data.some((p) => p.is_favorite)) setSelectedSlug(null);
   }, [catalog.data, selectedSlug]);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
+  // ADR-064 — numéro tapé sur l'écran client, à préremplir dans la création rapide.
+  const [customerPrefillPhone, setCustomerPrefillPhone] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [liveSessionsOpen, setLiveSessionsOpen] = useState(false);
@@ -143,6 +146,16 @@ export default function PosPage() {
       p_limit: 10,
     });
     if (error) throw new Error('Customer search unavailable — try again');
+    return (data ?? []).map((row) => ({
+      ...row,
+      category: row.category ?? null,
+    })) as unknown as CustomerWithCategory[];
+  }
+
+  // ADR-064 décision 6 — numéro exact tapé sur l'écran client (même forme de ligne que v4).
+  async function findCustomersByPhone(phone: string): Promise<CustomerWithCategory[]> {
+    const { data, error } = await supabase.rpc('find_customers_by_phone_v1', { p_phone: phone });
+    if (error) throw new Error('Customer lookup unavailable — try again');
     return (data ?? []).map((row) => ({
       ...row,
       category: row.category ?? null,
@@ -271,6 +284,11 @@ export default function PosPage() {
           <ProductTapHandler selectedSlug={selectedSlug} />
         </main>
         <CartEffects />
+        <DisplayPhoneAttach
+          findFn={findCustomersByPhone}
+          attachFn={handleSelectCustomer}
+          onCreateWithPhone={(phone) => { setCustomerPrefillPhone(phone); setCustomerSearchOpen(true); }}
+        />
         <ResponsiveOrderPanel onDetachCustomer={handleDetachCustomer} />
       </div>
 
@@ -373,11 +391,12 @@ export default function PosPage() {
       {historyOpen && <OrderHistoryPanel open onClose={() => setHistoryOpen(false)} />}
       {customerSearchOpen && <CustomerAttachModal
         open={customerSearchOpen}
-        onClose={() => { customerPricing.cancel(); setCustomerSearchOpen(false); }}
+        onClose={() => { customerPricing.cancel(); setCustomerSearchOpen(false); setCustomerPrefillPhone(null); }}
         onSelect={handleSelectCustomer}
         selecting={customerPricing.busy}
         searchFn={searchCustomers}
         createFn={createCustomer}
+        {...(customerPrefillPhone ? { initialPhone: customerPrefillPhone } : {})}
       />}
       </Suspense>
 
