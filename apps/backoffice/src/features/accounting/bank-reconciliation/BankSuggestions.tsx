@@ -54,9 +54,9 @@ export function BankSuggestions({ reconciliationId, editable, onReview }: { reco
         <p className="text-xs text-text-muted">Same amount and a single candidate on each side: same day, up to 5 days apart, or one transfer paying several invoices of a supplier.</p></div>
       {suggestions.length > 0 && run.state !== 'confirm' && <Button variant="secondary" disabled={!editable || busy || query.isFetching} onClick={() => setRun({ state: 'confirm' })}>Match all {suggestions.length}</Button>}</div>
     {run.state === 'confirm' && <div role="group" aria-label="Confirm matching" className="mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-border-strong px-3 py-2.5 text-sm">
-      <p className="min-w-0 flex-1">Link {suggestions.length} bank lines to their ledger entries? Each match can be removed later.</p>
+      <p className="min-w-0 flex-1">{suggestions.length === 1 ? 'Link 1 bank line to its ledger entry?' : `Link ${suggestions.length} bank lines to their ledger entries?`} Each match can be removed later.</p>
       <Button variant="ghost" onClick={() => setRun({ state: 'idle' })}>Cancel</Button>
-      <Button variant="secondary" disabled={!editable} onClick={() => { void matchAll(); }}>Confirm {suggestions.length} matches</Button></div>}
+      <Button variant="secondary" disabled={!editable} onClick={() => { void matchAll(); }}>{suggestions.length === 1 ? 'Confirm 1 match' : `Confirm ${suggestions.length} matches`}</Button></div>}
     {run.state === 'running' && <p role="status" className="px-4 pt-3 text-sm">Matching {run.done} of {run.total}…</p>}
     {run.state === 'finished' && <p role={run.error ? 'alert' : 'status'} className={`px-4 pt-3 text-sm ${run.error ? 'text-danger' : 'text-success'}`}>
       {run.done} of {run.total} matched.{run.error && ` Stopped: ${run.error} Refresh and review the rest.`}</p>}
