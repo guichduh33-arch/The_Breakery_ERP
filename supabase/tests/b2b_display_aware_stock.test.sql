@@ -1,5 +1,5 @@
 -- b2b_display_aware_stock.test.sql
--- ADR-036 : la vente B2B déduit le général et laisse la vitrine inchangée.
+-- ADR-064 (remplace partiellement ADR-036) : le retrait B2B déduit le général ET la vitrine.
 --
 -- Run via MCP execute_sql under BEGIN/ROLLBACK. Auth simulated via request.jwt.claim.sub (EMP000).
 -- The suite captures each assertion's TAP line into _cap and returns (failures, total, lines).
@@ -28,17 +28,18 @@ DO $d$ DECLARE v jsonb; BEGIN
         NULL, NULL, gen_random_uuid());
   INSERT INTO _r VALUES ('order', (v->>'order_id') IS NOT NULL);
   PERFORM update_b2b_pickup_v4((v->>'order_id')::uuid,NULL,true);
-  INSERT INTO _r VALUES ('disp',  (SELECT quantity FROM display_stock WHERE product_id='ddd40003-0000-0000-0000-000000000003') = 5
+  INSERT INTO _r VALUES ('disp',  (SELECT quantity FROM display_stock WHERE product_id='ddd40003-0000-0000-0000-000000000003') = 3
     AND (SELECT current_stock FROM products WHERE id='ddd40003-0000-0000-0000-000000000003') = 98);
-  INSERT INTO _r VALUES ('mov',   (SELECT count(*) FROM display_movements WHERE product_id='ddd40003-0000-0000-0000-000000000003' AND reference_id=(v->>'order_id')::uuid) = 0);
+  INSERT INTO _r VALUES ('mov',   (SELECT count(*) FROM display_movements WHERE product_id='ddd40003-0000-0000-0000-000000000003' AND reference_id=(v->>'order_id')::uuid
+    AND movement_type='sale' AND quantity=-2 AND reference_type='order') = 1);
 EXCEPTION WHEN OTHERS THEN
   INSERT INTO _r VALUES ('order', false); INSERT INTO _r VALUES ('disp', false); INSERT INTO _r VALUES ('mov', false);
 END $d$;
 
 CREATE TEMP TABLE _cap(l text);
 INSERT INTO _cap SELECT ok((SELECT pass FROM _r WHERE name='order'), 'B2B display order succeeds via create_b2b_order');
-INSERT INTO _cap SELECT ok((SELECT pass FROM _r WHERE name='disp'),  'B2B decrements general stock only (100->98, display stays 5)');
-INSERT INTO _cap SELECT ok((SELECT pass FROM _r WHERE name='mov'),   'B2B creates no display movement');
+INSERT INTO _cap SELECT ok((SELECT pass FROM _r WHERE name='disp'),  'B2B pickup decrements general (100->98) and display (5->3)');
+INSERT INTO _cap SELECT ok((SELECT pass FROM _r WHERE name='mov'),   'B2B pickup writes one display sale movement of -2');
 INSERT INTO _cap SELECT * FROM finish();
 SELECT count(*) FILTER (WHERE l LIKE 'not ok%') AS failures, count(*) AS total, string_agg(l,' | ') AS lines FROM _cap;
 ROLLBACK;

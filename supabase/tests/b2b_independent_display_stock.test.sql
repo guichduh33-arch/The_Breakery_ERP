@@ -1,4 +1,6 @@
--- ADR-036 : parcours publics création / édition / annulation, sans effet vitrine.
+-- ADR-036 et ADR-064 : parcours publics création / édition / retrait / annulation.
+-- Création et édition laissent la vitrine ; le retrait la déduit sans jamais
+-- bloquer (vitrine vide ou absente) ; l'annulation rend ce que le retrait a pris.
 -- Toutes les fixtures et mutations sont annulées ; aucune donnée métier conservée.
 BEGIN;
 \ir helpers/b2b_edit.sql
@@ -63,22 +65,30 @@ BEGIN
   v_result := public.edit_b2b_order_v4(v_order,v_items,NULL,v_revision,gen_random_uuid());
   INSERT INTO channel_stock_checks SELECT 'edit decrease keeps general stock, case '||v_case,
    current_stock=10 FROM public.products WHERE id=v_product;
+  INSERT INTO channel_stock_checks SELECT 'create and edit leave display untouched, case '||v_case,
+   CASE WHEN v_case=1 THEN NOT EXISTS(SELECT 1 FROM public.display_stock WHERE product_id=v_product)
+    ELSE (SELECT quantity=v_initial FROM public.display_stock WHERE product_id=v_product) END
+   AND NOT EXISTS(SELECT 1 FROM public.display_movements WHERE product_id=v_product);
   PERFORM public.update_b2b_pickup_v4(v_order,NULL,true);
-  INSERT INTO channel_stock_checks SELECT 'pickup deducts only general stock, case '||v_case,
+  INSERT INTO channel_stock_checks SELECT 'pickup deducts general stock, case '||v_case,
    current_stock=9 FROM public.products WHERE id=v_product;
+  -- ADR-064 : jamais bloquant ; une vitrine absente se crée, et passe sous zéro.
+  INSERT INTO channel_stock_checks SELECT 'pickup deducts display without blocking, case '||v_case,
+   quantity=v_initial-1 FROM public.display_stock WHERE product_id=v_product;
   PERFORM public.cancel_b2b_order_v6(v_order,'Independent display test',gen_random_uuid());
   INSERT INTO channel_stock_checks SELECT 'cancel restores general stock, case '||v_case,
    current_stock=10 FROM public.products WHERE id=v_product;
-  INSERT INTO channel_stock_checks SELECT 'display quantity and existence unchanged, case '||v_case,
-   CASE WHEN v_case=1 THEN NOT EXISTS(SELECT 1 FROM public.display_stock WHERE product_id=v_product)
-    ELSE (SELECT quantity=v_initial FROM public.display_stock WHERE product_id=v_product) END;
-  INSERT INTO channel_stock_checks SELECT 'no display movement across full B2B lifecycle, case '||v_case,
-   count(*)=0 FROM public.display_movements WHERE product_id=v_product;
+  INSERT INTO channel_stock_checks SELECT 'cancel restores display, case '||v_case,
+   quantity=v_initial FROM public.display_stock WHERE product_id=v_product;
+  INSERT INTO channel_stock_checks SELECT 'pickup and cancel write one display movement each, case '||v_case,
+   count(*)=2 AND sum(quantity)=0 FROM public.display_movements WHERE product_id=v_product;
  END LOOP;
 
  -- Un ingrédient suivi en stock peut aussi être un article vitrine ; la recette B2B
- -- consomme son général, sans exiger de vitrine ni de stock propre au produit vendu.
+ -- consomme son général et, au retrait, sa vitrine (ADR-064), sans exiger de
+ -- stock propre au produit vendu.
  UPDATE public.display_stock SET quantity=0 WHERE product_id=v_product;
+ SELECT count(*) INTO v_count FROM public.display_movements WHERE product_id=v_product;
  INSERT INTO public.products(sku,name,category_id,retail_price,current_stock,
     track_inventory,deduct_stock,is_display_item,unit)
  VALUES('CHANNEL-'||gen_random_uuid(),'B2B recipe fixture',
@@ -91,11 +101,13 @@ BEGIN
  PERFORM public.update_b2b_pickup_v4(v_order,NULL,true);
  INSERT INTO channel_stock_checks SELECT 'recipe consumes displayed ingredient general stock',
    current_stock=6 FROM public.products WHERE id=v_product;
+ INSERT INTO channel_stock_checks SELECT 'recipe pickup deducts displayed ingredient display',
+   quantity=-4 FROM public.display_stock WHERE product_id=v_product;
  PERFORM public.cancel_b2b_order_v6(v_order,'Independent recipe display test',gen_random_uuid());
  INSERT INTO channel_stock_checks SELECT 'recipe cancellation restores general stock',
    current_stock=10 FROM public.products WHERE id=v_product;
- INSERT INTO channel_stock_checks SELECT 'recipe sale and cancellation leave display unchanged',
-   quantity=0 AND NOT EXISTS(SELECT 1 FROM public.display_movements WHERE product_id=v_product)
+ INSERT INTO channel_stock_checks SELECT 'recipe cancellation restores display exactly',
+   quantity=0 AND (SELECT count(*) FROM public.display_movements WHERE product_id=v_product)=v_count+2
    FROM public.display_stock WHERE product_id=v_product;
  UPDATE public.products SET current_stock=0 WHERE id=v_product;
  BEGIN

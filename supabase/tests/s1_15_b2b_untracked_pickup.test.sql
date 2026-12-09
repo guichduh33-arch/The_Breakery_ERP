@@ -28,8 +28,9 @@ BEGIN
  r:=cancel_b2b_order_v6(o,'Untracked cancellation',k);
  INSERT INTO untracked_checks VALUES('untracked cancellation replay is stock neutral',(r->>'idempotent_replay')::boolean
   AND (SELECT count(*)=2 FROM stock_movements WHERE reference_id=o));
- INSERT INTO untracked_checks SELECT 'untracked B2B never changes vitrine',quantity=0
-  AND NOT EXISTS(SELECT 1 FROM display_movements WHERE reference_id=o) FROM display_stock WHERE product_id=p;
+ -- ADR-064 : la vitrine suit le retrait puis l'annulation, même non suivi.
+ INSERT INTO untracked_checks SELECT 'untracked B2B pickup and cancel net to zero on vitrine',quantity=0
+  AND (SELECT count(*)=2 AND sum(quantity)=0 FROM display_movements WHERE reference_id=o) FROM display_stock WHERE product_id=p;
 
  UPDATE products SET track_inventory=true,current_stock=7 WHERE id=p;
  r:=create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',3)),NULL,NULL,gen_random_uuid());o:=(r->>'order_id')::uuid;

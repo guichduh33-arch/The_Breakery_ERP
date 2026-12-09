@@ -1,5 +1,6 @@
 -- supabase/tests/b2b_cancel_display_restore.test.sql
--- ADR-036 : création et annulation B2B ne bougent que le stock général.
+-- ADR-064 (remplace partiellement ADR-036) : le retrait B2B déduit la vitrine,
+-- l'annulation lui rend exactement ce que ce retrait a déduit.
 -- Exécuter via MCP execute_sql (BEGIN..ROLLBACK).
 BEGIN;
 \ir helpers/catalog.sql
@@ -64,22 +65,22 @@ BEGIN
   PERFORM set_config('breakery.dm_delta',    (v_dm_after - v_dm_before)::text, true);
 END $$;
 
--- T1 et T2 vérifient l'invariant vitrine à chaque étape ; la déduction positive
--- du général est contrôlée par b2b_display_aware_stock et b2b_independent_display_stock.
+-- T1 et T2 vérifient la vitrine à chaque étape ; la déduction positive du
+-- général est contrôlée par b2b_display_aware_stock et b2b_independent_display_stock.
 SELECT is(current_setting('breakery.disp_sold')::numeric,
-          current_setting('breakery.disp_before')::numeric,
-          'T1 la vente B2B laisse display_stock inchangé');
+          current_setting('breakery.disp_before')::numeric - 2,
+          'T1 le retrait B2B déduit 2 de display_stock');
 
 SELECT is(current_setting('breakery.disp_after')::numeric,
           current_setting('breakery.disp_before')::numeric,
-          'T2 après annulation, display_stock reste inchangé');
+          'T2 après annulation, display_stock revient à son niveau initial');
 
 SELECT is(current_setting('breakery.stock_after')::numeric,
           current_setting('breakery.stock_before')::numeric,
           'T3 après annulation, products.current_stock est revenu à son niveau initial');
 
-SELECT is(current_setting('breakery.dm_delta')::int, 0,
-          'T4 ni la vente ni la restitution B2B ne créent de mouvement vitrine');
+SELECT is(current_setting('breakery.dm_delta')::int, 2,
+          'T4 le retrait et la restitution B2B créent chacun un mouvement vitrine');
 
 SELECT * FROM finish();
 ROLLBACK;

@@ -22,7 +22,7 @@ Les règles d’CLAUDE.md restent applicables. Les liens ci-dessous sont conditi
 - ADR-004 : pas de péremption automatique ni FIFO de stock ; pertes déclarées. Ne pas rouvrir ce chantier, ni confondre avec le FIFO des règlements B2B. Exception pour la vitrine seulement (ADR-058) : durée maximale en vitrine et règles de fin de journée par produit, appliquées au comptage du soir ; le stock général n'est pas concerné.
 - ADR-058 et ADR-059 : la production enregistrée alimente la vitrine ; comptage du soir à l'aveugle avant la clôture du dernier shift ; réserve Delight vendue seulement en combo Delight ; le Croffle n'est pas un produit de vitrine.
 - ADR-027 : stock global mono-emplacement ; pas de transferts internes ni de contrainte de section sur le ledger. Une station de production n’est pas un emplacement de stock.
-- ADR-036 : compteur vitrine indépendant du BtoB ; création, modification et annulation BtoB ne doivent pas le modifier ni dépendre de son solde. Le stock général consommé doit être suffisant, même si le réglage de stock négatif est activé.
+- ADR-036, partiellement remplacé par ADR-064 : un compteur vitrine nul ou absent ne bloque jamais le BtoB ; création et modification BtoB ne le touchent pas. Le retrait BtoB déduit la vitrine (même sous zéro) et son annulation rend ce que ce retrait a déduit. Le stock général consommé doit être suffisant, même si le réglage de stock négatif est activé.
 - ADR-044 : disponibilité contrôlée à la création avec avertissement non
   bloquant, aucune réservation ; stock général contrôlé et déduit au retrait,
   avec refus si insuffisant. Les imports financiers restent sans mouvement.
