@@ -43,11 +43,12 @@ const SECONDARY = cn(BUTTON, 'bg-bg-overlay border border-border-subtle text-tex
 
 function LoyaltyGreeting({ name, loyalty }: { name: string; loyalty: DisplayLoyalty | null }): JSX.Element {
   return (
-    <div className="mt-4 rounded-3xl border border-gold-soft bg-bg-elevated px-8 py-5 flex items-center justify-between gap-6"
+    <div className="mt-4 rounded-3xl border border-gold-soft bg-bg-elevated px-8 py-5 flex flex-col gap-2"
       data-testid="display-loyalty-greeting">
-      <p className="font-display text-3xl text-text-primary truncate">{name ? `Hi ${name}` : 'Hi there'}</p>
+      {/* Le prénom passe sur sa propre ligne : à côté des points, il était coupé. */}
+      <p className="font-display text-3xl text-text-primary break-words">{name ? `Hi ${name}` : 'Hi there'}</p>
       {loyalty && (
-        <div className="text-right space-y-1">
+        <div className="space-y-1">
           <p className="font-mono text-2xl text-gold" data-testid="display-loyalty-points">
             {loyalty.points > 0
               ? `+${loyalty.points} point${loyalty.points === 1 ? '' : 's'} with this order`
