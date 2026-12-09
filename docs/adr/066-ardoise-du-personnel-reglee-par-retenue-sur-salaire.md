@@ -69,4 +69,4 @@ décisions de Mamat.
 
 - Migration `20261209000030_adr066_payroll_deduction.sql`, appliquée sur la base
   dev le 2026-12-09, prouvée par `supabase/tests/payroll_deduction.test.sql`
-  (21/21 sur dev le 2026-12-09). Pas encore en production à cette date.
+  (27/27 sur dev le 2026-12-09). Pas encore en production à cette date.
