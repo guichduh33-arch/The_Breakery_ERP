@@ -134,8 +134,9 @@ SET LOCAL ROLE authenticated;
 INSERT INTO antifraud_results(tap) SELECT ok(NOT public.can_view_stock_v1(),'CASHIER never sees theoretical stock');
 INSERT INTO antifraud_results(tap) SELECT is((SELECT e->>'current_stock' FROM jsonb_array_elements(public.get_operational_products_v3()) e
  WHERE e->>'id'=(SELECT product_id::text FROM antifraud_ids)),NULL::text,'CASHIER catalogue masks exact stock');
+-- ADR-065 : le retrait B2B d'une pièce plus haut a déduit la vitrine (20 → 19).
 INSERT INTO antifraud_results(tap) SELECT is((SELECT (e->'display_stock'->>'quantity')::numeric FROM jsonb_array_elements(public.get_operational_products_v3()) e
- WHERE e->>'id'=(SELECT product_id::text FROM antifraud_ids)),20::numeric,'CASHIER sees the display counter');
+ WHERE e->>'id'=(SELECT product_id::text FROM antifraud_ids)),19::numeric,'CASHIER sees the display counter');
 RESET ROLE;
 
 SELECT pg_temp.authenticate_pin((SELECT auth_user_id FROM antifraud_actors WHERE role_code='SUPER_ADMIN'));
