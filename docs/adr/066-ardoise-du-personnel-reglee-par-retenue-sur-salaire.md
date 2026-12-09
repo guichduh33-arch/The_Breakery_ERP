@@ -71,8 +71,9 @@ décisions de Mamat.
   `20261209000031_adr066_payroll_pin_policies.sql`, appliquées sur la base
   dev le 2026-12-09, prouvée par `supabase/tests/payroll_deduction.test.sql`
   (27/27 sur dev le 2026-12-09).
-- Les deux migrations ont été appliquées sur la production V3 le 2026-12-10 (UTC)
-  après la fusion de la PR #850. Vérifié le même jour en lecture : les deux
+- Les deux migrations ont été appliquées sur la production V3 le 2026-12-09
+  vers 19 h UTC (2026-12-10 à Makassar), après la fusion de la PR #850.
+  Vérifié aussitôt en lecture : les deux
   tables existent et portent la policy PIN restrictive. Les deux fonctions sont
   fermées à `anon` et à PUBLIC. Le mapping pointe sur 6111 et la contrainte
   `reference_type` accepte `payroll_deduction`. Aucune retenue enregistrée à
