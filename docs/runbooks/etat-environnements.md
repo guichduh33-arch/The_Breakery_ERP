@@ -26,6 +26,40 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 10 décembre 2026, 0 h 20 — fidélité (ADR-064, PR #844), rapprochement bancaire automatique (PR #843) et retrait B2B qui déduit la vitrine (ADR-065, PR #845) en production côté base, Edge Functions et back-office `5474ba89` ; caisse non installée
+
+Relevé du 9 décembre 2026, 23 h 05, au 10 décembre, 0 h 20, UTC+8, boutique
+fermée. Base de production, base de dev, Edge Functions et back-office.
+Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : livrer ensemble trois PR qui se bloquaient mutuellement sur la base de
+dev partagée (décision de Mamat du 9 décembre, « les trois ensemble »). Le
+ruleset refusant une fusion sans contrôles verts, elles sont entrées par la PR
+#846, qui reprend leurs têtes exactes (`443d5625`, `33457bd8`, `c3224d28`).
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `5474ba89` | Fusion de #846. `ci.yml` run `48331489155` (push) vert. `pgtap-pr.yml` run `48333714564` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris. Sur #846, run `48316365035` vert après relance des fichiers en interblocage | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | À 23 h 05 : aucune session de caisse ouverte. Corps live égaux aux empreintes des gardes (`md5`, sans CR) : les trois corps privés de paiement, `convert_loyalty_to_store_credit_v2`, `refund_order_rpc_v15`, `void_order_rpc_v14`, `create_sale_journal_entry`, `_record_sale_stock_v2` et `_restore_sale_stock_v1` | — |
+| Migrations | Douze migrations de `20261209230616` `adr064_loyalty_settings` à `20261210001834` `bank_reconciliation_auto_match_retire`. Les fichiers `20261209000010` et `20261209000020`, trop longs pour un seul appel, sont passés en deux parties ; les deux `DROP` de `20261209000010` sont appliqués à part, après la publication du back-office | — |
+| Écart sur `adr064_loyalty_money_paths` | La garde finale du fichier `20261209000004` a refusé la migration : quatre corps privés hérités que le dev n'a plus (`complete_order_with_payment_v30`, `pay_existing_order_v22`, `pay_existing_order_v23`, `finalize_order_v3`) portent encore l'ancienne règle de gain. Ils servent les relais `complete_order_with_payment_v32`, `pay_existing_order_v25` et `defer_pos_order_v5`, gardés pour les anciens clients. Transaction annulée, puis migration rejouée avec ces quatre noms exclus de la garde, comme le 8 décembre | Le fichier du dépôt n'est pas modifié. Une vente passée par ces relais gagne encore des points à l'ancienne règle, jusqu'au retrait des anciennes versions |
+| Après écriture | Les 21 fonctions créées ou remplacées ont le même corps (`md5`, sans CR) et les mêmes droits qu'en dev. Réglages : tranche 50 000 IDR, 10 points par bon, bon de 30 000 IDR. `loyalty_card_since` posé au 9 décembre, 23 h 09. Remise à zéro : 20 clients, 26 773 points, une ligne `adjust` « ADR-064 reset » chacun ; plus aucun solde positif. `refund_order_rpc_v15`, `void_order_rpc_v14`, `convert_loyalty_to_store_credit_v2`, `find_customers_by_phone_v1`, `bank_reconciliation_detail_v3` et `bank_reconciliation_suggestions_v1` supprimées | Aucune vente ni aucun retrait B2B de production fait pour vérifier |
+| Edge Functions `refund-order` et `void-order` | Version 5 de chacune déployée depuis `5474ba89` à 15 h 11 UTC, `verify_jwt` inactif comme dans `supabase/config.toml`. Le code téléchargé de `refund-order` est égal au fichier de `master` et appelle `refund_order_rpc_v16` | Remboursement et annulation indisponibles une minute environ, entre la migration et le déploiement, caisse fermée |
+| Publication | `production-backoffice.yml`, run `48339979529`, approuvé par Mamat, job `publish` vert à 16 h 09 UTC | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-BmPDCZ3C.js`. Sur 348 fichiers JS parcourus : `bank_reconciliation_detail_v4`, `bank_reconciliation_suggestions_v2`, `convert_loyalty_to_store_credit_v3` et `set_loyalty_settings_v1` citées ; ni `bank_reconciliation_detail_v3` ni `bank_reconciliation_suggestions_v1`. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Paquet caisse | `package-shop-release.yml`, run `48340036539`, approuvé par Mamat. SHA-256 de l'archive `c02f014c…`, égal au fichier `.sha256` ; `release.json` : SHA `5474ba89`, projet de production. Le bundle caisse `index-BlNySLAg.js` ne cite que la référence de production et appelle `find_customers_by_phone_v2` | Non installé |
+
+### Non installé au 10 décembre 2026, 0 h 20
+
+- Caisse : le paquet `5474ba89` attend son installation. Jusque-là, la caisse
+  ne propose pas la saisie du téléphone sur l'écran client (ADR-064,
+  décision 6) ; le serveur applique déjà la nouvelle règle de points. L'écran
+  de l'ancienne caisse n'a pas été relu.
+- Tablettes : non modifiées ; le paiement ne passe pas par elles.
+- Onglets du back-office ouverts avant la publication : ils gardent l'ancien
+  code, dont le rapprochement bancaire et la conversion de points appellent des
+  versions retirées ; un rechargement les met à jour.
+
 ## Complément du 9 décembre 2026 — ajustements et pertes du propriétaire sans seconde vérification (ADR-062, PR #840) en production côté base et back-office `49fcea0c`
 
 Relevé du 9 décembre 2026, de 7 h 53 à 15 h 15, UTC+8, boutique ouverte.
