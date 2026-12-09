@@ -118,7 +118,7 @@ export function PayrollDeductionTab({ customerId }: { customerId: string }): JSX
             <thead className="border-b border-border-subtle bg-surface-inert font-data text-xs font-semibold uppercase tracking-widest text-text-muted">
               <tr>
                 <th scope="col" className="px-4 py-2.5 text-left">
-                  <input type="checkbox" aria-label="Select all unpaid orders" checked={allSelected}
+                  <input type="checkbox" className={`h-4 w-4 ${FOCUS_RING}`} aria-label="Select all unpaid orders" checked={allSelected}
                     onChange={() => setSelected(allSelected ? new Set() : new Set(orders.map((o) => o.id)))} />
                 </th>
                 <th scope="col" className="px-4 py-2.5 text-left font-medium">Order</th>
@@ -131,7 +131,7 @@ export function PayrollDeductionTab({ customerId }: { customerId: string }): JSX
               {orders.map((o) => (
                 <tr key={o.id} className="border-t border-border-subtle">
                   <td className="px-4 py-2.5">
-                    <input type="checkbox" aria-label={`Deduct ${o.order_number}`} checked={selected.has(o.id)} onChange={() => toggle(o.id)} />
+                    <input type="checkbox" className={`h-4 w-4 ${FOCUS_RING}`} aria-label={`Deduct ${o.order_number}`} checked={selected.has(o.id)} onChange={() => toggle(o.id)} />
                   </td>
                   <td className="px-4 py-2.5 font-mono text-xs">{o.order_number}</td>
                   <td className="px-4 py-2.5 text-text-secondary">{formatDate(o.outstanding_at)}</td>
