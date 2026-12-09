@@ -42,7 +42,7 @@ The recurring archetypes on a POS flow (each one was a real, missed bug in this 
 - **The unconditional side-effect.** A drawer opens / a print fires / a sync runs on *every* path when it should be conditional (cash drawer opens for QRIS/card payments). Look at effects that run on mount or on success with no guard.
 - **The silent skip.** A `SELECT ... WHERE id = x` that inserts nothing when `x` doesn't exist, a `FOR` loop that drops unmatched rows, a filter that quietly excludes a value (`dispatch_station='none'` items fired to no KDS screen; missing-product row swallowed). No row, no error, truncated result. Check every set-based insert/loop for "what if the lookup matches nothing?"
 - **The lost realtime event.** A subscription that only invalidates on live events with no refetch-on-reconnect / interval safety net — an event dropped during a Wi-Fi blip never recovers. Check every realtime hook for reconnection handling.
-- **The dead branch.** A function that always returns the same value regardless of input (`resolveLoyaltyMultiplier` → always 1.0) — code that looks like logic but is inert. If a helper can't actually vary its output, the feature it implements doesn't exist.
+- **The dead branch.** A function that always returns the same value regardless of input (e.g. a multiplier helper that always returns 1.0) — code that looks like logic but is inert. If a helper can't actually vary its output, the feature it implements doesn't exist.
 - **The default that's wrong for this business.** A default that suits the generic case but not a counter-takeaway bakery (`order_type: 'dine_in'` default on a takeaway-dominant counter → skewed stats/tax). Check initial state against the real-world dominant path.
 
 Run this sweep stage by stage alongside the four discovery questions. It is the single highest-value thing this skill does — a plain read will not surface these, and they outrank most UX polish. When you find one, it's almost always P0/P1.
@@ -70,7 +70,7 @@ Run the stages relevant to the question. Each item is a concrete thing to look f
 
 ### B. Promotions & loyalty at the right moment
 - [ ] **Promo visibility** — does `evaluate_promotions` show the customer/cashier *why* a discount applied, and what's one item away from a threshold? A silent promo is a missed upsell. Do applied promos survive a tab reload?
-- [ ] **Loyalty at payment** — is point redemption offered at the natural moment, or buried? Is the customer's tier/balance visible during the order, not just at checkout?
+- [ ] **Loyalty at payment** — is point redemption offered at the natural moment, or buried? Are the customer's balance and the amount to the next point visible during the order, not just at checkout?
 - [ ] **Manager-PIN discounts (`features/discounts`)** — friction vs control: how many manager interruptions per shift? Is there a per-cashier discount ceiling instead of a PIN every time?
 
 ### C. Kitchen ↔ floor coordination (table path)
