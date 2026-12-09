@@ -65,12 +65,17 @@ BEGIN
  INSERT INTO s115_checks SELECT 'double pickup preserves timestamp and movement count',b2b_delivered_at=delivered
   AND (SELECT count(*)=1 FROM public.stock_movements WHERE reference_id=o)
   AND (SELECT count(*)=1 FROM public.audit_logs WHERE entity_id=o AND action='b2b.order.delivered') FROM public.orders WHERE id=o;
- INSERT INTO s115_checks SELECT 'vitrine remains empty without display movements',quantity=0
-  AND NOT EXISTS(SELECT 1 FROM public.display_movements WHERE reference_id=o) FROM public.display_stock WHERE product_id=p;
+ -- ADR-065 : le retrait déduit aussi la vitrine, une seule fois, sans bloquer.
+ INSERT INTO s115_checks SELECT 'pickup deducts vitrine once without blocking',quantity=-6
+  AND (SELECT count(*)=1 AND sum(quantity)=-6 FROM public.display_movements WHERE reference_id=o)
+  FROM public.display_stock WHERE product_id=p;
  k:=gen_random_uuid();
  PERFORM public.cancel_b2b_order_v6(o,'Collected cancellation',k);
  INSERT INTO s115_checks SELECT 'collected cancellation restores actual stock',current_stock=10
   AND (SELECT sum(quantity)=0 FROM public.stock_movements WHERE reference_id=o) FROM public.products WHERE id=p;
+ INSERT INTO s115_checks SELECT 'collected cancellation restores vitrine',quantity=0
+  AND (SELECT count(*)=2 AND sum(quantity)=0 FROM public.display_movements WHERE reference_id=o)
+  FROM public.display_stock WHERE product_id=p;
  result:=public.cancel_b2b_order_v6(o,'Collected cancellation',k);
  INSERT INTO s115_checks VALUES('cancel replay never restores twice',(result->>'idempotent_replay')::boolean
   AND (SELECT count(*)=2 FROM public.stock_movements WHERE reference_id=o));
@@ -107,8 +112,9 @@ BEGIN
  PERFORM public.cancel_b2b_order_v6(o,'Recipe changed after pickup',gen_random_uuid());
  INSERT INTO s115_checks VALUES('cancel uses snapshot despite changed recipe',
   (SELECT current_stock=5 FROM public.products WHERE id=s) AND (SELECT current_stock=10 FROM public.products WHERE id=m));
- INSERT INTO s115_checks SELECT 'recipe sale and return never touch vitrine',quantity=0
-  AND NOT EXISTS(SELECT 1 FROM public.display_movements WHERE product_id=s) FROM public.display_stock WHERE product_id=s;
+ INSERT INTO s115_checks SELECT 'recipe sale and return net to zero on vitrine',quantity=0
+  AND (SELECT count(*)=2 AND sum(quantity)=0 AND min(quantity)=-5 FROM public.display_movements WHERE product_id=s)
+  FROM public.display_stock WHERE product_id=s;
  INSERT INTO s115_checks SELECT 'audits use profile id',bool_and(actor_id=a)
   FROM public.audit_logs WHERE entity_id IN(o,other_order) AND action LIKE 'b2b.%';
 
