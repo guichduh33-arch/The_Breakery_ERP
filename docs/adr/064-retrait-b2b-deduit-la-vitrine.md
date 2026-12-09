@@ -24,8 +24,8 @@ du soir les a donc prises pour des pièces manquantes.
 ## Décision
 
 1. **Le retrait d'une commande B2B déduit le compteur vitrine** des produits de
-   vitrine qu'il sort du stock général, produits vendus ou ingrédients de
-   recette.
+   vitrine qu'il consomme, produits vendus ou ingrédients de recette, suivis
+   en stock ou non, comme une vente du café.
 2. Cette déduction ne bloque jamais le retrait : le compteur vitrine peut passer
    sous zéro, comme pour une vente du café depuis l'ADR-058. Seul le stock
    général reste un contrôle bloquant.

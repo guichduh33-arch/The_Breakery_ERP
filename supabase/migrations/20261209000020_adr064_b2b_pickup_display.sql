@@ -13,6 +13,27 @@
 -- contrôle bloquant du stock général, et les ventes B2B rejouées par l'import
 -- historique (elles restent sans effet vitrine).
 
+-- Garde d'empreinte du corps live : le corps relevé avant cette migration, ou
+-- celui qu'elle pose (rejeu sur une base déjà migrée). Toute autre dérive arrête.
+DO $guard$
+DECLARE
+  v_rec text; v_res text;
+BEGIN
+  SELECT md5(regexp_replace(replace(pg_get_functiondef(
+    'public._record_sale_stock_v2(uuid,numeric,uuid,uuid,text,movement_type,text,text,boolean,text,boolean)'::regprocedure),
+    E'\r', ''), '[ \t]+\n', E'\n', 'g')) INTO v_rec;
+  SELECT md5(regexp_replace(replace(pg_get_functiondef(
+    'public._restore_sale_stock_v1(uuid,numeric,uuid,uuid,text,movement_type,text,text,uuid)'::regprocedure),
+    E'\r', ''), '[ \t]+\n', E'\n', 'g')) INTO v_res;
+  IF v_rec NOT IN ('b930820548b92695e7795b56e71996f2', 'b0bd34de0607f0322f7c882c9ec6fff6') THEN
+    RAISE EXCEPTION 'adr064: _record_sale_stock_v2 live body drifted (md5 %)', v_rec;
+  END IF;
+  IF v_res NOT IN ('2bb3c76975edfabfd2c0f2acd49075d2', 'bff191e52d798ccd0fbd4659cbefea2d') THEN
+    RAISE EXCEPTION 'adr064: _restore_sale_stock_v1 live body drifted (md5 %)', v_res;
+  END IF;
+END
+$guard$;
+
 CREATE OR REPLACE FUNCTION public._record_sale_stock_v2(p_product_id uuid, p_quantity numeric, p_reference_id uuid, p_created_by uuid, p_reason text, p_movement_type movement_type DEFAULT 'sale'::movement_type, p_reference_type text DEFAULT 'orders'::text, p_unit text DEFAULT NULL::text, p_allow_negative boolean DEFAULT false, p_display_source text DEFAULT 'display'::text, p_offline_replay boolean DEFAULT false)
  RETURNS void
  LANGUAGE plpgsql
