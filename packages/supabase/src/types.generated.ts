@@ -5231,6 +5231,130 @@ export type Database = {
           },
         ]
       }
+      payroll_deduction_orders: {
+        Row: {
+          amount: number
+          deduction_id: string
+          order_id: string
+        }
+        Insert: {
+          amount: number
+          deduction_id: string
+          order_id: string
+        }
+        Update: {
+          amount?: number
+          deduction_id?: string
+          order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_deduction_orders_deduction_id_fkey"
+            columns: ["deduction_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_deductions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_deduction_orders_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_deduction_orders_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "view_b2b_invoices"
+            referencedColumns: ["invoice_id"]
+          },
+        ]
+      }
+      payroll_deductions: {
+        Row: {
+          approved_by: string | null
+          created_at: string
+          created_by: string
+          customer_id: string
+          employee_id: string
+          entry_date: string
+          id: string
+          idempotency_key: string
+          journal_entry_id: string
+          note: string
+          request: Json
+          result: Json
+          total: number
+        }
+        Insert: {
+          approved_by?: string | null
+          created_at?: string
+          created_by: string
+          customer_id: string
+          employee_id: string
+          entry_date: string
+          id?: string
+          idempotency_key: string
+          journal_entry_id: string
+          note: string
+          request: Json
+          result: Json
+          total: number
+        }
+        Update: {
+          approved_by?: string | null
+          created_at?: string
+          created_by?: string
+          customer_id?: string
+          employee_id?: string
+          entry_date?: string
+          id?: string
+          idempotency_key?: string
+          journal_entry_id?: string
+          note?: string
+          request?: Json
+          result?: Json
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_deductions_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_deductions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_deductions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_deductions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_deductions_journal_entry_id_fkey"
+            columns: ["journal_entry_id"]
+            isOneToOne: true
+            referencedRelation: "journal_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       permissions: {
         Row: {
           action: string
@@ -8850,6 +8974,10 @@ export type Database = {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
+      get_payroll_deduction_context_v1: {
+        Args: { p_customer_id: string }
+        Returns: Json
+      }
       get_pb1_report_v8: {
         Args: { p_period_month: number; p_period_year: number }
         Returns: Json
@@ -11605,6 +11733,20 @@ export type Database = {
           p_payments?: Json
           p_promotions?: Json
           p_session_id: string
+        }
+        Returns: Json
+      }
+      settle_outstanding_by_payroll_v1: {
+        Args: {
+          p_approver_id?: string
+          p_approver_pin?: string
+          p_customer_id: string
+          p_employee_id: string
+          p_entry_date: string
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_note: string
+          p_order_ids: string[]
         }
         Returns: Json
       }

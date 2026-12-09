@@ -7,7 +7,8 @@
 //     (ADR-064 : plus de palier, des bons de N points),
 //     Add points / Redeem points
 //   - 4 KPI cards : Visits / Total Spent / Average Basket / Last Visit
-//   - tabs : Info · Orders · Loyalty · Analytics · Pricing
+//   - tabs : Info · Orders · Loyalty · Analytics · Pricing · Payroll deduction
+//     (ADR-066, visible avec le droit d'écriture manuelle)
 //
 // The five tab panels live co-located under ./customer-detail/ (S57 E-D4 split)
 // to keep this file under the 500-line budget. This module owns the header,
@@ -31,6 +32,7 @@ import {
   DollarSign,
   Gift,
   Plus,
+  Receipt,
   ShoppingBag,
   SquarePen,
   Star,
@@ -59,13 +61,14 @@ import { OrdersTab } from './customer-detail/OrdersTab.js';
 import { LoyaltyTab } from './customer-detail/LoyaltyTab.js';
 import { StoreCreditTab } from './customer-detail/StoreCreditTab.js';
 import { PricingTab } from './customer-detail/PricingTab.js';
+import { PayrollDeductionTab } from './customer-detail/PayrollDeductionTab.js';
 import { TOOLBAR_BTN_PRIMARY } from '@/components/toolbarButton.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { Breadcrumb } from '@/components/Breadcrumb.js';
 import { useListParams } from '@/hooks/useListParams.js';
 
-const TAB_IDS = ['info', 'orders', 'loyalty', 'store-credit', 'analytics', 'pricing'] as const;
+const TAB_IDS = ['info', 'orders', 'loyalty', 'store-credit', 'analytics', 'pricing', 'payroll'] as const;
 type TabId = (typeof TAB_IDS)[number];
 function isTabId(v: string | null): v is TabId {
   return v !== null && (TAB_IDS as readonly string[]).includes(v);
@@ -104,6 +107,8 @@ export function CustomerDetailPage(): JSX.Element {
   // ADR-013 Lot 4 — avoir client (seeds _235 : MANAGER+).
   const canGrant = hasPermission('customers.store_credit.grant');
   const canConvert = hasPermission('customers.store_credit.convert');
+  // ADR-066 — retenue sur salaire : même droit que l'écriture manuelle.
+  const canDeductPayroll = hasPermission('accounting.je.create_manual');
   const pendingConversion = useHasPendingFinancial('loyalty_conversion', id ?? '');
 
   const { data, isLoading, error, refetch } = useCustomerDetail(id);
@@ -111,8 +116,8 @@ export function CustomerDetailPage(): JSX.Element {
 
   const [params, patchParams] = useListParams();
   const tabParam = params.get('tab');
-  // Un onglet inconnu dans l'URL retombe sur Info.
-  const tab: TabId = isTabId(tabParam) ? tabParam : 'info';
+  // Un onglet inconnu dans l'URL retombe sur Info ; l'onglet paie aussi sans le droit.
+  const tab: TabId = isTabId(tabParam) && (tabParam !== 'payroll' || canDeductPayroll) ? tabParam : 'info';
   const setTab = (next: string): void => {
     patchParams({ tab: isTabId(next) && next !== 'info' ? next : null });
   };
@@ -198,6 +203,7 @@ export function CustomerDetailPage(): JSX.Element {
     { id: 'store-credit', label: 'Store credit', icon: Wallet },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'pricing', label: 'Pricing', icon: DollarSign },
+    ...(canDeductPayroll ? [{ id: 'payroll' as const, label: 'Payroll deduction', icon: Receipt }] : []),
   ];
 
   return (
@@ -390,6 +396,9 @@ export function CustomerDetailPage(): JSX.Element {
           </Suspense>
         </TabsContent>
         <TabsContent value="pricing"><PricingTab customer={customer} /></TabsContent>
+        {canDeductPayroll && (
+          <TabsContent value="payroll"><PayrollDeductionTab customerId={customer.id} /></TabsContent>
+        )}
       </Tabs>
 
       {/* Modals */}

@@ -29,7 +29,8 @@
 
 import type { DrilldownEntity } from '@/features/reports/utils/buildDrilldownUrl.js';
 
-/** Valeurs de `journal_entries_reference_type_check`, relues le 2026-11-30. */
+/** Valeurs de `journal_entries_reference_type_check`, relues le 2026-11-30 ;
+ *  `payroll_deduction` ajoutée le 2026-12-09 (ADR-066). */
 export const JE_REFERENCE_TYPES = [
   'sale', 'sale_void', 'sale_refund', 'purchase', 'purchase_return',
   'purchase_payment', 'expense', 'expense_payment', 'shift_close', 'adjustment',
@@ -38,14 +39,15 @@ export const JE_REFERENCE_TYPES = [
   'b2b_order', 'b2b_payment', 'b2b_adjustment', 'b2b_order_cancel', 'year_close',
   'store_credit_grant', 'store_credit_conversion', 'store_credit_expiry',
   'customer_advance_receipt', 'customer_advance_application',
-  'fixed_asset_depreciation', 'fixed_asset_disposal',
+  'fixed_asset_depreciation', 'fixed_asset_disposal', 'payroll_deduction',
 ] as const;
 
 export type JeReferenceType = (typeof JE_REFERENCE_TYPES)[number];
 
 /** Table et colonne lues pour passer de la ligne intermédiaire à la pièce. */
 export interface JeSourceLookup {
-  table: 'refunds' | 'goods_receipt_notes' | 'purchase_payments' | 'customer_store_credit_ledger';
+  table: 'refunds' | 'goods_receipt_notes' | 'purchase_payments' | 'customer_store_credit_ledger'
+    | 'payroll_deductions';
   column: 'order_id' | 'po_id' | 'purchase_order_id' | 'customer_id';
 }
 
@@ -88,6 +90,8 @@ export const JE_SOURCE_RULES: Readonly<Record<JeReferenceType, JeSourceRule>> = 
   store_credit_grant:      { kind: 'lookup', entity: 'customer', via: { table: 'customer_store_credit_ledger', column: 'customer_id' } },
   store_credit_conversion: { kind: 'lookup', entity: 'customer', via: { table: 'customer_store_credit_ledger', column: 'customer_id' } },
   store_credit_expiry:     { kind: 'lookup', entity: 'customer', via: { table: 'customer_store_credit_ledger', column: 'customer_id' } },
+  // payroll_deductions.id → customer_id (ADR-066, famille settle_outstanding_by_payroll).
+  payroll_deduction:       { kind: 'lookup', entity: 'customer', via: { table: 'payroll_deductions', column: 'customer_id' } },
   // fixed_assets.id — _post_fixed_asset_depreciation, dispose_fixed_asset.
   fixed_asset_depreciation: { kind: 'direct', entity: 'fixed_asset' },
   fixed_asset_disposal:     { kind: 'direct', entity: 'fixed_asset' },
