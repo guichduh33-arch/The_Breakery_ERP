@@ -200,9 +200,11 @@ SELECT is(pg_temp.probe(format('UPDATE pos_sessions SET status=''closed'',closed
 UPDATE business_config SET display_count_close_cutoff='23:59:59' WHERE id IS NOT NULL;
 SELECT is(pg_temp.probe(format('SELECT public.close_shift_v17(%L::uuid, 0)', (SELECT sb FROM _a))), 'ok',
   'H1 dernier shift fermé avant l''heure limite, sans comptage : la clôture passe');
-SELECT is(pg_temp.probe(format('INSERT INTO pos_sessions(id,opened_by,opening_cash,status,terminal_id,opened_at) '
+-- sb est fermé dans la sonde : le shift inséré doit être le seul ouvert.
+SELECT is(pg_temp.probe(format('UPDATE pos_sessions SET status=''closed'',closed_at=now() WHERE id=%4$L; '
+  ||'INSERT INTO pos_sessions(id,opened_by,opening_cash,status,terminal_id,opened_at) '
   ||'VALUES(%1$L,%2$L,0,''open'',%3$L,now()-interval ''2 days''); SELECT public.close_shift_v17(%1$L::uuid,0)',
-  gen_random_uuid(), (SELECT cp FROM _a), (SELECT t1 FROM _a))), 'P0001:display_count_required',
+  gen_random_uuid(), (SELECT cp FROM _a), (SELECT t1 FROM _a), (SELECT sb FROM _a))), 'P0001:display_count_required',
   'H2 shift fermé un jour après son ouverture : l''heure limite est dépassée, refus');
 SELECT is(pg_temp.probe(pg_temp.close_sql((SELECT sb FROM _a))), 'ok',
   'H3 relais close_shift_v16 (caisse installée) : même heure limite');
