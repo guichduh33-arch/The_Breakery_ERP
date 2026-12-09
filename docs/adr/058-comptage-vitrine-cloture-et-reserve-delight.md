@@ -9,7 +9,9 @@ mandat : ils ne sont pas des décisions de Mamat. **Remplace partiellement
 l'ADR-004, pour la vitrine seulement** : la décision 5 y instaure une durée
 maximale de présence, que l'ADR-004 exclut. L'ADR-004 reste la règle du stock
 général. **Remplacé partiellement par l'ADR-059 pour le Croffle**, qui sort
-de la vitrine et de la réserve Delight.
+de la vitrine et de la réserve Delight. **Remplacé partiellement par
+l'ADR-063** pour la définition du « dernier shift du jour » : celui qui ferme
+à 17 h ou plus tard.
 
 ## Contexte
 

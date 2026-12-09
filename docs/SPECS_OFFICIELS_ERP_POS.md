@@ -559,6 +559,10 @@ réserve Delight. La production enregistrée alimente la vitrine. Chaque produit
 de vitrine a une règle de fin de journée, et les invendus désignés forment une réserve vendue seulement dans le combo Morning Delight
 ([ADR-058](adr/058-comptage-vitrine-cloture-et-reserve-delight.md), décisions
 de Mamat du 2026-12-07).
+Le dernier shift du jour est celui qui ferme à 17 h ou plus tard, heure de la
+boutique ; un shift fermé plus tôt ne demande pas le comptage
+([ADR-063](adr/063-dernier-shift-du-jour-apres-17h.md), décision de Mamat du
+2026-12-09).
 **À LIVRER** — La règle ci-dessus.
 
 **RÈGLE** — Le Croffle n'est pas un produit de vitrine. Chaque Croffle vendu,
