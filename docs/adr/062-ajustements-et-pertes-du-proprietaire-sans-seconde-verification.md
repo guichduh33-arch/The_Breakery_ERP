@@ -8,6 +8,9 @@ moimeme le super admin, comme les stock ajustement ou waste »). Remplace la
 règle 2 de l'ADR-041 pour le SUPER_ADMIN ; les autres règles de l'ADR-041
 restent en vigueur. La section « Choix de méthode » porte des choix techniques
 de l'agent, pris dans le mandat : ils ne sont pas des décisions de Mamat.
+Le 2026-12-08, Mamat a confirmé l'un d'eux en conversation (« oui garde
+l'auto-approbation ») : le propriétaire peut approuver ou rejeter lui-même ses
+déclarations en attente.
 
 ## Contexte
 
@@ -81,9 +84,15 @@ restent reconnaissables à leur marque d'auto-revue.
 
 ## Bilan factuel
 
-Aucune livraison à la date de la décision.
+Aucune livraison à la date de la décision (2026-12-08). Depuis :
 
 - Migration `20261208000006_adr062_owner_stock_declarations.sql`, appliquée sur
   la base dev le 2026-12-08, prouvée par
   `supabase/tests/adr062_owner_stock_declarations.test.sql` (22/22 sur dev).
-  Pas encore en production à cette date.
+- Fusionnée par la PR #840 (`49fcea0c`) le 2026-12-09 ; suite pgTAP complète
+  verte sur la PR et sur ce SHA.
+- En production le 2026-12-09 : la migration appliquée sans ses suppressions,
+  puis le back-office publié, puis les anciennes versions retirées. Relevé dans
+  [l'état des environnements](../runbooks/etat-environnements.md) ; aucun
+  parcours fait dans l'interface de production. L'écran de la caisse installée
+  n'est pas modifié.

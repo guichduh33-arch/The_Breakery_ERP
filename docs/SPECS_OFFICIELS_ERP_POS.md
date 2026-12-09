@@ -591,12 +591,19 @@ séparation des tâches disparaît de l'inventaire, en connaissance de cause.
 
 ### 8.5 Déclaration et approbation
 
-**FAIT** — Les ajustements et les pertes de stock passent par un circuit
-**déclaration puis approbation** : le geste ne touche le stock qu'après
-approbation du propriétaire, par une personne différente du déclarant. La règle
-est gravée depuis le 2026-11-18
+**FAIT** — Les ajustements et les pertes de stock des rôles autres que le
+propriétaire passent par un circuit **déclaration puis approbation** : le geste
+ne touche le stock qu'après approbation du propriétaire. La règle est gravée
+depuis le 2026-11-18
 ([ADR-041](adr/041-circuit-declaration-approbation-stock.md)).
 **3 déclarations étaient en attente** au relevé du 2026-11-09.
+
+**FAIT** — Sur la base dev depuis le 2026-12-08, et en production depuis le
+2026-12-09 (base et back-office), un ajustement ou une perte saisi par le
+propriétaire est approuvé à son nom dès la saisie, marqué comme revu par son
+déclarant et tracé dans le journal d'audit. Le propriétaire peut aussi approuver
+ou rejeter lui-même ses déclarations en attente
+([ADR-062](adr/062-ajustements-et-pertes-du-proprietaire-sans-seconde-verification.md)).
 
 **RÈGLE** — Le circuit est voulu, avec une cadence de traitement de la file. Pas
 d'alerte automatique.
@@ -605,8 +612,8 @@ le stock dès sa saisie, sans seconde vérification ; l'exemption est tracée. L
 autres rôles gardent le circuit
 ([ADR-062](adr/062-ajustements-et-pertes-du-proprietaire-sans-seconde-verification.md),
 décision du 2026-12-08).
-**À LIVRER** — Le traitement des 3 déclarations en attente.
-**À LIVRER** — L'exemption du propriétaire, en production.
+**À LIVRER** — Le traitement des déclarations en attente (3 au relevé du
+2026-11-09).
 **OUVERT** — La valeur de la cadence.
 
 ### 8.6 Motifs de perte

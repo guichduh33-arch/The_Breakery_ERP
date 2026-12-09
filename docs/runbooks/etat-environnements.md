@@ -26,6 +26,35 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 9 décembre 2026 — ajustements et pertes du propriétaire sans seconde vérification (ADR-062, PR #840) en production côté base et back-office `49fcea0c`
+
+Relevé du 9 décembre 2026, de 7 h 53 à 15 h 15, UTC+8, boutique ouverte.
+Base de production, base de dev et back-office ; aucune Edge Function, aucun
+paquet caisse, aucune APK. Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : rendre au propriétaire ses ajustements et pertes de stock sans seconde
+connexion SUPER_ADMIN (décision de Mamat du 8 décembre, ADR-062).
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur `49fcea0c` | `ci.yml` run `48129460318` (push) vert. `pgtap-pr.yml` run `48129519155` (`workflow_dispatch`) vert, `pgtap-exclusive`, `pgtap` et `db-gate` compris. Sur la PR, run `48121191108` vert | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | À 7 h 53 : une session de caisse ouverte, dernière commande à 7 h 50, dernière migration `20261208211926`. `submit_stock_declaration_v4`, `approve_stock_declaration_v5` et `reject_stock_declaration_v1` portent les empreintes de la garde (`md5`, sans CR). Fonctions appelées (`get_current_profile_id`, `has_permission`, `is_business_owner_v1`, `record_stock_movement_v2`) : même corps qu'en dev ; colonnes de `stock_declarations` et `display_movements` égales au dev avant la migration | Migration appliquée boutique ouverte : elle ne touche ni la vente ni le paiement |
+| Migration additive | Texte appliqué : celui du fichier `20261208000006_adr062_owner_stock_declarations`, sans ses trois `DROP FUNCTION` et précédé de `SET LOCAL lock_timeout = '5s'`, sous `20261209075546` (`adr062_owner_stock_declarations_additive` ; versions horodatées en UTC+8). Après : `approve_stock_declaration_v6`, `reject_stock_declaration_v2`, `submit_stock_declaration_v5` et le relais `submit_stock_declaration_v4` de même corps (`md5`, sans CR) qu'en dev ; `EXECUTE` pour `authenticated` et `service_role` seulement ; contraintes de `stock_declarations` égales au dev | — |
+| Publication | `production-backoffice.yml`, run `48191574704`, approuvé par Mamat, job `publish` vert à 0 h 11 UTC | Rapporté par GitHub |
+| Bundle servi | `backoffice.the-breakery.com` sert `index-CsGjAwca.js`. Sur 374 fichiers JS parcourus : `submit_stock_declaration_v5`, `approve_stock_declaration_v6` et `reject_stock_declaration_v2` citées ; ni `submit_stock_declaration_v3`, ni `submit_stock_declaration_v4`, ni `approve_stock_declaration_v4`/`v5`, ni `reject_stock_declaration_v1`. Seule la référence Supabase de production apparaît | Aucun parcours fait dans l'interface de production |
+| Retrait | Avant : seul `approve_stock_declaration_v4`, relais retiré avec elle, appelait `approve_stock_declaration_v5` ; aucun fichier de `apps`, `packages` ou `supabase/functions` de `master` hors tests ne citait les anciennes versions. Retrait appliqué sous `20261209151356` (`adr062_owner_stock_declarations_retire`) : `approve_stock_declaration_v4`, `approve_stock_declaration_v5` et `reject_stock_declaration_v1` supprimées. Après : la famille porte `approve_stock_declaration_v6`, `reject_stock_declaration_v2`, `submit_stock_declaration_v5` et les relais `submit_stock_declaration_v3` et `v4`, de même corps qu'en dev | Les relais `v3` et `v4` restent pour la caisse installée (`waste_display_stock_v6`) |
+| Autre migration entre les deux temps | `20261209122317` (`20261209000001_adr063_display_close_cutoff`, PR #841) appliquée en production entre la migration additive et le retrait, hors de ce lot | Les corps de la famille ont été relus après le retrait : inchangés |
+| File des déclarations | À 15 h 13 : 12 déclarations en attente ; aucune ligne marquée revue par son déclarant | Le traitement de la file reste un geste de Mamat |
+
+### Non installé au 9 décembre 2026
+
+- Caisse et tablettes : non modifiées. Une perte de vitrine saisie par le
+  propriétaire à la caisse est désormais appliquée tout de suite, mais l'écran
+  annonce encore une approbation.
+- Onglets du back-office ouverts avant la publication : ils gardent l'ancien
+  code, dont l'approbation et le rejet appellent des versions retirées ;
+  un rechargement les met à jour.
+
 ## Complément du 8 décembre 2026, soir — vitrine (ADR-058, ADR-059) et contrôles (ADR-060, ADR-061) en production côté base, Edge Function et back-office `4307f9a3`, caisse et APK 1.27 installées
 
 Relevé du 8 décembre 2026, de 18 h 08 à 20 h 06, UTC+8, boutique
