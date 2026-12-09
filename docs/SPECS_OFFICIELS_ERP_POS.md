@@ -921,6 +921,18 @@ lignes du compte banque (décision de Mamat du 2026-12-06, ADR-057).
 l'historique du relevé, sous PIN et motif. Non publiée en production à cette
 date.
 
+**RÈGLE** — Le rapprochement bancaire trie les lignes du relevé et du compte
+banque par montant ou par nom, nomme le client, le fournisseur ou le
+bénéficiaire de chaque écriture, signale les écritures enregistrées comme
+payées ou encaissées sans ligne correspondante sur le relevé, et automatise au
+maximum le rapprochement dès l'import du relevé (demande de Mamat du 2026-12-09).
+**FAIT** — Développé en dev le 2026-12-09 : tri par date, taille du montant ou
+nom ; tiers résolu depuis la source de l'écriture ; liste des écritures sans
+ligne de relevé, à vérifier au-delà de 5 jours ; suggestions selon les règles
+d'ADR-061 bornées au relevé, reliées toutes par « Match all » après une
+confirmation, sans liaison automatique (ADR-061). Non publié en production à
+cette date.
+
 **RÈGLE** — Les comptes d'attente doivent être soldés par le **rapprochement
 bancaire**, mois par mois depuis l'ouverture.
 **À LIVRER** — Les 4 fonctions de rapprochement absentes de la production, puis

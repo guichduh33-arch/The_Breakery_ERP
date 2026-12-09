@@ -9520,6 +9520,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      _bank_gl_counterparty_v1: {
+        Args: { p_reference_id: string; p_reference_type: string }
+        Returns: {
+          kind: string
+          name: string
+        }[]
+      }
       _bank_gl_effective: {
         Args: {
           p_reference_id: string
@@ -10042,7 +10049,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_detail_v3: {
+      bank_reconciliation_detail_v4: {
         Args: {
           p_bank_after?: number
           p_gl_after?: string
@@ -10106,7 +10113,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_suggestions_v1: {
+      bank_reconciliation_suggestions_v2: {
         Args: {
           p_after?: number
           p_limit?: number

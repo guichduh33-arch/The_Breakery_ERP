@@ -46,7 +46,7 @@ UPDATE op_fixture SET feb=(public.bank_reconciliation_import_v2(jsonb_build_obje
 UPDATE op_fixture f SET jan_bank=(SELECT id FROM public.bank_statement_lines WHERE reconciliation_id=f.jan),
  feb_bank=(SELECT id FROM public.bank_statement_lines WHERE reconciliation_id=f.feb);
 CREATE FUNCTION pg_temp.lists(p_rec uuid,p_days integer,p_label text) RETURNS jsonb LANGUAGE sql AS $$
- SELECT x FROM jsonb_array_elements(public.bank_reconciliation_detail_v3(p_rec,0,NULL,100,p_days)->'gl_lines') x
+ SELECT x FROM jsonb_array_elements(public.bank_reconciliation_detail_v4(p_rec,0,NULL,100,p_days)->'gl_lines') x
  WHERE x->>'id'=(SELECT id::text FROM op_gl WHERE label=p_label);
 $$;
 
@@ -56,7 +56,7 @@ SELECT ok(to_regprocedure('public.bank_reconciliation_detail_v2(uuid,bigint,uuid
  AND to_regprocedure('public.bank_reconciliation_finalize_v3(uuid,jsonb,uuid)') IS NULL
  AND to_regprocedure('public.bank_reconciliation_post_v7(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])') IS NULL,
  'previous detail, match, finalize and post versions are dropped');
-SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_detail_v3(uuid,bigint,uuid,integer,integer)','EXECUTE')
+SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_detail_v4(uuid,bigint,uuid,integer,integer)','EXECUTE')
  AND NOT has_function_privilege('anon','public.bank_reconciliation_match_v3(uuid,uuid[],uuid[],uuid)','EXECUTE')
  AND NOT has_function_privilege('anon','public.bank_reconciliation_finalize_v5(uuid,jsonb,uuid)','EXECUTE')
  AND NOT has_function_privilege('anon','public.bank_reconciliation_post_v8(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE'),
@@ -67,7 +67,7 @@ SELECT ok((SELECT pg_temp.lists(jan,0,'late50') IS NULL FROM op_fixture),'withou
 SELECT is((SELECT pg_temp.lists(jan,31,'late50')->>'outside_period' FROM op_fixture),'true','a 31-day window lists it, flagged outside the period');
 SELECT ok((SELECT pg_temp.lists(jan,31,'far11') IS NULL FROM op_fixture),'a line beyond the window stays hidden');
 SELECT is((SELECT pg_temp.lists(jan,0,'early30')->>'outside_period' FROM op_fixture),'false','an in-period line is not flagged');
-SELECT throws_ok($q$SELECT public.bank_reconciliation_detail_v3(jan,0,NULL,100,367) FROM op_fixture$q$,'22023','invalid_outside_window',
+SELECT throws_ok($q$SELECT public.bank_reconciliation_detail_v4(jan,0,NULL,100,367) FROM op_fixture$q$,'22023','invalid_outside_window',
  'the window is bounded to one year');
 
 -- Liens hors période.
