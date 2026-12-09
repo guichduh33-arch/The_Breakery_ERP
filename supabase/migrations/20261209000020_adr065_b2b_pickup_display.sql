@@ -1,4 +1,4 @@
--- ADR-064 — Le retrait d'une commande B2B déduit aussi la vitrine.
+-- ADR-065 — Le retrait d'une commande B2B déduit aussi la vitrine.
 --
 -- Remplace partiellement l'ADR-036 : le retrait B2B déduit le compteur vitrine
 -- des produits de vitrine qu'il sort du stock général, sans jamais bloquer ; son
@@ -25,11 +25,11 @@ BEGIN
   SELECT md5(regexp_replace(replace(pg_get_functiondef(
     'public._restore_sale_stock_v1(uuid,numeric,uuid,uuid,text,movement_type,text,text,uuid)'::regprocedure),
     E'\r', ''), '[ \t]+\n', E'\n', 'g')) INTO v_res;
-  IF v_rec NOT IN ('b930820548b92695e7795b56e71996f2', 'b0bd34de0607f0322f7c882c9ec6fff6') THEN
-    RAISE EXCEPTION 'adr064: _record_sale_stock_v2 live body drifted (md5 %)', v_rec;
+  IF v_rec NOT IN ('b930820548b92695e7795b56e71996f2', '198a3c9321f8a3fba94ed83ef44ed451') THEN
+    RAISE EXCEPTION 'adr065: _record_sale_stock_v2 live body drifted (md5 %)', v_rec;
   END IF;
-  IF v_res NOT IN ('2bb3c76975edfabfd2c0f2acd49075d2', 'bff191e52d798ccd0fbd4659cbefea2d') THEN
-    RAISE EXCEPTION 'adr064: _restore_sale_stock_v1 live body drifted (md5 %)', v_res;
+  IF v_res NOT IN ('2bb3c76975edfabfd2c0f2acd49075d2', '0a8fd3e5afc3f31bfea17904b55f75a6') THEN
+    RAISE EXCEPTION 'adr065: _restore_sale_stock_v1 live body drifted (md5 %)', v_res;
   END IF;
 END
 $guard$;
@@ -73,7 +73,7 @@ BEGIN
   SELECT EXISTS (SELECT 1 FROM public.orders
     WHERE id = p_reference_id AND order_type = 'b2b') INTO v_is_b2b;
 
-  -- ADR-064 : un retrait B2B déduit aussi la vitrine. Une vente B2B rejouée
+  -- ADR-065 : un retrait B2B déduit aussi la vitrine. Une vente B2B rejouée
   -- par l'import historique garde l'ancien comportement (sans effet vitrine).
   v_b2b_display := COALESCE(v_is_display, false) AND v_is_b2b
     AND NOT EXISTS (SELECT 1 FROM public.historical_import_documents
@@ -158,7 +158,7 @@ BEGIN
       END IF;
     END IF;
   ELSIF v_b2b_display THEN
-    -- ADR-064 décision 2 : jamais bloquant. Une ligne vitrine absente se crée
+    -- ADR-065 décision 2 : jamais bloquant. Une ligne vitrine absente se crée
     -- à zéro, et le compteur peut passer sous zéro.
     INSERT INTO display_stock (product_id, quantity) VALUES (p_product_id, 0)
       ON CONFLICT (product_id) DO NOTHING;
@@ -220,9 +220,9 @@ BEGIN
       AND order_type = 'b2b') INTO v_is_b2b;
 
   IF v_is_display AND v_is_b2b THEN
-    -- ADR-064 décision 3 : rendre ce que le retrait de CETTE commande a déduit
+    -- ADR-065 décision 3 : rendre ce que le retrait de CETTE commande a déduit
     -- de la vitrine et pas encore rendu, jamais plus. Une commande retirée avant
-    -- l'ADR-064 n'a aucun mouvement de vitrine : rien ne revient.
+    -- l'ADR-065 n'a aucun mouvement de vitrine : rien ne revient.
     v_order_ref := COALESCE(p_display_reference_id, p_reference_id);
     SELECT -COALESCE(SUM(quantity), 0) INTO v_outstanding
       FROM display_movements

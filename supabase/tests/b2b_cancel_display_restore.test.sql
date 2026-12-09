@@ -1,5 +1,5 @@
 -- supabase/tests/b2b_cancel_display_restore.test.sql
--- ADR-064 (remplace partiellement ADR-036) : le retrait B2B déduit la vitrine,
+-- ADR-065 (remplace partiellement ADR-036) : le retrait B2B déduit la vitrine,
 -- l'annulation lui rend exactement ce que ce retrait a déduit.
 -- Exécuter via MCP execute_sql (BEGIN..ROLLBACK).
 BEGIN;

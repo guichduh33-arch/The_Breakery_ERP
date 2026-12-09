@@ -28,7 +28,7 @@ BEGIN
  r:=cancel_b2b_order_v6(o,'Untracked cancellation',k);
  INSERT INTO untracked_checks VALUES('untracked cancellation replay is stock neutral',(r->>'idempotent_replay')::boolean
   AND (SELECT count(*)=2 FROM stock_movements WHERE reference_id=o));
- -- ADR-064 : la vitrine suit le retrait puis l'annulation, même non suivi.
+ -- ADR-065 : la vitrine suit le retrait puis l'annulation, même non suivi.
  INSERT INTO untracked_checks SELECT 'untracked B2B pickup and cancel net to zero on vitrine',quantity=0
   AND (SELECT count(*)=2 AND sum(quantity)=0 FROM display_movements WHERE reference_id=o) FROM display_stock WHERE product_id=p;
 

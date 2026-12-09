@@ -1,5 +1,5 @@
 -- b2b_display_aware_stock.test.sql
--- ADR-064 (remplace partiellement ADR-036) : le retrait B2B déduit le général ET la vitrine.
+-- ADR-065 (remplace partiellement ADR-036) : le retrait B2B déduit le général ET la vitrine.
 --
 -- Run via MCP execute_sql under BEGIN/ROLLBACK. Auth simulated via request.jwt.claim.sub (EMP000).
 -- The suite captures each assertion's TAP line into _cap and returns (failures, total, lines).

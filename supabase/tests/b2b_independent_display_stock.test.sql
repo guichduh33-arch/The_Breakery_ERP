@@ -1,4 +1,4 @@
--- ADR-036 et ADR-064 : parcours publics création / édition / retrait / annulation.
+-- ADR-036 et ADR-065 : parcours publics création / édition / retrait / annulation.
 -- Création et édition laissent la vitrine ; le retrait la déduit sans jamais
 -- bloquer (vitrine vide ou absente) ; l'annulation rend ce que le retrait a pris.
 -- Toutes les fixtures et mutations sont annulées ; aucune donnée métier conservée.
@@ -72,7 +72,7 @@ BEGIN
   PERFORM public.update_b2b_pickup_v4(v_order,NULL,true);
   INSERT INTO channel_stock_checks SELECT 'pickup deducts general stock, case '||v_case,
    current_stock=9 FROM public.products WHERE id=v_product;
-  -- ADR-064 : jamais bloquant ; une vitrine absente se crée, et passe sous zéro.
+  -- ADR-065 : jamais bloquant ; une vitrine absente se crée, et passe sous zéro.
   INSERT INTO channel_stock_checks SELECT 'pickup deducts display without blocking, case '||v_case,
    quantity=v_initial-1 FROM public.display_stock WHERE product_id=v_product;
   PERFORM public.cancel_b2b_order_v6(v_order,'Independent display test',gen_random_uuid());
@@ -85,7 +85,7 @@ BEGIN
  END LOOP;
 
  -- Un ingrédient suivi en stock peut aussi être un article vitrine ; la recette B2B
- -- consomme son général et, au retrait, sa vitrine (ADR-064), sans exiger de
+ -- consomme son général et, au retrait, sa vitrine (ADR-065), sans exiger de
  -- stock propre au produit vendu.
  UPDATE public.display_stock SET quantity=0 WHERE product_id=v_product;
  SELECT count(*) INTO v_count FROM public.display_movements WHERE product_id=v_product;

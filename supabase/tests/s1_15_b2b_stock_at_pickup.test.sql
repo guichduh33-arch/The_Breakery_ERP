@@ -65,7 +65,7 @@ BEGIN
  INSERT INTO s115_checks SELECT 'double pickup preserves timestamp and movement count',b2b_delivered_at=delivered
   AND (SELECT count(*)=1 FROM public.stock_movements WHERE reference_id=o)
   AND (SELECT count(*)=1 FROM public.audit_logs WHERE entity_id=o AND action='b2b.order.delivered') FROM public.orders WHERE id=o;
- -- ADR-064 : le retrait déduit aussi la vitrine, une seule fois, sans bloquer.
+ -- ADR-065 : le retrait déduit aussi la vitrine, une seule fois, sans bloquer.
  INSERT INTO s115_checks SELECT 'pickup deducts vitrine once without blocking',quantity=-6
   AND (SELECT count(*)=1 AND sum(quantity)=-6 FROM public.display_movements WHERE reference_id=o)
   FROM public.display_stock WHERE product_id=p;

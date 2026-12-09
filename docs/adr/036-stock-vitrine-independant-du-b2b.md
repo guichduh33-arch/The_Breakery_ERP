@@ -3,7 +3,7 @@
 Date : 2026-11-02
 
 Statut : accepté par Mamat le 2026-11-02. Partiellement remplacé par
-[ADR-064](064-retrait-b2b-deduit-la-vitrine.md) le 2026-12-09 : le retrait B2B
+[ADR-065](065-retrait-b2b-deduit-la-vitrine.md) le 2026-12-09 : le retrait B2B
 déduit désormais la vitrine, et son annulation la rend.
 
 ## Décision

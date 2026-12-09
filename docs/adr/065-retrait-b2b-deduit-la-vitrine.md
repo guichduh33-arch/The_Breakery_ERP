@@ -1,4 +1,4 @@
-# ADR-064 — Le retrait d'une commande B2B déduit aussi la vitrine
+# ADR-065 — Le retrait d'une commande B2B déduit aussi la vitrine
 
 Date : 2026-12-09
 
