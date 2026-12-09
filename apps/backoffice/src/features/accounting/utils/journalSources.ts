@@ -8,7 +8,8 @@
 // familles de l'ADR-047 : `fixed_asset_depreciation` (dotation mensuelle) et
 // `fixed_asset_disposal` (sortie d'un équipement), puis le 2026-11-30 (lot F3)
 // par `purchase_return` et `b2b_order_cancel`, admises par la contrainte et
-// écrites par leurs émetteurs.
+// écrites par leurs émetteurs, puis le 2026-12-09 par `payroll_deduction`
+// (ADR-066 : vente différée réglée par retenue sur salaire).
 // Un émetteur neuf devra s'ajouter ici pour être filtrable par son nom ; en
 // attendant, la page garde la valeur inconnue sélectionnable, sous son libellé
 // de repli —
@@ -40,6 +41,7 @@ export const JOURNAL_SOURCE_OPTIONS: readonly JournalSourceOption[] = [
   { value: 'year_close',       label: 'Year close' },
   { value: 'fixed_asset_depreciation', label: 'Depreciation' },
   { value: 'fixed_asset_disposal',     label: 'Asset disposal' },
+  { value: 'payroll_deduction',        label: 'Payroll deduction' },
 ];
 
 // Le libellé d'une valeur (y compris hors liste, qui reçoit un repli lisible)

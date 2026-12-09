@@ -41,14 +41,23 @@ describe('resolveJeSourceEntity', () => {
   });
 
   it('every reference_type of the CHECK constraint has a rule, and every refusal says why', () => {
-    // Liste figée de la contrainte relue le 2026-11-30 — 33 valeurs.
-    expect(JE_REFERENCE_TYPES).toHaveLength(33);
+    // Liste figée de la contrainte relue le 2026-11-30 — 33 valeurs ;
+    // `payroll_deduction` ajoutée le 2026-12-09 (ADR-066) — 34.
+    expect(JE_REFERENCE_TYPES).toHaveLength(34);
     for (const rt of JE_REFERENCE_TYPES) {
       const rule = JE_SOURCE_RULES[rt];
       expect(rule, rt).toBeDefined();
       if (rule.kind === 'none') expect(rule.reason.length, rt).toBeGreaterThan(10);
       else expect(buildDrilldownUrl(rule.entity, 'x-1'), rt).not.toBeNull();
     }
+  });
+
+  it('payroll_deduction reads its customer through payroll_deductions (ADR-066)', () => {
+    expect(jeSourceRule('payroll_deduction')).toEqual({
+      kind: 'lookup', entity: 'customer', via: { table: 'payroll_deductions', column: 'customer_id' },
+    });
+    // Une règle lookup n'a pas de cible synchrone : la liste rend le libellé en texte.
+    expect(resolveJeSourceEntity('payroll_deduction', 'd-1')).toBeNull();
   });
 
   it('sale / sale_void / void / pos_outstanding → order detail URL', () => {

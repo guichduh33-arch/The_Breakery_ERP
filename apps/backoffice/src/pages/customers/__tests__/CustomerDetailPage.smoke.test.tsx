@@ -96,6 +96,15 @@ vi.mock('@/features/customers/hooks/useCustomerDetail.js', () => ({
   },
 }));
 
+// ADR-066 — l'onglet paie a ses propres tests ; ici seule sa visibilité compte.
+vi.mock('@/features/customers/hooks/usePayrollDeduction.js', () => ({
+  usePayrollDeductionContext: () => ({
+    isLoading: false, isError: false, refetch: vi.fn(),
+    data: { open_orders: [], employees: [], deductions: [] },
+  }),
+  useSettleByPayroll: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+}));
+
 vi.mock('@/features/customers/hooks/useUpdateRetailCreditLimit.js', () => ({
   useUpdateRetailCreditLimit: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -259,6 +268,20 @@ describe('CustomerDetailPage', () => {
     );
     expect(screen.queryByTestId('grant-store-credit')).not.toBeInTheDocument();
     expect(screen.queryByTestId('convert-store-credit')).not.toBeInTheDocument();
+  });
+
+  it('shows the payroll deduction tab only with the manual-entry permission (ADR-066)', async () => {
+    renderAt('/backoffice/customers/c-1?tab=payroll');
+    // Sans le droit, l'URL ne suffit pas : retour sur Info.
+    expect(await screen.findByRole('tab', { name: /Info/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: /Payroll deduction/ })).not.toBeInTheDocument();
+  });
+
+  it('opens the payroll deduction tab for a profile allowed to post manual entries', async () => {
+    mockPerms = ['accounting.je.create_manual'];
+    renderAt('/backoffice/customers/c-1?tab=payroll');
+    expect(await screen.findByRole('tab', { name: /Payroll deduction/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('No unpaid order for this customer.')).toBeInTheDocument();
   });
 
   it('shows grant/convert buttons with the store_credit permissions', async () => {

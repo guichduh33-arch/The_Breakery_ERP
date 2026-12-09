@@ -302,6 +302,11 @@ l'ADR-025.
 2026-11-09 : **6 ardoises ouvertes, 769 000 IDR**, la plus ancienne du
 2026-11-03.
 
+**RÈGLE** — L'ardoise d'un membre du personnel se règle par retenue sur
+salaire, au prix public taxe PB1 comprise, sans encaissement : la créance
+passe en charge de salaire et les commandes passent à l'état payé, brouillons
+de tablette compris (ADR-066, décision de Mamat du 2026-12-09).
+
 **FAIT** — Types de commande : `dine_in`, `take_out`, `delivery`, `b2b`.
 
 **RÈGLE** — La reprise d'une commande de tablette en caisse **conserve
