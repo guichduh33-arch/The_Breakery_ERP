@@ -1489,6 +1489,7 @@ export type Database = {
           created_at: string
           currency: string
           display_count_blocks_close: boolean
+          display_count_close_cutoff: string
           display_footer_message: string
           display_show_ready_orders: boolean
           display_showcase_product_ids: Json
@@ -1535,6 +1536,7 @@ export type Database = {
           created_at?: string
           currency?: string
           display_count_blocks_close?: boolean
+          display_count_close_cutoff?: string
           display_footer_message?: string
           display_show_ready_orders?: boolean
           display_showcase_product_ids?: Json
@@ -1581,6 +1583,7 @@ export type Database = {
           created_at?: string
           currency?: string
           display_count_blocks_close?: boolean
+          display_count_close_cutoff?: string
           display_footer_message?: string
           display_show_ready_orders?: boolean
           display_showcase_product_ids?: Json
@@ -8360,6 +8363,20 @@ export type Database = {
         Returns: Json
       }
       close_shift_v16: {
+        Args: {
+          p_approver_id?: string
+          p_counted_card?: number
+          p_counted_cash: number
+          p_counted_qris?: number
+          p_denominations?: Json
+          p_idempotency_key?: string
+          p_manager_pin?: string
+          p_notes?: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
+      close_shift_v17: {
         Args: {
           p_approver_id?: string
           p_counted_card?: number

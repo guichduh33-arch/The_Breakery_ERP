@@ -86,6 +86,12 @@ ON CONFLICT(product_id) DO UPDATE SET quantity=EXCLUDED.quantity;
 -- Shifts : les ouverts de la base sont fermés ; deux shifts de fixture du jour
 -- (un par utilisateur : contrainte one_open_session_per_user).
 UPDATE pos_sessions SET status='closed', closed_at=now() WHERE status='open';
+-- ADR-063 : l'heure limite par défaut est 17 h. La fixture la met à minuit
+-- pour que la garde joue quelle que soit l'heure du lancement ; la section H
+-- l'éprouve à part.
+SELECT is((SELECT display_count_close_cutoff FROM business_config LIMIT 1), '17:00'::time,
+  'H0 ADR-063 : heure limite du comptage de vitrine à 17 h');
+UPDATE business_config SET display_count_close_cutoff='00:00' WHERE id IS NOT NULL;
 INSERT INTO pos_sessions(id,opened_by,opening_cash,status,terminal_id)
 SELECT sa,cp,0,'open'::shift_status,t1 FROM _a UNION ALL SELECT sb,op,0,'open',t2 FROM _a;
 
@@ -187,6 +193,22 @@ SELECT is(pg_temp.probe(format('UPDATE pos_sessions SET status=''closed'',closed
   ||'SELECT 1/((public.close_shift_v16(%L::uuid,0)->>''idempotent_replay'')::boolean::int)',
   (SELECT sb FROM _a), (SELECT sa FROM _a))), 'ok',
   'G5 rejeu d''un shift fermé : retour idempotent avant la garde');
+
+-- ── ADR-063 : heure limite ────────────────────────────────────────────────
+-- Heure limite à 23:59:59 : une clôture du jour même tombe avant (cas du shift
+-- du midi) ; un shift ouvert deux jours plus tôt l'a dépassée.
+UPDATE business_config SET display_count_close_cutoff='23:59:59' WHERE id IS NOT NULL;
+SELECT is(pg_temp.probe(format('SELECT public.close_shift_v17(%L::uuid, 0)', (SELECT sb FROM _a))), 'ok',
+  'H1 dernier shift fermé avant l''heure limite, sans comptage : la clôture passe');
+-- sb est fermé dans la sonde : le shift inséré doit être le seul ouvert.
+SELECT is(pg_temp.probe(format('UPDATE pos_sessions SET status=''closed'',closed_at=now() WHERE id=%4$L; '
+  ||'INSERT INTO pos_sessions(id,opened_by,opening_cash,status,terminal_id,opened_at) '
+  ||'VALUES(%1$L,%2$L,0,''open'',%3$L,now()-interval ''2 days''); SELECT public.close_shift_v17(%1$L::uuid,0)',
+  gen_random_uuid(), (SELECT cp FROM _a), (SELECT t1 FROM _a), (SELECT sb FROM _a))), 'P0001:display_count_required',
+  'H2 shift fermé un jour après son ouverture : l''heure limite est dépassée, refus');
+SELECT is(pg_temp.probe(pg_temp.close_sql((SELECT sb FROM _a))), 'ok',
+  'H3 relais close_shift_v16 (caisse installée) : même heure limite');
+UPDATE business_config SET display_count_close_cutoff='00:00' WHERE id IS NOT NULL;
 SELECT ok((submit_display_day_closing_v3(current_date,
   jsonb_build_array(jsonb_build_object('product_id',pg,'remaining_qty',3)), gen_random_uuid())->>'closing_id') IS NOT NULL,
   'G6 comptage du jour envoyé avec une pièce manquante') FROM _a;
@@ -249,8 +271,11 @@ SELECT ok(has_function_privilege('authenticated','public.close_shift_v16(uuid,nu
 SELECT ok(NOT has_function_privilege('authenticated','stock_private.display_count_active_v1()','EXECUTE')
   AND NOT has_function_privilege('authenticated','stock_private.guard_display_count_switch_v1()','EXECUTE'), 'D3 helpers fermés au client');
 SELECT ok((SELECT prosrc LIKE '%pg_advisory_xact_lock(hashtextextended(''display-close-guard'', 0))%'
-   FROM pg_proc WHERE oid='public.close_shift_v16(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)'::regprocedure),
+   FROM pg_proc WHERE oid='public.close_shift_v17(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)'::regprocedure),
   'D4 la garde du dernier shift se prend sous un verrou consultatif commun');
+SELECT ok(NOT has_function_privilege('anon','public.close_shift_v17(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)','EXECUTE')
+  AND has_function_privilege('authenticated','public.close_shift_v17(uuid,numeric,text,uuid,uuid,text,numeric,numeric,jsonb)','EXECUTE'),
+  'D5 close_shift_v17 : anon refusé, authenticated autorisé');
 
 SELECT * FROM finish();
 ROLLBACK;
