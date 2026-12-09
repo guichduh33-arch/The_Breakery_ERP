@@ -12,6 +12,10 @@ BEGIN
     AND public.has_permission(auth_user_id, 'customers.store_credit.convert')
   ORDER BY employee_code LIMIT 1;
   PERFORM pg_temp.authenticate_pin(v_actor);
+  -- ADR-064 : paquets de 100 points valant 1 000, pour garder l'arithmétique
+  -- de ce fichier (reprise et atomicité, pas le barème : voir
+  -- adr064_loyalty_card.test.sql et loyalty_to_store_credit_je.test.sql).
+  UPDATE public.business_config SET loyalty_points_per_voucher = 100, loyalty_voucher_value = 1000 WHERE id = 1;
   INSERT INTO public.customer_categories(name, slug)
     VALUES ('Loyalty recovery fixture', 'loyalty-recovery-' || gen_random_uuid()) RETURNING id INTO v_category;
   INSERT INTO public.customers(name, customer_type, category_id, loyalty_points, lifetime_points)
@@ -26,8 +30,9 @@ BEGIN
   PERFORM set_config('lr.adjust_key', gen_random_uuid()::text, true);
 END $$;
 
-SELECT ok(to_regprocedure('public.convert_loyalty_to_store_credit_v1(uuid,integer,uuid)') IS NULL,
-  'old conversion signature removed');
+SELECT ok(to_regprocedure('public.convert_loyalty_to_store_credit_v1(uuid,integer,uuid)') IS NULL
+  AND to_regprocedure('public.convert_loyalty_to_store_credit_v2(uuid,integer,uuid)') IS NULL,
+  'old conversion signatures removed');
 SELECT ok(to_regprocedure('public.adjust_loyalty_points_v2(uuid,integer,text)') IS NULL,
   'old adjustment signature removed');
 SELECT ok(NOT has_table_privilege('authenticated', 'public.loyalty_operation_results', 'SELECT,INSERT,UPDATE,DELETE')
@@ -44,11 +49,11 @@ SELECT ok(EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='public.loyalty_operatio
 SELECT ok(NOT has_function_privilege('authenticated', 'public._read_loyalty_operation_v1(text,uuid,uuid,uuid,jsonb)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public._read_loyalty_operation_v1(text,uuid,uuid,uuid,jsonb)', 'EXECUTE'),
   'replay helper cannot be called by clients');
-SELECT ok(NOT has_function_privilege('anon', 'public.convert_loyalty_to_store_credit_v2(uuid,integer,uuid)', 'EXECUTE')
+SELECT ok(NOT has_function_privilege('anon', 'public.convert_loyalty_to_store_credit_v3(uuid,integer,uuid)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.adjust_loyalty_points_v4(uuid,integer,text,uuid,uuid)', 'EXECUTE'),
   'anon cannot execute either mutation');
 
-SELECT set_config('lr.conversion', public.convert_loyalty_to_store_credit_v2(
+SELECT set_config('lr.conversion', public.convert_loyalty_to_store_credit_v3(
   current_setting('lr.customer')::uuid, 1000, current_setting('lr.convert_key')::uuid)::text, true);
 SELECT is((SELECT loyalty_points FROM public.customers WHERE id = current_setting('lr.customer')::uuid), 1000,
   'conversion debits points once');
@@ -58,17 +63,17 @@ SELECT is((SELECT store_credit_balance FROM public.customers WHERE id = current_
   'conversion credits store credit once');
 SELECT is((SELECT count(*)::integer FROM public.loyalty_operation_results WHERE customer_id = current_setting('lr.customer')::uuid), 1,
   'one immutable confirmation is saved');
-SELECT is(public.convert_loyalty_to_store_credit_v2(current_setting('lr.customer')::uuid, 1000,
+SELECT is(public.convert_loyalty_to_store_credit_v3(current_setting('lr.customer')::uuid, 1000,
   current_setting('lr.convert_key')::uuid), current_setting('lr.conversion')::jsonb || '{"idempotent_replay":true}'::jsonb,
   'replay returns the original conversion envelope');
 SELECT is((SELECT count(*)::integer FROM public.loyalty_transactions WHERE customer_id = current_setting('lr.customer')::uuid), 1,
   'conversion replay adds no loyalty transaction');
-SELECT throws_ok($q$ SELECT public.convert_loyalty_to_store_credit_v2(current_setting('lr.customer')::uuid,
+SELECT throws_ok($q$ SELECT public.convert_loyalty_to_store_credit_v3(current_setting('lr.customer')::uuid,
   100, current_setting('lr.convert_key')::uuid) $q$, 'P0012', 'idempotency_conflict', 'changed points cannot reuse the key');
 SELECT throws_ok($q$ SELECT public.adjust_loyalty_points_v4(current_setting('lr.customer')::uuid,
   10, 'another operation', current_setting('lr.convert_key')::uuid) $q$, 'P0012', 'idempotency_conflict',
   'conversion key cannot become an adjustment');
-SELECT throws_ok($q$ SELECT public.convert_loyalty_to_store_credit_v2(current_setting('lr.customer')::uuid,
+SELECT throws_ok($q$ SELECT public.convert_loyalty_to_store_credit_v3(current_setting('lr.customer')::uuid,
   100, NULL) $q$, '23514', 'idempotency_key_required', 'conversion requires a durable key');
 SELECT throws_ok($q$ SELECT public.adjust_loyalty_points_v4(current_setting('lr.customer')::uuid,
   10, 'valid reason', NULL) $q$, '23514', 'idempotency_key_required', 'adjustment requires a durable key');
@@ -89,7 +94,7 @@ SELECT throws_ok($q$ SELECT public.adjust_loyalty_points_v4(current_setting('lr.
 
 -- Simuler une conversion antérieure au nouveau journal, sous rollback seulement.
 DELETE FROM public.loyalty_operation_results WHERE idempotency_key = current_setting('lr.convert_key')::uuid;
-SELECT is(public.convert_loyalty_to_store_credit_v2(current_setting('lr.customer')::uuid, 1000,
+SELECT is(public.convert_loyalty_to_store_credit_v3(current_setting('lr.customer')::uuid, 1000,
   current_setting('lr.convert_key')::uuid), current_setting('lr.conversion')::jsonb || '{"idempotent_replay":true}'::jsonb,
   'legacy conversion replays from its original bound ledgers');
 SELECT throws_ok($q$ SELECT public._read_loyalty_operation_v1('loyalty_conversion',
@@ -112,7 +117,7 @@ SELECT is((SELECT count(*)::integer FROM public.audit_logs WHERE entity_id = cur
   AND action = 'loyalty.adjust'), 1, 'late failure rolls back its audit too');
 
 UPDATE public.customers SET loyalty_points = 200 WHERE id = current_setting('lr.customer')::uuid;
-SELECT throws_ok($q$ SELECT public.convert_loyalty_to_store_credit_v2(current_setting('lr.customer')::uuid,
+SELECT throws_ok($q$ SELECT public.convert_loyalty_to_store_credit_v3(current_setting('lr.customer')::uuid,
   100, gen_random_uuid()) $q$, '23505', 'forced late result collision',
   'late conversion collision propagates after all its writes have been rolled back');
 SELECT is((SELECT loyalty_points FROM public.customers WHERE id = current_setting('lr.customer')::uuid), 200,

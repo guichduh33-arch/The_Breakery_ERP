@@ -2,8 +2,9 @@
 //
 // Rich customer profile page (rebuilt) — reachable from the Customers list by
 // clicking a row. Mirrors the reference design:
-//   - header : back, avatar, name, category + tier + active badges, Edit
-//   - loyalty hero : tier, available / lifetime points, next-tier progress,
+//   - header : back, avatar, name, category + points + active badges, Edit
+//   - loyalty hero : available / lifetime points, progress to the next voucher
+//     (ADR-064 : plus de palier, des bons de N points),
 //     Add points / Redeem points
 //   - 4 KPI cards : Visits / Total Spent / Average Basket / Last Visit
 //   - tabs : Info · Orders · Loyalty · Analytics · Pricing
@@ -21,7 +22,7 @@
 // / useCustomerCategoryPrices / useCustomerAnalytics). Mutations reuse the
 // existing CustomerFormModal (edit) + LoyaltyAdjustModal (points).
 
-import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useState, type JSX } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -38,7 +39,8 @@ import {
 } from 'lucide-react';
 import { LoyaltyBadge, Tabs, TabsContent } from '@breakery/ui';
 import { Button, Card, TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
-import { TIERS, tierFromLifetime } from '@breakery/domain';
+import { DEFAULT_LOYALTY_CONFIG, vouchersFromPoints } from '@breakery/domain';
+import { useLoyaltySettings } from '@/features/loyalty/hooks/useLoyaltySettings.js';
 import { formatDate } from '@breakery/utils';
 import { useAuthStore } from '@/stores/authStore.js';
 import { useHasPendingFinancial } from '@/lib/useFinancialAttempt.js';
@@ -121,25 +123,13 @@ export function CustomerDetailPage(): JSX.Element {
 
   const customer = data?.customer;
 
-  const tier = useMemo(
-    () => (customer ? tierFromLifetime(customer.lifetime_points) : 'bronze'),
-    [customer],
-  );
-  const tierMeta = TIERS.find((t) => t.tier === tier) ?? TIERS[0];
-  const nextTier = TIERS.find((t) => t.min > (customer?.lifetime_points ?? 0)) ?? null;
-  const pointsToNext = nextTier
-    ? Math.max(0, nextTier.min - (customer?.lifetime_points ?? 0))
-    : 0;
-  const tierProgress = nextTier
-    ? Math.min(
-        100,
-        Math.round(
-          (((customer?.lifetime_points ?? 0) - tierMeta.min) /
-            (nextTier.min - tierMeta.min)) *
-            100,
-        ),
-      )
-    : 100;
+  // ADR-064 — la carte se remplit par bons de `pointsPerVoucher` points.
+  const loyaltyConfig = useLoyaltySettings().data ?? DEFAULT_LOYALTY_CONFIG;
+  const balance = customer?.loyalty_points ?? 0;
+  const vouchers = vouchersFromPoints(balance, loyaltyConfig);
+  const onCard = Math.max(0, balance - vouchers * loyaltyConfig.pointsPerVoucher);
+  const pointsToNext = loyaltyConfig.pointsPerVoucher - onCard;
+  const voucherProgress = Math.round((onCard / loyaltyConfig.pointsPerVoucher) * 100);
 
   // Un échec (id invalide, droits, réseau) affichait « Loading… » pour
   // toujours : l'erreur se dit, avec un nouvel essai et un retour à la liste.
@@ -230,7 +220,7 @@ export function CustomerDetailPage(): JSX.Element {
                 name={customer.category?.name ?? null}
                 slug={customer.category?.slug ?? null}
               />
-              <LoyaltyBadge tier={tier} points={customer.loyalty_points} />
+              <LoyaltyBadge points={customer.loyalty_points} />
               <span
                 className={`inline-flex items-center rounded-sm px-1.5 py-0.5 font-data text-xs font-semibold uppercase tracking-widest ${
                   isActive ? 'bg-success-soft text-success' : 'bg-surface-4 text-text-muted'
@@ -256,7 +246,7 @@ export function CustomerDetailPage(): JSX.Element {
       <Card variant="default" padding="lg" className="shadow-none">
         <div className="flex items-center gap-2">
           <Crown className="h-4 w-4 text-text-subtle" aria-hidden />
-          <span className="font-data text-xs font-semibold uppercase tracking-widest text-text-muted">{tierMeta.label}</span>
+          <span className="font-data text-xs font-semibold uppercase tracking-widest text-text-muted">Loyalty card</span>
         </div>
 
         <div className="mt-4 flex flex-wrap items-end gap-10">
@@ -282,8 +272,10 @@ export function CustomerDetailPage(): JSX.Element {
 
         <div className="mt-5">
           <div className="flex items-center justify-between text-xs text-text-secondary">
-            <span>{nextTier ? `Next tier: ${nextTier.label}` : 'Top tier reached'}</span>
-            {nextTier && <span className="font-data tabular-nums">{pointsToNext.toLocaleString('id-ID')} pts remaining</span>}
+            <span data-testid="vouchers-available">
+              {vouchers} voucher{vouchers === 1 ? '' : 's'} of {rp(loyaltyConfig.voucherValue)} available
+            </span>
+            <span className="font-data tabular-nums">{pointsToNext.toLocaleString('id-ID')} pts to the next voucher</span>
           </div>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-sm bg-surface-4">
             {/* `transform: scaleX` et non une largeur animée : `transition-all`
@@ -291,7 +283,7 @@ export function CustomerDetailPage(): JSX.Element {
                 l'œil est identique — la barre reste ancrée à gauche. */}
             <div
               className="h-full w-full origin-left bg-ink transition-transform motion-reduce:transition-none"
-              style={{ transform: `scaleX(${tierProgress / 100})` }}
+              style={{ transform: `scaleX(${voucherProgress / 100})` }}
             />
           </div>
         </div>

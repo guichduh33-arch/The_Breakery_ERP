@@ -5,8 +5,7 @@
 // Elles ne dépendent d'aucun état de la page : une constante suffit.
 
 import { Link } from 'react-router-dom';
-import { LoyaltyBadge, type DataTableColumn } from '@breakery/ui';
-import { tierFromLifetime } from '@breakery/domain';
+import { type DataTableColumn } from '@breakery/ui';
 import { formatCurrency } from '@breakery/utils';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { CustomerAvatar } from '@/features/customers/components/CustomerAvatar.js';
@@ -82,16 +81,6 @@ export const CUSTOMERS_LIST_COLUMNS: readonly DataTableColumn<CustomersListRow>[
     render: (row) => (
       <CustomerCategoryChip name={row.category_name} slug={row.category_slug} />
     ),
-  },
-  {
-    id:     'tier',
-    header: 'Loyalty tier',
-    width:  '15%',
-    minWidth: '10rem',
-    render: (row) => {
-      const t = tierFromLifetime(row.lifetime_points);
-      return <LoyaltyBadge tier={t} points={row.loyalty_points} />;
-    },
   },
   {
     id:     'credit',

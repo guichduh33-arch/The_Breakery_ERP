@@ -43,8 +43,8 @@ un graphique qui répète la table est de la décoration.
 
 Trois disciplines, nées de vraies dérives observées :
 
-- **Les constantes métier viennent du code, jamais des données.** Taux de fidélité,
-  seuils de palier, taux de taxe, barèmes : la source est `packages/domain` (ou
+- **Les constantes métier viennent du code, jamais des données.** Barème de
+  fidélité, taux de taxe, barèmes : la source est `packages/domain` (ou
   `business_config`), pas une régression sur l'échantillon dev. Déduire un taux de
   16 lignes de fixtures produit un chiffre plausible et faux — citer le fichier de
   constante à côté de la valeur utilisée.

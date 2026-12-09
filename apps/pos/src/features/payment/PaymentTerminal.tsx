@@ -28,6 +28,7 @@ import { PaymentMethodGrid } from './components/PaymentMethodGrid';
 import { TenderDraftPanel } from './components/TenderDraftPanel';
 import { QuickPayRow } from './components/QuickPayRow';
 import { OrderSummaryPanel } from './components/OrderSummaryPanel';
+import { useLoyaltyPreview } from '@/features/loyalty/hooks/useLoyaltyPreview';
 
 export interface PaymentTerminalProps {
   /** Critique run 4 lot 2 — hand-off to the shift flow when a checkout dies
@@ -49,6 +50,8 @@ export function PaymentTerminal({ onOpenShift }: PaymentTerminalProps = {}) {
     handleAddTender, handleProcess, handleRetry, handleOutstanding,
     handleDismissAlreadyPaid, handleNewOrder, handleSplitComplete,
   } = usePaymentFlowLogic();
+  // ADR-064 — prévision sur le panier montré au paiement ; le serveur fait foi.
+  const loyaltyPreview = useLoyaltyPreview({ cart, attachedCustomer, appliedPromotions });
 
   const paymentId = usePaymentStore((s) => s.idempotencyKey);
   const recoveryError = usePaymentStore((s) => s.recoveryError);
@@ -144,6 +147,7 @@ export function PaymentTerminal({ onOpenShift }: PaymentTerminalProps = {}) {
           appliedPromotions={appliedPromotions}
           totals={totals}
           taxInclusive={taxInclusive}
+          loyaltyPreview={loyaltyPreview}
         />
 
         {/* RIGHT — payment controls */}

@@ -29,6 +29,7 @@ import { usePaymentStore } from '@/stores/paymentStore';
 import { useShiftStore } from '@/stores/shiftStore';
 import { useCurrentShift } from '@/features/shift/hooks/useShift';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
+import { useLoyaltyConfig } from '@/features/settings/hooks/useLoyaltyConfig';
 import { usePOSPresets } from '@/features/settings/hooks/usePOSPresets';
 import { useHeldOrdersQuery } from '@/features/heldOrders/hooks/useHeldOrdersQuery';
 import { useHoldFiredOrder } from './hooks/useHoldFiredOrder';
@@ -140,7 +141,8 @@ export function BottomActionBar({
   // items → promo → redemption → remise → taxe (split PB1 unique, config
   // serveur) ; plus aucun post-traitement ici.
   const { taxRate, taxInclusive } = useTaxConfig();
-  const baseTotals = calculateTotals(cart, taxRate, taxInclusive);
+  const loyaltyConfig = useLoyaltyConfig();
+  const baseTotals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   const { total } = baseTotals;
 
   const hasItems = cart.items.some((i) => !i.is_cancelled);
@@ -377,7 +379,7 @@ export function BottomActionBar({
                   }}
                 >
                   <Star className="h-4 w-4" aria-hidden />
-                  <span>Redeem points</span>
+                  <span>Use vouchers</span>
                 </button>
               )}
               <div className="my-1 border-t border-border-subtle" aria-hidden />
@@ -483,6 +485,7 @@ export function BottomActionBar({
             setRedeemOpen(false);
           }}
           customerBalance={attachedCustomer.loyalty_points}
+          config={loyaltyConfig}
           // ADR-013 D11 — plafond de rachat POST-PROMO (règle canonique :
           // redemption ≤ items − promotions), plus le subtotal brut.
           itemsTotal={Math.max(0, baseTotals.subtotal - (cart.promotionTotal ?? 0))}

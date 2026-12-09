@@ -1,36 +1,27 @@
-import { POINTS_PER_AMOUNT } from './constants.js';
-import { TIERS, tierFromLifetime } from './tiers.js';
+// packages/domain/src/loyalty/earnPoints.ts
+//
+// ADR-064 décision 1 — 1 point par tranche COMPLÈTE de montant éligible.
+// Plus de multiplicateur de palier ni de catégorie (décision 4) : la catégorie
+// client ne fait qu'ouvrir ou fermer le programme (loyalty_enabled).
+// Le serveur (_loyalty_points_for_order_v1) fait foi ; ces fonctions servent
+// la prévision affichée en caisse.
 
-/**
- * Compute points earned for a transaction amount.
- * multiplier defaults to 1.0 (backwards-compatible).
- */
-export function earnPointsFor(amount: number, multiplier = 1.0): number {
-  if (!Number.isFinite(amount) || amount < 0) return 0;
-  if (!Number.isFinite(multiplier) || multiplier <= 0) return 0;
-  return Math.floor((amount * multiplier) / POINTS_PER_AMOUNT);
+import { DEFAULT_LOYALTY_CONFIG, type LoyaltyConfig } from './config.js';
+
+/** Points gagnés pour un montant éligible : FLOOR(eligible / tranche). */
+export function pointsFor(eligible: number, config: LoyaltyConfig = DEFAULT_LOYALTY_CONFIG): number {
+  if (!Number.isFinite(eligible) || eligible <= 0) return 0;
+  if (!Number.isFinite(config.trancheAmount) || config.trancheAmount <= 0) return 0;
+  return Math.floor(eligible / config.trancheAmount);
 }
 
 /**
- * Convenience helper for callers that hold customer state but not the multiplier.
- * Resolves the tier from lifetime_points, reads its points_multiplier,
- * then delegates to earnPointsFor.
+ * Montant éligible qu'il manque pour gagner le point suivant. Toujours entre
+ * 1 et la tranche : un montant pile sur une tranche demande une tranche entière.
  */
-export function earnPointsForCustomer(amount: number, lifetime_points: number): number {
-  const tier = tierFromLifetime(lifetime_points);
-  const tierData = TIERS.find((t) => t.tier === tier)!;
-  return earnPointsFor(amount, tierData.points_multiplier);
-}
-
-/**
- * The full points multiplier for a customer: tier multiplier × category
- * multiplier. Single source of truth so every surface (cart line, payment
- * summary) computes points identically instead of drifting (S72 audit).
- * A missing/invalid category multiplier falls back to 1.0 (tier only).
- */
-export function resolveLoyaltyMultiplier(lifetime_points: number, categoryMultiplier = 1.0): number {
-  const tier = tierFromLifetime(lifetime_points);
-  const tierData = TIERS.find((t) => t.tier === tier)!;
-  const catMult = Number.isFinite(categoryMultiplier) && categoryMultiplier > 0 ? categoryMultiplier : 1.0;
-  return tierData.points_multiplier * catMult;
+export function amountToNextPoint(eligible: number, config: LoyaltyConfig = DEFAULT_LOYALTY_CONFIG): number {
+  const tranche = config.trancheAmount;
+  if (!Number.isFinite(tranche) || tranche <= 0) return 0;
+  if (!Number.isFinite(eligible) || eligible <= 0) return tranche;
+  return tranche - (eligible % tranche);
 }

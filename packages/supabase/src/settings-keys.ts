@@ -56,3 +56,15 @@ export const SETTING_KEYS = {
   security:         ['pin_max_failed', 'pin_lockout_minutes'],
 } as const satisfies Record<SettingsCategory, readonly string[]>;
 export type SettingKey = (typeof SETTING_KEYS)[SettingsCategory][number];
+
+// ADR-064 (carte à dix points) : barème de fidélité. Colonnes de
+// `business_config` lues en direct (policy auth_read) et écrites par la RPC
+// étroite `set_loyalty_settings_v1` — PAS par la famille `set_setting` :
+// le bundle POS LAN appelle encore ses versions publiées, un bump les droperait.
+// Hors SETTING_KEYS, qui ne liste que les clés servies par cette famille.
+export const LOYALTY_SETTING_KEYS = [
+  'loyalty_tranche_amount',
+  'loyalty_points_per_voucher',
+  'loyalty_voucher_value',
+] as const;
+export type LoyaltySettingKey = (typeof LOYALTY_SETTING_KEYS)[number];

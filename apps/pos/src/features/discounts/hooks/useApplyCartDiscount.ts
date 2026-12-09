@@ -1,9 +1,10 @@
 // apps/pos/src/features/discounts/hooks/useApplyCartDiscount.ts
 import { useState } from 'react';
-import { calculateTotals, pointsToValue } from '@breakery/domain';
+import { calculateTotals } from '@breakery/domain';
 import type { Discount } from '@breakery/domain';
 import { useCartStore } from '@/stores/cartStore';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
+import { useLoyaltyConfig } from '@/features/settings/hooks/useLoyaltyConfig';
 import { useVerifyManagerPin } from './useVerifyManagerPin';
 
 export interface ApplyCartDiscountState {
@@ -31,9 +32,10 @@ export function useApplyCartDiscount(): ApplyCartDiscountState {
   // ADR-013 D11 — base de la remise panier = items − promo − redemption
   // (ordre canonique du domaine : la remise s'applique sur le post-redemption).
   // Taux serveur (useTaxConfig), plus de DEFAULT_TAX_RATE hardcodé.
+  // ADR-064 — le rachat est valorisé en bons, selon les réglages fidélité.
   const { taxRate } = useTaxConfig();
-  const totals = calculateTotals(cart, taxRate);
-  const redemption = pointsToValue(cart.loyaltyPointsToRedeem ?? 0);
+  const totals = calculateTotals(cart, taxRate, true, useLoyaltyConfig());
+  const redemption = totals.redemption_amount;
   const base = Math.max(0, totals.subtotal - (cart.promotionTotal ?? 0) - redemption);
 
   function openDiscountModal() { setDiscountModalOpen(true); }

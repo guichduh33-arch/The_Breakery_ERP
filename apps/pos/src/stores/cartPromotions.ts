@@ -1,4 +1,5 @@
-import { calculateTotals, pointsToValue, type AppliedPromotion, type CartItem } from '@breakery/domain';
+import { calculateTotals, maxRedeemableVouchers, vouchersToPoints, type AppliedPromotion, type CartItem } from '@breakery/domain';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 import type { CartState } from './cartTypes';
 interface GiftChange {name: string; promotion_id: string}
 export function reconcilePromotions(state: CartState,next: AppliedPromotion[],productLookup: Record<string,{name:string}> = {}): {
@@ -43,10 +44,12 @@ export function reconcilePromotions(state: CartState,next: AppliedPromotion[],pr
   addedGifts.push({name:gift.name,promotion_id:promotionId});
  }
  // ADR-013 D11 : pipeline du domaine, puis clamp existant du rachat de points.
- const itemsTotal=calculateTotals({items:nextItems,order_type:state.cart.order_type},0).subtotal;
+ const itemsTotal=calculateTotals({items:nextItems,order_type:state.cart.order_type},0,true,readLoyaltyConfig()).subtotal;
  const promoTotal=Math.min(next.reduce((sum,ap)=>sum+ap.amount,0),itemsTotal);
  const currentPoints=state.cart.loyaltyPointsToRedeem??0;
- const clampedPoints=currentPoints>0?Math.min(currentPoints,Math.floor((itemsTotal-promoTotal)/pointsToValue(1))):currentPoints;
+ // ADR-064 — le rachat reste en bons entiers : plafond = bons que couvre le reste dû.
+ const loyalty=readLoyaltyConfig();
+ const clampedPoints=currentPoints>0?Math.min(currentPoints,vouchersToPoints(maxRedeemableVouchers(currentPoints,itemsTotal-promoTotal,loyalty),loyalty)):currentPoints;
  const giftsChanged=nextItems.length!==state.cart.items.length || nextItems.some((item,index)=>item!==state.cart.items[index]);
  const changed=giftsChanged || (state.cart.promotionTotal??0)!==promoTotal || clampedPoints!==currentPoints;
  return {patch:{cart:changed?{...state.cart,items:nextItems,promotionTotal:promoTotal,

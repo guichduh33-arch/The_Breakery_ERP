@@ -5,6 +5,7 @@ import { Button, Currency, FullScreenModal } from '@breakery/ui';
 import { calculateTotals, lineTotalOf } from '@breakery/domain';
 import type { AppliedPromotion, Cart, PaymentMethod, PaymentResultLine, Tender } from '@breakery/domain';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 import { usePaymentStore } from '@/stores/paymentStore';
 import { runReceiptJob, useReceiptJobs } from '@/services/print/receiptJobs';
 import { openCashDrawer, type ReceiptPayload } from '@/services/print/printService';
@@ -81,7 +82,8 @@ function buildReceiptPayload(
   // `calculateTotals` is used ONLY for the tax-independent informational lines
   // (subtotal fallback + loyalty redemption) and the tax fallback. It runs at
   // the SERVER tax config so there is no hardcoded 0.10 left on this path.
-  const derived = calculateTotals(props.cart, taxRate, taxInclusive);
+  // ADR-064 — le bon est valorisé selon les réglages fidélité en cache.
+  const derived = calculateTotals(props.cart, taxRate, taxInclusive, readLoyaltyConfig());
 
   // Align the server line breakdown to the non-cancelled cart lines by index —
   // the money-path processes buildOrderPayload's items (cancelled filtered) in
@@ -248,7 +250,7 @@ export function SuccessModal(props: SuccessModalProps) {
       method: paymentMethod,
       // Server-authoritative tax (money-path); falls back to the client
       // estimate at the server config, mirroring buildReceiptPayload.
-      tax_amount: props.taxAmount ?? calculateTotals(props.cart, taxRate, taxInclusive).tax_amount,
+      tax_amount: props.taxAmount ?? calculateTotals(props.cart, taxRate, taxInclusive, readLoyaltyConfig()).tax_amount,
       tax_inclusive: taxInclusive,
       customer_name: customerName ?? null,
       points_earned: pointsEarned !== undefined && pointsEarned > 0 ? pointsEarned : null,

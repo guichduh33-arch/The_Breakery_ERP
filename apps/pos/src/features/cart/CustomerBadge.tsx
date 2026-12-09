@@ -14,24 +14,16 @@
 //     customer keeps a recognizable hue across sessions (matches the green
 //     "B" / blue "T" / blue "W" pattern in ref 50).
 //   - Customer name (Inter semibold, primary text).
-//   - Tier sub-line in tier-specific color, MAJUSCULES + tracking-widest (D5).
-//     Optional points line in mono if > 0.
+//   - Points sub-line (ADR-064 : plus de palier Bronze → Platinum, seul le
+//     solde de points s'affiche, en mono, même à 0).
 //   - Detach (X) on the far right, ghost icon button.
 //
-// Tokens only — no hardcoded hex values. Tier colors map onto:
-//   bronze   → amber-warn  (var(--amber-warn))
-//   silver   → text-secondary
-//   gold     → gold-base
-//   platinum → blue-info   (sits closest to violet in our palette w/o adding a
-//                           new token; documented deviation, fix when palette
-//                           grows).
+// Tokens only — no hardcoded hex values.
 
 import { X } from 'lucide-react';
 import type { JSX } from 'react';
 import { cn } from '@breakery/ui';
 import { formatIdr } from '@breakery/utils';
-import { tierFromLifetime } from '@breakery/domain';
-import type { LoyaltyTier } from '@breakery/domain';
 import { avatarTint } from '@/features/customers/avatarTint';
 import type { CustomerWithCategory } from '@/stores/cartStore';
 
@@ -40,20 +32,6 @@ interface CustomerBadgeProps {
   onDetach: () => void;
 }
 
-const TIER_LABEL: Record<LoyaltyTier, string> = {
-  bronze: 'Bronze',
-  silver: 'Silver',
-  gold: 'Gold',
-  platinum: 'Platinum',
-};
-
-const TIER_TEXT: Record<LoyaltyTier, string> = {
-  bronze: 'text-amber-warn',
-  silver: 'text-text-secondary',
-  gold: 'text-gold',
-  platinum: 'text-blue-info',
-};
-
 function firstInitial(name: string): string {
   const trimmed = name.trim();
   if (trimmed.length === 0) return '?';
@@ -61,7 +39,6 @@ function firstInitial(name: string): string {
 }
 
 export function CustomerBadge({ customer, onDetach }: CustomerBadgeProps): JSX.Element {
-  const tier = tierFromLifetime(customer.lifetime_points);
   const tint = avatarTint(customer.id);
   const initial = firstInitial(customer.name);
 
@@ -87,18 +64,11 @@ export function CustomerBadge({ customer, onDetach }: CustomerBadgeProps): JSX.E
         <p className="text-sm font-semibold text-text-primary truncate">
           {customer.name}
         </p>
-        <p
-          className={cn(
-            'text-xs font-bold uppercase tracking-widest',
-            TIER_TEXT[tier],
-          )}
-        >
-          {TIER_LABEL[tier]}
-          {customer.loyalty_points > 0 && (
-            <span className="ml-2 font-mono text-text-muted normal-case tracking-normal">
-              {customer.loyalty_points.toLocaleString('id-ID')} pts
-            </span>
-          )}
+        <p className="text-xs font-bold uppercase tracking-widest text-gold">
+          Points
+          <span className="ml-2 font-mono text-text-muted normal-case tracking-normal">
+            {customer.loyalty_points.toLocaleString('id-ID')} pts
+          </span>
         </p>
         {/* ADR-013 Lot 4 — solde d'avoir (snapshot search_customers_v4 ;
             optionnel : absent des snapshots persistés pré-v4). */}

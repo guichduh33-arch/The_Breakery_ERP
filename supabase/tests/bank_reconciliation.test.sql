@@ -129,10 +129,11 @@ END $$;
 SELECT ok((SELECT jsonb_array_length(public.bank_reconciliation_catalog_v1()->'bank_accounts')>=2),'eligible bank account catalog available');
 -- Dates ajustées uniquement dans les fixtures pour une suggestion exacte.
 UPDATE public.journal_entries SET entry_date='2096-01-07' WHERE id=(SELECT je_id FROM bank_gl WHERE label='bank9');
-SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_suggestions_v1(rec,0,1)->'items') FROM bank_fixture),
+SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_suggestions_v2(rec,0,1)->'items') FROM bank_fixture),
  1,'unique exact suggestion found before pagination');
-SELECT is((SELECT public.bank_reconciliation_suggestions_v1(rec,0,1)->'items'->0->>'gl_line_id' FROM bank_fixture),
- (SELECT id::text FROM bank_gl WHERE label='bank9'),'exact suggestion exposes journal line ID');
+SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_suggestions_v2(rec,0,100)->'items') x
+ WHERE x->'gl_line_ids'=jsonb_build_array((SELECT id::text FROM bank_gl WHERE label='bank9')) AND x->>'rule'='exact') FROM bank_fixture),
+ 'exact suggestion exposes journal line IDs and its rule');
 SELECT is((SELECT count(*)::int FROM public.bank_reconciliation_matches WHERE reconciliation_id=(SELECT rec FROM bank_fixture)),
  0,'suggestion read persists no match');
 CREATE FUNCTION pg_temp.suggestion_ambiguity() RETURNS boolean LANGUAGE plpgsql AS $$
@@ -141,7 +142,8 @@ DECLARE f record;v jsonb;none_found boolean;BEGIN
  BEGIN
   v:=public.create_manual_je_v2('Duplicate exact candidate fixture','2096-01-07',jsonb_build_array(
    jsonb_build_object('account_id',f.bank,'debit',9,'credit',0),jsonb_build_object('account_id',f.income,'debit',0,'credit',9)),'285741');
-  none_found:=jsonb_array_length(public.bank_reconciliation_suggestions_v1(f.rec,0,1)->'items')=0;
+  none_found:=NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_suggestions_v2(f.rec,0,100)->'items') x
+   WHERE x->'gl_line_ids' ? (SELECT id::text FROM bank_gl WHERE label='bank9'));
   RAISE EXCEPTION 'rollback_fixture' USING ERRCODE='P0099';
  EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;
  END;
@@ -149,12 +151,12 @@ DECLARE f record;v jsonb;none_found boolean;BEGIN
 END $$;
 SELECT ok(pg_temp.suggestion_ambiguity(),'GL ambiguity outside page suppresses unsafe suggestion globally');
 UPDATE public.journal_entries SET status='locked' WHERE id=(SELECT je_id FROM bank_gl WHERE label='bank25');
-SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'gl_lines') x
+SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v4(rec,0,NULL,100)->'gl_lines') x
  WHERE x->>'id'=(SELECT id::text FROM bank_gl WHERE label='bank25')) FROM bank_fixture),'locked posted journals remain effective bank GL sources');
 SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_list_v1(bank,NULL,1)->'items') FROM bank_fixture),1,'list supports bounded keyset page');
 SELECT throws_ok('SELECT public.bank_reconciliation_list_v1(NULL,NULL,101)','22023','invalid_page_size','unbounded list size refused');
-SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_detail_v3(rec,0,NULL,2)->'bank_lines') FROM bank_fixture),2,'bank detail paginates source rows');
-SELECT ok((SELECT public.bank_reconciliation_detail_v3(rec,0,NULL,2)->>'next_bank_after' IS NOT NULL FROM bank_fixture),'bank keyset cursor returned');
+SELECT is((SELECT jsonb_array_length(public.bank_reconciliation_detail_v4(rec,0,NULL,2)->'bank_lines') FROM bank_fixture),2,'bank detail paginates source rows');
+SELECT ok((SELECT public.bank_reconciliation_detail_v4(rec,0,NULL,2)->>'next_bank_after' IS NOT NULL FROM bank_fixture),'bank keyset cursor returned');
 CREATE FUNCTION pg_temp.clearing_has(p_rec uuid,p_target uuid) RETURNS boolean LANGUAGE plpgsql AS $$
 DECLARE page jsonb;cursor_id uuid;
 BEGIN
@@ -262,15 +264,15 @@ UPDATE bank_fixture SET payload=jsonb_build_object('account_id',bank,'period_sta
  'sheet_name','Transactions','file_name','next.csv','rows',jsonb_build_array(jsonb_build_object('source_row',2,
  'date','2096-02-02','amount',7,'description','Prior month transit now banked')));
 UPDATE bank_fixture SET next_rec=(public.bank_reconciliation_import_v2(payload,gen_random_uuid(),true)->>'reconciliation_id')::uuid;
-SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v3(next_rec,0,NULL,100)->'gl_lines') x
+SELECT ok((SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(public.bank_reconciliation_detail_v4(next_rec,0,NULL,100)->'gl_lines') x
  WHERE x->>'id'=(SELECT id::text FROM bank_gl WHERE label='transit7')) FROM bank_fixture),'next reconciliation includes unresolved prior transit by original line ID');
 UPDATE public.journal_entry_lines SET debit=8 WHERE id=(SELECT id FROM bank_gl WHERE label='transit7');
-SELECT is((SELECT public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
+SELECT is((SELECT public.bank_reconciliation_detail_v4(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
  'changed','final detail explicitly identifies live GL drift from frozen snapshot');
-SELECT is((SELECT (public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'balances'->>'gl_closing')::numeric FROM bank_fixture),
+SELECT is((SELECT (public.bank_reconciliation_detail_v4(rec,0,NULL,100)->'balances'->>'gl_closing')::numeric FROM bank_fixture),
  (SELECT opening+140 FROM bank_fixture),'final detail keeps frozen GL balance after later source change');
 UPDATE public.journal_entry_lines SET debit=7 WHERE id=(SELECT id FROM bank_gl WHERE label='transit7');
-SELECT is((SELECT public.bank_reconciliation_detail_v3(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
+SELECT is((SELECT public.bank_reconciliation_detail_v4(rec,0,NULL,100)->'source_integrity'->>'state' FROM bank_fixture),
  'consistent','restored identical source hash is consistent');
 UPDATE public.journal_entry_lines SET debit=8 WHERE id=(SELECT id FROM bank_gl WHERE label='transit7');
 SELECT throws_ok($q$SELECT public.bank_reconciliation_finalize_v5(next_rec,'[]',gen_random_uuid()) FROM bank_fixture$q$,

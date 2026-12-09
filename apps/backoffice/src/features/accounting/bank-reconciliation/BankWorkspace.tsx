@@ -21,9 +21,11 @@ import { BankLinesTable } from './BankLinesTable.js';
 import { BankSuggestions } from './BankSuggestions.js';
 import { BankGroupSuggestions, type GroupPost } from './BankGroupSuggestions.js';
 import { BankRail } from './BankRail.js';
-import { BankBreadcrumb, BankStatus, BANK_LABEL } from './bankUi.js';
+import { BankBreadcrumb, BankStatus, BANK_LABEL, sourceLabel } from './bankUi.js';
+import { BankLedgerGaps } from './BankLedgerGaps.js';
+import type { LineSort } from './lineSort.js';
 import { selectionVerdict } from './groupSuggestions.js';
-import { useBankDetail } from './useBankQueries.js';
+import { useBankDetail, useBankSuggestions } from './useBankQueries.js';
 import { bankMoney, decimalCents, decimalText } from './money.js';
 import { JournalEntryLink } from '../components/JournalEntryLink.js';
 import { useJournalEntryNumbers } from '../hooks/useJournalEntry.js';
@@ -35,6 +37,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
   const [outsideDays,setOutsideDays] = useState(0);
   const query = useBankDetail(reconciliationId,outsideDays);
   const canManage = useAuthStore((s) => s.hasPermission('accounting.bank.manage'));
+  // Même requête (même clé) que le panneau des suggestions : aucune lecture en plus.
+  const suggestionQuery = useBankSuggestions(reconciliationId,canManage && query.data?.pages.at(-1)?.reconciliation.status === 'draft');
   const canValidate = useAuthStore((s) => s.hasPermission('accounting.bank.validate'));
   const canReadLedger = useAuthStore((s) => s.hasPermission('accounting.gl.read'));
   const canPost = useAuthStore((s) => s.hasPermission('accounting.bank.settle') && s.hasPermission('accounting.bank.manage') && s.hasPermission('accounting.je.create_manual'));
@@ -42,6 +46,9 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
   const [glIds,setGlIds] = useState<string[]>([]);
   const [search,setSearch] = useState('');
   const [unmatchedOnly,setUnmatchedOnly] = useState(true);
+  const [bankSort,setBankSort] = useState<LineSort>('date');
+  const [glSort,setGlSort] = useState<LineSort>('date');
+  const [loadingAll,setLoadingAll] = useState(false);
   const [form,setForm] = useState<null | 'import' | 'balances' | 'finalize'>(null);
   const [post,setPost] = useState<GroupPost | null>(null);
   const [unmatch,setUnmatch] = useState<string | null>(null);
@@ -71,10 +78,17 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
   const account = catalog.bank_accounts.find((a) => a.id === rec.account_id);
   const needle = search.toLowerCase();
   const displayBank = bank.filter((line) => (!unmatchedOnly || !line.match_id) && `${line.description} ${line.reference} ${line.transaction_date} ${line.amount}`.toLowerCase().includes(needle));
-  const displayGl = gl.filter((line) => (!unmatchedOnly || !line.match_id) && `${line.description} ${line.entry_number} ${line.entry_date} ${line.amount}`.toLowerCase().includes(needle));
+  const displayGl = gl.filter((line) => (!unmatchedOnly || !line.match_id) && `${line.counterparty ?? ''} ${line.description} ${line.entry_number} ${line.entry_date} ${line.amount}`.toLowerCase().includes(needle));
   const toggle = (setter: typeof setBankIds) => (id: string, checked: boolean) => setter((old) => checked ? [...new Set([...old,id])] : old.filter((entry) => entry !== id));
   const manage = (payload: BankManageSnapshot) => { setForm(null); setUnmatch(null); setAction({ operation: 'bank_manage',payload }); };
   const allLoaded = query.hasNextPage === false && !query.isFetching && !query.isError;
+  // Le tri et les écarts portent sur les lignes chargées : charger tout les rend complets.
+  const loadAll = async () => {
+    setLoadingAll(true);
+    try { let page = await query.fetchNextPage(); while (page.hasNextPage && !page.isError) page = await query.fetchNextPage(); }
+    finally { setLoadingAll(false); }
+  };
+  const statementEnd = bank.reduce((last,line) => line.transaction_date > last ? line.transaction_date : last,'') || rec.period_end;
   const explained = bank.filter((line) => Boolean(line.match_id)).length;
   const openBank = bank.filter((line) => !line.match_id);
   const openAmount = openBank.reduce((sum,line) => sum + decimalCents(line.amount),0n);
@@ -102,7 +116,7 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
     <div className="grid min-w-0 gap-[22px] lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-[22px]">
         {draft && canManage && <BankGroupSuggestions reconciliationId={rec.id} bankLines={bank} glLines={gl} allLoaded={allLoaded} canPost={canPost} busy={!editable} onPost={setPost} />}
-        {canManage && draft && <BankSuggestions reconciliationId={rec.id} onReview={manage} />}
+        {canManage && draft && <BankSuggestions reconciliationId={rec.id} editable={editable} onReview={manage} />}
         <section aria-label="Manual matching" className="space-y-3">
           <div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-medium tracking-tight">Manual matching</h2>
             <Input className="h-9 max-w-xs" aria-label="Filter loaded bank and ledger lines" placeholder="Description, reference, date or amount" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -114,10 +128,12 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
               </Select></label>}
             <span className="text-xs text-text-muted">{allLoaded ? 'All lines loaded.' : 'Filters apply to loaded lines.'}</span></div>
           <div className="grid min-w-0 gap-4 2xl:grid-cols-2">
-            <BankLinesTable title="Bank statement" lines={displayBank.map((l) => ({ id: l.id,date: l.transaction_date,label: l.description,reference: l.reference,amount: l.amount,matchId: l.match_id,reserved: !l.match_id && reserved.has(l.id) }))} selected={bankIds} editable={editable} onToggle={toggle(setBankIds)} onUnmatch={setUnmatch} />
-            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${l.reference_type}`,amount: l.amount,matchId: l.match_id,outsidePeriod: l.outside_period === true,locked: l.match_id !== null && locked.has(l.match_id) }))} selected={glIds} editable={editable} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
+            <BankLinesTable title="Bank statement" lines={displayBank.map((l) => ({ id: l.id,date: l.transaction_date,label: l.description,reference: l.reference,amount: l.amount,matchId: l.match_id,reserved: !l.match_id && reserved.has(l.id) }))} selected={bankIds} editable={editable} sort={bankSort} onSort={setBankSort} onToggle={toggle(setBankIds)} onUnmatch={setUnmatch} />
+            <BankLinesTable title="Bank ledger" lines={displayGl.map((l) => ({ id: l.id,date: l.entry_date,label: l.description,reference: `${l.entry_number} · ${sourceLabel(l.reference_type)}`,amount: l.amount,matchId: l.match_id,outsidePeriod: l.outside_period === true,locked: l.match_id !== null && locked.has(l.match_id),
+              party: l.counterparty ?? null,partyKind: l.counterparty_kind ?? null }))} selected={glIds} editable={editable} sort={glSort} onSort={setGlSort} onToggle={toggle(setGlIds)} onUnmatch={setUnmatch} />
           </div>
-          {query.hasNextPage && <Button variant="secondary" disabled={query.isFetchingNextPage} onClick={() => { void query.fetchNextPage(); }}>{query.isFetchingNextPage ? 'Loading…' : 'Load more statement and ledger lines'}</Button>}
+          {query.hasNextPage && <div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={query.isFetchingNextPage || loadingAll} onClick={() => { void query.fetchNextPage(); }}>{query.isFetchingNextPage && !loadingAll ? 'Loading…' : 'Load more statement and ledger lines'}</Button>
+            <Button variant="secondary" disabled={query.isFetchingNextPage || loadingAll} onClick={() => { void loadAll(); }}>{loadingAll ? 'Loading all lines…' : 'Load all lines'}</Button></div>}
         </section>
         {draft && <div className="bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-strong bg-bg-elevated px-4 py-3 shadow-lg sm:sticky">
           <div className="min-w-0 text-sm"><p className="font-data tabular-nums"><span className={BANK_LABEL}>Bank</span> {selectedBank.length} · {bankMoney(decimalText(bankSum))} <span className="text-text-inert">↔</span> <span className={BANK_LABEL}>Ledger</span> {selectedGl.length} · {bankMoney(decimalText(glSum))}</p>
@@ -130,6 +146,8 @@ export function BankWorkspace({ reconciliationId, catalog, onBack }: { reconcili
               preset: { kind: 'rounding',description: `Rounding on ${selectedGl.map((l) => l.entry_number).slice(0,3).join(', ')}` } })}>Match with rounding {bankMoney(verdict.difference)}</Button>}
             {canManage && <Button variant="secondary" disabled={!editable || verdict.kind !== 'exact' || selectedBank.length > 1000 || selectedGl.length > 1000} onClick={() => manage({ kind: 'match',reconciliationId: rec.id,bankIds: selectedBank.map((l) => l.id).sort(),glIds: selectedGl.map((l) => l.id).sort() })}>Review match</Button>}</div>
         </div>}
+        {draft && <BankLedgerGaps gl={gl} statementEnd={statementEnd} allLoaded={allLoaded}
+          suggested={new Set((suggestionQuery.data?.pages ?? []).flatMap((p) => p.items.flatMap((s) => s.gl_line_ids)))} />}
         <details className="rounded-md border border-border-subtle bg-bg-elevated px-4 py-3"><summary className={`cursor-pointer ${BANK_LABEL}`}>Sources, journal entries and match history</summary><div className="mt-3 space-y-3 text-sm">
           {data.imports.map((i) => <p className="break-all" key={i.id}>{i.file_name} · {i.sheet_name}<br /><span className="font-data text-xs text-text-muted">SHA-256 {i.source_sha256}</span></p>)}
           {data.entries.map((entry) => <p key={entry.id}>{entry.kind} · fee <span className="font-data">{bankMoney(entry.fee_amount)}</span> · {canReadLedger && <Link className={`text-gold underline ${FOCUS_RING}`} to={`/backoffice/accounting/general-ledger?account=${rec.account_id}&start=${rec.period_start}&end=${rec.period_end}`}>View bank ledger</Link>} · <JournalEntryLink entryId={entry.journal_entry_id} entryNumber={entry.journal_entry_id ? entryNumbers.data?.get(entry.journal_entry_id) : undefined} resolveNumber={false} />

@@ -8,7 +8,6 @@ import { Input } from '../primitives/Input.js';
 import { ScrollArea } from '../primitives/ScrollArea.js';
 import { FullScreenModal } from './FullScreenModal.js';
 import { LoyaltyBadge } from './LoyaltyBadge.js';
-import { tierFromLifetime } from '@breakery/domain';
 
 const SR_ONLY = 'absolute -m-px h-px w-px overflow-hidden whitespace-nowrap border-0 p-0';
 
@@ -199,10 +198,7 @@ export function CustomerSearchModal({
                     )}
                   </div>
                   {c.loyalty_points > 0 && (
-                    <LoyaltyBadge
-                      tier={tierFromLifetime(c.lifetime_points)}
-                      points={c.loyalty_points}
-                    />
+                    <LoyaltyBadge points={c.loyalty_points} />
                   )}
                 </button>
               ))}

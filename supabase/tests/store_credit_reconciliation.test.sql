@@ -64,8 +64,10 @@ BEGIN
   v_res := grant_store_credit_v1(v_cust, 100000, 'reconciliation pgTAP grant', v_nonce, NULL);
   PERFORM set_config('scr.grant_bal', v_res->>'balance_after', true);
 
-  -- 2) CONVERSION 1 000 pts -> +10 000.
-  v_res := convert_loyalty_to_store_credit_v2(v_cust, 1000, gen_random_uuid());
+  -- 2) CONVERSION 1 000 pts -> +10 000 (ADR-064 : paquets de 100 points
+  --    valant 1 000 posés ici, pour garder l'arithmétique du rapprochement).
+  UPDATE business_config SET loyalty_points_per_voucher = 100, loyalty_voucher_value = 1000 WHERE id = 1;
+  v_res := convert_loyalty_to_store_credit_v3(v_cust, 1000, gen_random_uuid());
 
   -- 3) VENTE 1 payée intégralement en avoir (-20 000).
   v_res := complete_order_with_payment_v33(

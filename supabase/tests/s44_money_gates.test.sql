@@ -143,19 +143,21 @@ BEGIN
 END $$;
 SELECT ok(current_setting('s44.t11')::boolean, 'T11 forged promo amount rejected');
 
--- T12 : multiplier DB ⇒ points = FLOOR(35000 * 1.05 (silver 600) * 2.0 (cat) / 1000) = 73.
+-- T12 : ADR-064 — points calculés serveur, sans palier ni multiplicateur de
+-- catégorie (client silver 600, catégorie ×2.0 ignorés) :
+-- FLOOR(140000 / 50000) = 2.
 DO $$ DECLARE v_env JSONB; v_oid UUID; v_pts INT;
 BEGIN
   v_env := complete_order_with_payment_v33(
     p_session_id := current_setting('s44.session_id')::uuid, p_order_type := 'take_out',
-    p_items := jsonb_build_array(jsonb_build_object('product_id', current_setting('s44.prod')::uuid, 'quantity', 1, 'unit_price', 35000, 'modifiers', '[]'::jsonb)),
-    p_payment := jsonb_build_object('method','cash','amount',35000,'cash_received',35000,'change_given',0),
+    p_items := jsonb_build_array(jsonb_build_object('product_id', current_setting('s44.prod')::uuid, 'quantity', 4, 'unit_price', 35000, 'modifiers', '[]'::jsonb)),
+    p_payment := jsonb_build_object('method','cash','amount',140000,'cash_received',140000,'change_given',0),
     p_customer_id := current_setting('s44.cust')::uuid);
   v_oid := (v_env->>'order_id')::uuid;
   SELECT loyalty_points_earned INTO v_pts FROM orders WHERE id=v_oid;
-  PERFORM set_config('s44.t12', (v_pts=73 AND (v_env->>'loyalty_points_earned')::numeric=73)::text, true);
+  PERFORM set_config('s44.t12', (v_pts=2 AND (v_env->>'loyalty_points_earned')::numeric=2)::text, true);
 END $$;
-SELECT ok(current_setting('s44.t12')::boolean, 'T12 loyalty multiplier resolved server-side (73 pts)');
+SELECT ok(current_setting('s44.t12')::boolean, 'T12 ADR-064 points resolved server-side, no tier or category multiplier (2 pts)');
 
 SELECT * FROM finish();
 ROLLBACK;

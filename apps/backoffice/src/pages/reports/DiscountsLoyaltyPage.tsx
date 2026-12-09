@@ -15,8 +15,8 @@
 //     table de contrôle anti-abus que le POS promettait sans la montrer.
 //  3. LES POINTS ONT DEUX PRIX, JAMAIS CONFONDUS. Le consenti = le montant
 //     RÉELLEMENT décompté à l'encaissement (orders.loyalty_redemption_amount) ;
-//     le passif PROJETÉ du solde net = points × REDEMPTION_RATE (constante
-//     domain, étiquetée comme projection). L'émission ne coûte rien le jour où
+//     le passif PROJETÉ du solde net = points ÷ points par bon × valeur du bon
+//     (réglages fidélité de l'ADR-064, étiquetés comme projection). L'émission ne coûte rien le jour où
 //     elle a lieu — elle gonfle un passif, la tuile le dit.
 //
 // Frontière : le ROI des promotions (lift, redemptions) vit dans Marketing ›
@@ -25,7 +25,8 @@
 import { useMemo, type JSX } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@breakery/ui';
-import { REDEMPTION_RATE, type CsvColumn } from '@breakery/domain';
+import { DEFAULT_LOYALTY_CONFIG, type CsvColumn } from '@breakery/domain';
+import { useLoyaltySettings } from '@/features/loyalty/hooks/useLoyaltySettings.js';
 import { PanelCard } from '@/components/PanelCard.js';
 import { KpiTile, KPI_NOTE, KPI_NOTE_HERO } from '@/components/kpi/KpiTile.js';
 import { Delta } from '@/components/kpi/Delta.js';
@@ -88,6 +89,9 @@ export default function DiscountsLoyaltyPage(): JSX.Element {
   const { start, end } = period;
 
   const report = useDiscountsLoyalty({ start, end });
+  const loyalty = useLoyaltySettings().data ?? DEFAULT_LOYALTY_CONFIG;
+  // Valeur projetée d'un point : la part d'un bon qu'il représente.
+  const idrPerPoint = loyalty.voucherValue / loyalty.pointsPerVoucher;
   const summary = report.data?.summary;
   const pins    = report.data?.pin_discounts ?? [];
   const promos  = report.data?.by_promotion ?? [];
@@ -176,8 +180,8 @@ export default function DiscountsLoyaltyPage(): JSX.Element {
     {
       key: 'points', label: 'Points issued / burned',
       value: `${formatCount(summary?.points_issued ?? 0)} / ${formatCount(summary?.points_burned ?? 0)}`,
-      // PROJECTION, étiquetée : le solde net valorisé à la constante domain.
-      note:  `net ${netPoints >= 0 ? '+' : '−'}${formatCount(Math.abs(netPoints))} pts · projected liability ${formatIdrCompact(Math.abs(netPoints) * REDEMPTION_RATE)}`,
+      // PROJECTION, étiquetée : le solde net valorisé à la valeur des bons.
+      note:  `net ${netPoints >= 0 ? '+' : '−'}${formatCount(Math.abs(netPoints))} pts · projected liability ${formatIdrCompact(Math.abs(netPoints) * idrPerPoint)}`,
     },
     {
       key: 'pin', label: 'PIN discounts (order)',
@@ -247,8 +251,8 @@ export default function DiscountsLoyaltyPage(): JSX.Element {
         net — the figure is what was given on top), order discounts (PIN-authorized, signed
         below), promotions (descriptions frozen at application time), and points redeemed
         (valued at what was <em>actually</em> deducted at checkout — never points × a constant).
-        Issuing points costs nothing on the day — it grows a liability, projected at
-        Rp&nbsp;{String(REDEMPTION_RATE)}/pt (domain constant). A negotiated B2B price is
+        Issuing points costs nothing on the day — it grows a liability, projected at the
+        voucher rate ({loyalty.pointsPerVoucher}&nbsp;pts = Rp&nbsp;{loyalty.voucherValue.toLocaleString('id-ID')}). A negotiated B2B price is
         pricing, not a discount. Promotion ROI lives in Marketing › Promo ROI — this page is
         the cost side.
       </p>

@@ -22,6 +22,7 @@ import type { CartState } from './cartTypes';
 export type { CartState, CustomerWithCategory, ReopenOrderItem, ReopenOrderPayload } from './cartTypes';
 import { customerPricingPatch } from './cartCustomerPricing';
 import { reconcilePromotions } from './cartPromotions';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 import { guardCartActions, isCartPaymentLocked } from './cartPaymentGuard';
 
 export const useCartStore = create<CartState>()(
@@ -101,17 +102,14 @@ export const useCartStore = create<CartState>()(
           if (removed?.is_promo_gift && removed.promotion_id) {
             const next = new Set(s.dismissedPromotionIds);
             next.add(removed.promotion_id);
-            const nextApplied = s.appliedPromotions.filter(
-              (ap) => ap.promotion_id !== removed.promotion_id,
-            );
-            // ADR-013 D11 — recompute synchrone : `promotionTotal` doit suivre
-            // `appliedPromotions` dans le même set (pas de fenêtre où le total
-            // affiché porte encore la promo retirée, l'éval débouncée arrive
-            // 200ms+RPC plus tard). Même clamp aux items que setAppliedPromotions.
+            const nextApplied = s.appliedPromotions.filter((ap) => ap.promotion_id !== removed.promotion_id);
+            // ADR-013 D11 — recompute synchrone : `promotionTotal` suit `appliedPromotions`
+            // dans le même set (l'éval débouncée arrive 200ms+RPC plus tard). Même clamp
+            // aux items que setAppliedPromotions ; config fidélité lue comme ailleurs (ADR-064).
             const cartAfterRemove = removeItem(s.cart, id);
             const remainingItemsTotal = calculateTotals(
               { items: cartAfterRemove.items, order_type: cartAfterRemove.order_type },
-              0,
+              0, true, readLoyaltyConfig(),
             ).subtotal;
             return {
               cart: {
@@ -255,7 +253,8 @@ export const useCartStore = create<CartState>()(
       setRedeemPoints: (points) =>
         set((s) => ({ cart: domainSetRedeemPoints(s.cart, points) })),
 
-      redemptionAmount: () => pointsToValue(get().cart.loyaltyPointsToRedeem ?? 0),
+      // ADR-064 — valeur en bons, selon les réglages fidélité en cache.
+      redemptionAmount: () => pointsToValue(get().cart.loyaltyPointsToRedeem ?? 0, readLoyaltyConfig()),
 
       canEdit: (lineId) => !isCartPaymentLocked() && !get().lockedItemIds.includes(lineId) && !get().cart.items.find((item) => item.id === lineId)?.is_cancelled,
 

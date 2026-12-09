@@ -1,10 +1,9 @@
 // apps/pos/src/__tests__/category-loyalty.smoke.test.tsx
 /// <reference types="@testing-library/jest-dom" />
 //
-// Smoke tests for cumulative loyalty multiplier: category × tier.
-// Spec §4.4 CC10:
-//   VIP (1.2x) × Bronze (1.0x) = 1.2 → earn = floor(35000 × 1.2 / 1000) = 42
-//   VIP (1.2x) × Gold (1.1x) = 1.32 → earn = floor(35000 × 1.32 / 1000) = 46
+// Smoke tests : la caisse n'envoie aucun multiplicateur de points.
+// ADR-064 — plus de multiplicateur de palier ni de catégorie : le serveur
+// compte 1 point par tranche de montant éligible (pgTAP adr064_loyalty_card).
 //
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
@@ -112,16 +111,6 @@ function wrapper(children: ReactNode) {
 
 describe('Category loyalty multiplier — buildOrderPayload', () => {
   const payment: PaymentInput = { method: 'cash', amount: 35000, cash_received: 35000, change_given: 0 };
-
-  it('VIP Bronze (1.2 × 1.0 = 1.2) → earn = floor(35000 × 1.2 / 1000) = 42', () => {
-    const earn = Math.floor((35000 * 1.2) / 1000);
-    expect(earn).toBe(42);
-  });
-
-  it('VIP Gold (1.2 × 1.1 = 1.32) → earn = floor(35000 × 1.32 / 1000) = 46', () => {
-    const earn = Math.floor((35000 * 1.32) / 1000);
-    expect(earn).toBe(46);
-  });
 
   // S44 P0-C(2) — the multiplier is no longer a client payload field
   // (complete_order_with_payment_v13 resolves it server-side from the customer

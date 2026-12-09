@@ -125,17 +125,19 @@ BEGIN
 END $$;
 SELECT ok(current_setting('s44.t5')::boolean, 'T5 v8 forged promo rejected');
 
--- T6 : v8 multiplier DB ⇒ points = FLOOR(35000 * 1.05 * 2.0 / 1000) = 73 (signature sans p_loyalty_multiplier).
+-- T6 : ADR-064 — points calculés serveur à l'encaissement d'une commande
+-- existante, sans palier ni multiplicateur de catégorie :
+-- FLOOR(105000 / 50000) = 2 (signature sans p_loyalty_multiplier).
 DO $$ DECLARE v_oid UUID; v_env JSONB; v_pts INT;
 BEGIN
-  v_oid := pg_temp._mk_order(current_setting('s44.norm')::uuid, 35000, 1, '#SYM6');
+  v_oid := pg_temp._mk_order(current_setting('s44.norm')::uuid, 35000, 3, '#SYM6');
   v_env := pay_existing_order_v27(p_order_id := v_oid,
-    p_payment := jsonb_build_object('method','cash','amount',35000,'cash_received',35000,'change_given',0),
+    p_payment := jsonb_build_object('method','cash','amount',105000,'cash_received',105000,'change_given',0),
     p_customer_id := current_setting('s44.cust')::uuid, p_idempotency_key := gen_random_uuid());
   SELECT loyalty_points_earned INTO v_pts FROM orders WHERE id=v_oid;
-  PERFORM set_config('s44.t6', (v_pts=73 AND (v_env->>'loyalty_points_earned')::numeric=73)::text, true);
+  PERFORM set_config('s44.t6', (v_pts=2 AND (v_env->>'loyalty_points_earned')::numeric=2)::text, true);
 END $$;
-SELECT ok(current_setting('s44.t6')::boolean, 'T6 v8 loyalty multiplier server-side (73 pts)');
+SELECT ok(current_setting('s44.t6')::boolean, 'T6 ADR-064 points server-side on pay existing, no multiplier (2 pts)');
 
 -- T7 : v8 replay ⇒ enveloppe honnête (idempotent_replay + change_given réel).
 DO $$ DECLARE v_oid UUID; v_key UUID := gen_random_uuid(); v_e1 JSONB; v_e2 JSONB;

@@ -92,7 +92,7 @@ SELECT is((SELECT sum((payload->>'shortfall')::numeric) FROM audit_logs WHERE ac
 SELECT is(pg_temp.vitrine(), 0::numeric, 'W7 la vitrine ne bouge pas');
 
 -- ── Annulation réelle : rendre ce que la commande a pris ───────────────────
-SELECT lives_ok(format($q$SELECT void_order_rpc_v14(%L::uuid, 'adr058 void fixture', %L::uuid,
+SELECT lives_ok(format($q$SELECT void_order_rpc_v15(%L::uuid, 'adr058 void fixture', %L::uuid,
     '00000000-0000-0000-0000-000000000001'::uuid, gen_random_uuid(), 'pos', %L::uuid)$q$,
   (SELECT o1 FROM _s), (SELECT prof FROM _s), (SELECT sess FROM _s)), 'V1 annulation par la RPC publiée');
 SELECT is(pg_temp.reserve_sold(), 0::numeric, 'V2 la réserve récupère la seule pièce prise');
@@ -104,7 +104,7 @@ UPDATE display_delight_reserve SET quantity_in=2 WHERE business_day=current_date
 UPDATE _s SET o2=pg_temp.fire(del, 20000, 1);
 SELECT pg_temp.pay((SELECT o2 FROM _s), 20000, false);
 SELECT is(pg_temp.reserve_sold(), 1::numeric, 'F1 vente Delight payée sur la réserve');
-SELECT lives_ok(format($q$SELECT refund_order_rpc_v15(p_order_id := %L::uuid,
+SELECT lives_ok(format($q$SELECT refund_order_rpc_v16(p_order_id := %L::uuid,
     p_lines := (SELECT jsonb_agg(jsonb_build_object('order_item_id', id, 'qty', quantity)) FROM order_items WHERE order_id=%L::uuid),
     p_tenders := jsonb_build_array(jsonb_build_object('method','cash','amount',20000)),
     p_reason := 'adr058 refund fixture', p_authorized_by := %L::uuid, p_idempotency_key := gen_random_uuid(),

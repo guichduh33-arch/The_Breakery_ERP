@@ -6,7 +6,7 @@
 //    servis, et la carte par levier referme dessus ;
 //  · CHAQUE REMISE PIN EST SIGNÉE — motif + autorisateur en clair ;
 //  · LES POINTS ONT DEUX PRIX — le consenti vient du montant réellement
-//    décompté, le passif PROJETÉ est valorisé à REDEMPTION_RATE (domain) et
+//    décompté, le passif PROJETÉ est valorisé à la valeur du bon (ADR-064) et
 //    étiqueté comme projection ;
 //  · LA DESCRIPTION DE PROMO EST LE SNAPSHOT — lisible même promo supprimée.
 
@@ -14,10 +14,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { REDEMPTION_RATE } from '@breakery/domain';
+import { DEFAULT_LOYALTY_CONFIG } from '@breakery/domain';
 
 // Fixture qui se recoupe : consenti = 15k + 50k + 30k + 20k = 115k ;
-// net points = 300 − 2000 = −1700 → passif projeté 17k (à Rp 10/pt).
+// net points = 300 − 2000 = −1700 → passif projeté 5,1 M (bons par défaut :
+// 10 pts = 30 000 IDR, soit 3 000 IDR le point ; la lecture des réglages
+// n'est pas servie par le mock, la page retombe sur l'ADR).
 const REPORT_DATA = {
   period:      { start: '2026-06-01', end: '2026-06-30' },
   period_prev: { start: '2026-05-02', end: '2026-05-31' },
@@ -141,15 +143,15 @@ describe('DiscountsLoyaltyPage smoke', () => {
     expect(within(band).getByTestId('kpi-top-lever')).toHaveTextContent('Order discounts (PIN)');
   });
 
-  it('labels the points liability as a PROJECTION at the domain constant', async () => {
+  it('labels the points liability as a PROJECTION at the voucher rate', async () => {
     renderPage();
     await screen.findByTestId('kpi-points');
     const tile = screen.getByTestId('kpi-points');
-    // net = 300 − 2000 = −1700 → 1700 × REDEMPTION_RATE = 17k, dit "projected".
+    // net = 300 − 2000 = −1700 → 1700 × 3 000 = 5,1 M, dit "projected".
     expect(tile).toHaveTextContent('300 / 2.000');
     expect(tile).toHaveTextContent(/projected liability/i);
-    expect(tile).toHaveTextContent(/17 rb/);
-    expect(REDEMPTION_RATE).toBe(10);
+    expect(tile).toHaveTextContent(/5,1 jt/);
+    expect(DEFAULT_LOYALTY_CONFIG.voucherValue / DEFAULT_LOYALTY_CONFIG.pointsPerVoucher).toBe(3_000);
   });
 
   it('states the four-lever reserve and the Promo ROI boundary', async () => {

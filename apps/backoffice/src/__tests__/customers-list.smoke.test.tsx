@@ -102,21 +102,24 @@ describe('CustomersListPage', () => {
     expect(crumbs).toHaveTextContent('Customers');
   });
 
-  it('restores tier, sort, page size and search from the URL', () => {
-    renderPage('/backoffice/customers?q=bali&tier=gold&sort=spend&size=100');
+  it('restores sort, page size and search from the URL', () => {
+    renderPage('/backoffice/customers?q=bali&sort=spend&size=100');
     expect(screen.getByLabelText('Search customers')).toHaveValue('bali');
-    expect(screen.getByLabelText('Loyalty tier')).toHaveValue('gold');
     expect(screen.getByLabelText('Sort')).toHaveValue('spend');
-    fireEvent.change(screen.getByLabelText('Loyalty tier'), { target: { value: 'silver' } });
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'points' } });
     const search = screen.getByTestId('location').textContent ?? '';
-    expect(search).toContain('tier=silver');
-    expect(search).toContain('sort=spend');
+    expect(search).toContain('sort=points');
     expect(search).toContain('q=bali');
+  });
+
+  // ADR-064 — les paliers sont supprimés : plus de filtre de palier.
+  it('offers no loyalty tier filter', () => {
+    renderPage('/backoffice/customers?tier=gold');
+    expect(screen.queryByLabelText('Loyalty tier')).not.toBeInTheDocument();
   });
 
   it('ignores unknown URL values instead of filtering on them', () => {
     renderPage('/backoffice/customers?tier=diamond&sort=oops&category=not-a-uuid&page=-3&size=7');
-    expect(screen.getByLabelText('Loyalty tier')).toHaveValue('all');
     expect(screen.getByLabelText('Sort')).toHaveValue('last_visit');
     expect(screen.getByLabelText('Category')).toHaveValue('');
   });
