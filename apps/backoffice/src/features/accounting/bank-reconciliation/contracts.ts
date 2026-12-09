@@ -10,7 +10,10 @@ export interface BankReconciliation {
 }
 export interface BankLine { id: string; ordinal: number; transaction_date: string; amount: string; description: string; reference: string; match_id: string | null }
 /** `outside_period` (ADR-053) : ligne datée hors du relevé, affichée par la fenêtre ou déjà reliée ici. */
-export interface GlLine { id: string; entry_date: string; entry_number: string; amount: string; description: string; reference_type: string; match_id: string | null; account_code: string; outside_period?: boolean }
+/** `counterparty` : client, fournisseur ou bénéficiaire résolu depuis la source de l'écriture ; null sans tiers ou dans un relevé figé. */
+export type CounterpartyKind = 'customer' | 'supplier' | 'payee';
+export interface GlLine { id: string; entry_date: string; entry_number: string; amount: string; description: string; reference_type: string; match_id: string | null; account_code: string; outside_period?: boolean;
+  counterparty?: string | null; counterparty_kind?: CounterpartyKind | null }
 export interface BankMatch { id: string; bank_line_ids: string[]; gl_line_ids: string[]; amount: string; removed_at: string | null; removal_reason: string }
 export interface BankEntry {
   id: string; kind: string; journal_entry_id: string; fee_amount: string; bank_line_ids: string[];
@@ -25,7 +28,9 @@ export interface BankDetail {
   source_integrity: { state: string; recorded_gl_closing: string | null; current_gl_closing: string | null } | null;
   next_bank_after: number | null; next_gl_after: string | null; match_history_truncated: boolean;
 }
-export interface BankSuggestion { bank_line_id: string; gl_line_id: string; bank_date: string; bank_amount: string; bank_description: string; entry_number: string; gl_description: string }
+/** Règles d'ADR-061 bornées au relevé : même jour, date décalée (≤ 5 jours), paiements groupés d'un fournisseur. */
+export type SuggestionRule = 'exact' | 'date_shift' | 'grouped';
+export interface BankSuggestion { bank_line_id: string; gl_line_ids: string[]; bank_date: string; bank_amount: string; bank_description: string; label: string; rule: SuggestionRule }
 export const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid bank response. Refresh before continuing.');
   return value as Record<string, unknown>;
@@ -60,7 +65,8 @@ export function parseGlLine(value: unknown, matches: BankMatch[] = []): GlLine {
   const lineAmount = v.amount == null ? decimalText(decimalCents(v.debit) - decimalCents(v.credit)) : amount(v.amount);
   return { id: lineId, entry_date: string(v.entry_date), entry_number: string(v.entry_number), amount: lineAmount,
     description: optionalText(v.description), reference_type: optionalText(v.reference_type), account_code: optionalText(v.account_code),
-    outside_period: v.outside_period === true,
+    outside_period: v.outside_period === true, counterparty: v.counterparty == null ? null : string(v.counterparty),
+    counterparty_kind: v.counterparty_kind === 'customer' || v.counterparty_kind === 'supplier' || v.counterparty_kind === 'payee' ? v.counterparty_kind : null,
     match_id: v.match_id == null ? matches.find((m) => !m.removed_at && m.gl_line_ids.includes(lineId))?.id ?? null : id(v.match_id) };
 }
 export function parseDetail(value: unknown): BankDetail {
@@ -94,6 +100,9 @@ export function parseClearingDay(value: unknown): ClearingDay {
 }
 export function parseSuggestions(value: unknown): { items: BankSuggestion[]; next_after: number | null } {
   const v = record(value); return { items: rows(v.items).map((entry) => {
-    const s = record(entry); return { bank_line_id: id(s.bank_line_id), gl_line_id: id(s.gl_line_id), bank_date: string(s.bank_date), bank_amount: amount(s.bank_amount), bank_description: string(s.bank_description), entry_number: string(s.entry_number), gl_description: optionalText(s.gl_description) };
+    const s = record(entry);
+    if (s.rule !== 'exact' && s.rule !== 'date_shift' && s.rule !== 'grouped') throw new Error('Invalid suggestion rule.');
+    const glIds = rows(s.gl_line_ids).map(id); if (glIds.length === 0) throw new Error('Empty bank suggestion.');
+    return { bank_line_id: id(s.bank_line_id), gl_line_ids: glIds, bank_date: string(s.bank_date), bank_amount: amount(s.bank_amount), bank_description: string(s.bank_description), label: optionalText(s.label), rule: s.rule };
   }), next_after: cursor(v.next_after) };
 }

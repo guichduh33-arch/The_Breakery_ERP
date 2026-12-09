@@ -25,7 +25,7 @@ describe('bank RPC boundary',() => {
       matches: [],imports: [],entries: [],balances: { bank_opening: null,bank_closing: null,gl_opening: 0,gl_closing: 0,bank_total: 0 },
       next_bank_after: null,next_gl_after: null,match_history_truncated: false },error: null });
     const detail = await readBankDetail(rec,0,null,31);
-    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_detail_v3',{ p_reconciliation_id: rec,p_bank_after: 0,p_limit: 100,p_outside_days: 31 });
+    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_detail_v4',{ p_reconciliation_id: rec,p_bank_after: 0,p_limit: 100,p_outside_days: 31 });
     expect(detail.gl_lines[0]).toMatchObject({ entry_date: '2026-11-04',outside_period: true });
   });
   it('posts only the requested fees and passes PIN as an RPC argument, outside the durable payload',async () => {
