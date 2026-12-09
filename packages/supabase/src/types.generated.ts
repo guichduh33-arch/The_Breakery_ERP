@@ -1505,6 +1505,9 @@ export type Database = {
           kot_copies_kitchen: number
           kot_copies_waiter: number
           logo_url: string | null
+          loyalty_points_per_voucher: number
+          loyalty_tranche_amount: number
+          loyalty_voucher_value: number
           name: string
           npwp: string | null
           offline_payments_enabled: boolean
@@ -1552,6 +1555,9 @@ export type Database = {
           kot_copies_kitchen?: number
           kot_copies_waiter?: number
           logo_url?: string | null
+          loyalty_points_per_voucher?: number
+          loyalty_tranche_amount?: number
+          loyalty_voucher_value?: number
           name?: string
           npwp?: string | null
           offline_payments_enabled?: boolean
@@ -1599,6 +1605,9 @@ export type Database = {
           kot_copies_kitchen?: number
           kot_copies_waiter?: number
           logo_url?: string | null
+          loyalty_points_per_voucher?: number
+          loyalty_tranche_amount?: number
+          loyalty_voucher_value?: number
           name?: string
           npwp?: string | null
           offline_payments_enabled?: boolean
@@ -9303,6 +9312,14 @@ export type Database = {
         Args: { p_copies: number }
         Returns: undefined
       }
+      set_loyalty_settings_v1: {
+        Args: {
+          p_points_per_voucher: number
+          p_tranche_amount: number
+          p_voucher_value: number
+        }
+        Returns: Json
+      }
       set_opname_count_v3: {
         Args: {
           p_count_item_id: string
@@ -9638,6 +9655,19 @@ export type Database = {
         Returns: boolean
       }
       _kitchen_profile_v1: { Args: never; Returns: string }
+      _loyalty_eligible_amount_v1: {
+        Args: { p_order_id: string }
+        Returns: number
+      }
+      _loyalty_points_for_order_v1: {
+        Args: { p_order_id: string }
+        Returns: number
+      }
+      _loyalty_points_per_voucher_v1: { Args: never; Returns: number }
+      _loyalty_redemption_value_v1: {
+        Args: { p_points: number }
+        Returns: number
+      }
       _next_b2b_invoice_number_v1: { Args: never; Returns: string }
       _notif_substitute: {
         Args: { p_source: string; p_vars: Json }
@@ -10287,7 +10317,7 @@ export type Database = {
         Args: { p_product_id: string; p_target_flour_qty: number }
         Returns: Json
       }
-      convert_loyalty_to_store_credit_v2: {
+      convert_loyalty_to_store_credit_v3: {
         Args: {
           p_customer_id: string
           p_idempotency_key: string

@@ -52,6 +52,10 @@ BEGIN
     INSERT INTO pos_sessions (opened_by, opening_cash, status) VALUES (v_prof, 0, 'open') RETURNING id INTO v_sess;
   END IF;
 
+  -- ADR-064 : paquets de 100 points valant 1 000 (1 000 pts = 10 000), pour
+  -- garder l'arithmétique du pipeline de totaux que ce fichier vérifie.
+  UPDATE business_config SET loyalty_points_per_voucher = 100, loyalty_voucher_value = 1000 WHERE id = 1;
+
   -- Isoler l'évaluation promo : désactiver tout autre promo pour la tx.
   UPDATE promotions SET is_active = false WHERE is_active = true;
   INSERT INTO promotions (name, slug, type, scope, discount_value, is_active)
