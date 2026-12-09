@@ -100,8 +100,8 @@ SELECT ok(pg_get_functiondef('stock_private.pay_existing_order_v24'::regproc) LI
   'R18 le paiement de commande existante transmet le drapeau de rejeu');
 
 -- ── Annulation / remboursement ─────────────────────────────────────────────
-SELECT ok(pg_get_functiondef('public.void_order_rpc_v14'::regproc) LIKE '%combo display restore%'
-      AND pg_get_functiondef('public.refund_order_rpc_v15'::regproc) LIKE '%combo display restore%',
+SELECT ok(pg_get_functiondef('public.void_order_rpc_v15'::regproc) LIKE '%combo display restore%'
+      AND pg_get_functiondef('public.refund_order_rpc_v16'::regproc) LIKE '%combo display restore%',
   'R19 void/refund restituent les composants sous le motif reconnu');
 SELECT ok(NOT EXISTS (SELECT 1 FROM display_day_closings WHERE business_day >= current_date), 'R20 précondition : jour non compté');
 SELECT lives_ok(format($q$SELECT _restore_sale_stock_v1(%L::uuid, 1, %L::uuid, %L::uuid, 'Order voided — combo display restore', 'sale_void', 'orders')$q$,

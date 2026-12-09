@@ -1,6 +1,7 @@
 import { attachCustomer, detachCustomer, calculateTotals, type CartItem } from '@breakery/domain';
 import type { CartState, CustomerWithCategory } from './cartTypes';
 import { reconcilePromotions } from './cartPromotions';
+import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
 
 export type CustomerPricingSnapshot = Pick<CartState,
  'cart'|'attachedCustomer'|'lockedItemIds'|'printedItemIds'|'pickedUpOrderId'|'offlineOrder'|'orderSnapshotVersion'>;
@@ -34,6 +35,6 @@ export function customerPricingPatch(state: CartState,expected: CustomerPricingS
  // Les anciennes conditions promotionnelles ne voyagent pas vers le nouveau client.
  const {patch}=reconcilePromotions({...state,cart},[]);
  const result={...patch,attachedCustomer:customer};
- calculateTotals(result.cart??cart,0);
+ calculateTotals(result.cart??cart,0,true,readLoyaltyConfig());
  return result;
 }

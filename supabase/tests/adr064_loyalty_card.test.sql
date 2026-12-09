@@ -226,7 +226,7 @@ BEGIN
       WHERE je.reference_type = 'sale' AND je.reference_id = v_oid));
 
   -- ── Annulation : rend le bon, reprend le gain ────────────────────────────
-  PERFORM void_order_rpc_v14(v_oid, 'ADR064 void', v_profile, v_actor, gen_random_uuid(), 'pos', v_shift);
+  PERFORM void_order_rpc_v15(v_oid, 'ADR064 void', v_profile, v_actor, gen_random_uuid(), 'pos', v_shift);
   INSERT INTO adr064_checks(name, passed) VALUES ('void restores the 10 redeemed points and takes back the earned one',
     (SELECT loyalty_points = 25 FROM customers WHERE id = v_cust));
 
@@ -238,7 +238,7 @@ BEGIN
     p_idempotency_key := gen_random_uuid(), p_customer_id := v_cust);
   v_oid := (v_env->>'order_id')::uuid;
   SELECT id INTO STRICT v_item FROM order_items WHERE order_id = v_oid;
-  PERFORM refund_order_rpc_v15(p_order_id := v_oid,
+  PERFORM refund_order_rpc_v16(p_order_id := v_oid,
     p_lines := jsonb_build_array(jsonb_build_object('order_item_id', v_item, 'qty', 3)),
     p_tenders := jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 150000)),
     p_reason := 'ADR064 refund', p_authorized_by := v_profile, p_idempotency_key := gen_random_uuid(),

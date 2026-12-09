@@ -10,9 +10,15 @@
 // JAMAIS d'autre donnée client que le PRÉNOM du client rattaché et ses chiffres
 // de fidélité. Le nom complet et le téléphone restent sur la caisse.
 
-/** Bornes du numéro saisi (chiffres seuls, préfixe 0/62 compris). */
+/**
+ * Bornes du numéro NATIONAL (après retrait du préfixe 0062 / 62 / 0) : les
+ * mêmes que `find_customers_by_phone` côté serveur. « 08123456 » n'a que
+ * 7 chiffres nationaux : refusé ici plutôt qu'envoyé pour rien.
+ */
 export const PHONE_MIN_DIGITS = 8;
 export const PHONE_MAX_DIGITS = 15;
+/** Longueur saisie maximale : le plus long préfixe (0062) + le numéro national. */
+export const PHONE_INPUT_MAX_DIGITS = PHONE_MAX_DIGITS + 4;
 /** Un identifiant de requête reste court : il ne transporte rien d'autre. */
 const REQUEST_ID_MAX = 64;
 
@@ -23,8 +29,12 @@ export interface CustomerPhoneSubmitMessage {
   phone: string;
 }
 
-/** États que l'écran client affiche au client. */
-export type PhoneEntryStatus = 'looking_up' | 'confirm_on_till' | 'not_found' | 'attached' | 'cancelled';
+/**
+ * États que l'écran client affiche au client. Choix de méthode de l'ADR-064 :
+ * l'écran donne la MÊME réponse que le numéro soit connu ou non
+ * (`see_cashier`) ; seule la caisse sait si un client a été trouvé.
+ */
+export type PhoneEntryStatus = 'looking_up' | 'see_cashier' | 'attached' | 'cancelled';
 
 /** Caisse → écran client : où en est la demande. */
 export interface CustomerPhoneStatusMessage {
@@ -35,11 +45,36 @@ export interface CustomerPhoneStatusMessage {
   firstName?: string;
 }
 
-const STATUSES: readonly PhoneEntryStatus[] = ['looking_up', 'confirm_on_till', 'not_found', 'attached', 'cancelled'];
+const STATUSES: readonly PhoneEntryStatus[] = ['looking_up', 'see_cashier', 'attached', 'cancelled'];
 
-/** Un numéro saisi est-il recevable ? (chiffres seuls, bornes incluses) */
+/**
+ * Numéro national indonésien : chiffres seuls, puis préfixe international
+ * « 00 » retiré, puis « 62 » ou « 0 » retiré. Miroir exact de
+ * `public._phone_national_digits_v2` (SQL) : changer l'un impose l'autre.
+ */
+export function phoneNationalDigits(phone: string | null | undefined): string {
+  let d = (phone ?? '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('62')) return d.slice(2);
+  if (d.startsWith('0')) return d.slice(1);
+  return d;
+}
+
+/** Pourquoi un numéro saisi est refusé (`null` = recevable). */
+export type PhoneInputProblem = 'not_digits' | 'too_short' | 'too_long';
+
+export function phoneInputProblem(phone: string): PhoneInputProblem | null {
+  if (!/^\d+$/.test(phone)) return 'not_digits';
+  if (phone.length > PHONE_INPUT_MAX_DIGITS) return 'too_long';
+  const national = phoneNationalDigits(phone).length;
+  if (national < PHONE_MIN_DIGITS) return 'too_short';
+  if (national > PHONE_MAX_DIGITS) return 'too_long';
+  return null;
+}
+
+/** Un numéro saisi est-il recevable ? Chiffres seuls, bornes sur le numéro national. */
 export function isValidPhoneInput(phone: string): boolean {
-  return /^\d+$/.test(phone) && phone.length >= PHONE_MIN_DIGITS && phone.length <= PHONE_MAX_DIGITS;
+  return phoneInputProblem(phone) === null;
 }
 
 /**

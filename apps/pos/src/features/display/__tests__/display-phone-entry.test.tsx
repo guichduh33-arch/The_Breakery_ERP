@@ -3,7 +3,7 @@
 /// <reference types="@testing-library/jest-dom" />
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DisplayPhoneEntry, PHONE_ENTRY_IDLE_MS } from '../components/DisplayPhoneEntry';
+import { DisplayPhoneEntry, PHONE_ENTRY_IDLE_MS, PHONE_REPLY_TIMEOUT_MS } from '../components/DisplayPhoneEntry';
 import type { CustomerPhoneStatusMessage } from '../phoneEntry';
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -30,7 +30,22 @@ describe('DisplayPhoneEntry', () => {
     expect(screen.getByTestId('display-phone-status')).toHaveTextContent('Sending your number to the cashier…');
   });
 
-  it('shows the statuses of its own request only, and offers Try again after not_found', () => {
+  it('rejects a number with fewer than 8 national digits with a clear message', () => {
+    render(<DisplayPhoneEntry customer={null} phoneStatus={null} submitPhone={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('display-phone-cta'));
+    typeDigits('08123456');
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    expect(screen.getByTestId('display-phone-hint')).toHaveTextContent('Number too short — enter at least 8 digits after the 0.');
+    typeDigits('7');
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    typeDigits('0062812345');
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    typeDigits('67');
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
+  });
+
+  it('shows the statuses of its own request only, the same neutral answer found or not, and Try again', () => {
     const submitPhone = vi.fn().mockReturnValue('r1');
     const status = (s: CustomerPhoneStatusMessage['status'], requestId = 'r1'): CustomerPhoneStatusMessage =>
       ({ type: 'customer_phone_status', requestId, status: s });
@@ -39,16 +54,27 @@ describe('DisplayPhoneEntry', () => {
     typeDigits('081234567890');
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
-    rerender(<DisplayPhoneEntry customer={null} phoneStatus={status('confirm_on_till', 'other')} submitPhone={submitPhone} />);
+    rerender(<DisplayPhoneEntry customer={null} phoneStatus={status('see_cashier', 'other')} submitPhone={submitPhone} />);
     expect(screen.getByTestId('display-phone-status')).toHaveAttribute('data-status', 'sent');
     rerender(<DisplayPhoneEntry customer={null} phoneStatus={status('looking_up')} submitPhone={submitPhone} />);
     expect(screen.getByTestId('display-phone-status')).toHaveTextContent('Looking up your number…');
-    rerender(<DisplayPhoneEntry customer={null} phoneStatus={status('confirm_on_till')} submitPhone={submitPhone} />);
-    expect(screen.getByTestId('display-phone-status')).toHaveTextContent('Please confirm your name with the cashier.');
-    rerender(<DisplayPhoneEntry customer={null} phoneStatus={status('not_found')} submitPhone={submitPhone} />);
-    expect(screen.getByTestId('display-phone-status')).toHaveTextContent('We could not find this number');
+    rerender(<DisplayPhoneEntry customer={null} phoneStatus={status('see_cashier')} submitPhone={submitPhone} />);
+    expect(screen.getByTestId('display-phone-status')).toHaveTextContent('Please check with the cashier.');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(screen.getByTestId('display-phone-digits')).toHaveTextContent('08…');
+  });
+
+  it('a silent till (cashier off the sale screen) ends the wait after 8 s with the neutral message', () => {
+    render(<DisplayPhoneEntry customer={null} phoneStatus={null} submitPhone={vi.fn().mockReturnValue('r1')} />);
+    fireEvent.click(screen.getByTestId('display-phone-cta'));
+    typeDigits('081234567890');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    act(() => { vi.advanceTimersByTime(PHONE_REPLY_TIMEOUT_MS - 1); });
+    expect(screen.getByTestId('display-phone-status')).toHaveTextContent('Sending your number to the cashier…');
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.getByTestId('display-phone-status')).toHaveTextContent('Please check with the cashier.');
+    expect(screen.getByTestId('display-phone-status')).toHaveAttribute('data-status', 'timed_out');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   it('auto-closes after 30 s without a touch', () => {

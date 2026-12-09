@@ -118,7 +118,7 @@ serve(withPermissionErrors(async (req) => {
 
   // service_role admin client — the only role allowed to EXECUTE the RPC.
   const admin = getAdminClient();
-  const { data, error } = await admin.rpc('void_order_rpc_v14', {
+  const { data, error } = await admin.rpc('void_order_rpc_v15', {
     p_order_id:            body.order_id,
     p_reason:              body.reason,
     p_authorized_by:       mgr.manager_profile_id,

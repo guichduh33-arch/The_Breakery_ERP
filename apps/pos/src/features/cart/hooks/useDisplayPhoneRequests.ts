@@ -1,7 +1,7 @@
 // apps/pos/src/features/cart/hooks/useDisplayPhoneRequests.ts
 //
 // ADR-064 décision 6 — côté CAISSE : reçoit le numéro tapé par le client sur
-// l'écran client local, cherche le numéro EXACT (find_customers_by_phone_v1,
+// l'écran client local, cherche le numéro EXACT (find_customers_by_phone_v2,
 // session du caissier) et expose la demande au caissier, qui confirme le nom
 // avant de rattacher. Jamais de rattachement sans le geste du caissier.
 //
@@ -85,7 +85,8 @@ export function useDisplayPhoneRequests(options: DisplayPhoneRequestsOptions): D
         if (requestRef.current?.requestId !== submit.requestId) return;
         const matches = rows.slice(0, 5);
         update({ ...current, state: matches.length > 0 ? 'matches' : 'not_found', matches });
-        reply(submit.requestId, matches.length > 0 ? 'confirm_on_till' : 'not_found');
+        // ADR-064 : même statut trouvé ou non — l'écran client ne doit rien révéler.
+        reply(submit.requestId, 'see_cashier');
       }).catch(() => {
         if (requestRef.current?.requestId !== submit.requestId) return;
         update({ ...current, state: 'error' });
@@ -140,8 +141,8 @@ export function useDisplayPhoneRequests(options: DisplayPhoneRequestsOptions): D
   const handOffToCreate = useCallback((): string | null => {
     const current = requestRef.current;
     if (!current) return null;
-    // Le client attend que le caissier crée sa carte : même statut que la confirmation.
-    reply(current.requestId, 'confirm_on_till');
+    // Le client attend que le caissier crée sa carte : même statut neutre.
+    reply(current.requestId, 'see_cashier');
     update(null);
     return current.phone;
   }, [reply, update]);

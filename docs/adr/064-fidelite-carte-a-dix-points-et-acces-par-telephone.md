@@ -73,6 +73,21 @@ décisions de Mamat.
 - **Le rattachement par téléphone ne marche que sur l'écran client ouvert par
   la caisse** sur le même poste. Il passe par le même canal que l'affichage du
   panier.
+- **L'écran client donne la même réponse** que le numéro soit connu ou non :
+  il renvoie vers le caissier. Seule la caisse sait si un client a été trouvé.
+- **Une commande payée avant la mise en service ne touche plus aux points**
+  quand elle est remboursée ou annulée. Ses points ont été remis à 0 : les
+  reprendre bloquerait le remboursement, et rendre ses points de l'ancienne
+  règle les ferait valoir 300 fois plus. L'argent rendu reste exact.
+- **Une remise de catégorie client se reconnaît au prix** : une ligne vendue
+  sous son prix public, hors combo, est tenue pour remisée. Si le prix public
+  monte entre la prise de commande et le paiement, la ligne ne donne pas de
+  point.
+- **Les fonctions privées de paiement sont modifiées sur place**, sans
+  nouveau numéro de version, comme pour l'ADR-058. Leurs noms publics et leurs
+  appelants ne changent pas. Chaque modification est vérifiée par empreinte
+  avant et après. Ce choix s'écarte de la lettre de la règle de version
+  d'`AGENTS.md`, qui ne prévoit pas d'exception pour une fonction privée.
 
 ## Conséquences
 
@@ -84,3 +99,5 @@ décisions de Mamat.
 - Tant qu'aucun combo n'est marqué Morning Delight, l'exclusion de la
   décision 2 ne retire rien.
 - Les clients qui avaient des points les perdent.
+- Le multiplicateur de points d'une catégorie client ne sert plus : le
+  back-office ne le propose plus.

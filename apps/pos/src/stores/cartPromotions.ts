@@ -44,7 +44,7 @@ export function reconcilePromotions(state: CartState,next: AppliedPromotion[],pr
   addedGifts.push({name:gift.name,promotion_id:promotionId});
  }
  // ADR-013 D11 : pipeline du domaine, puis clamp existant du rachat de points.
- const itemsTotal=calculateTotals({items:nextItems,order_type:state.cart.order_type},0).subtotal;
+ const itemsTotal=calculateTotals({items:nextItems,order_type:state.cart.order_type},0,true,readLoyaltyConfig()).subtotal;
  const promoTotal=Math.min(next.reduce((sum,ap)=>sum+ap.amount,0),itemsTotal);
  const currentPoints=state.cart.loyaltyPointsToRedeem??0;
  // ADR-064 — le rachat reste en bons entiers : plafond = bons que couvre le reste dû.

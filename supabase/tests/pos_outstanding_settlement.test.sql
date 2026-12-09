@@ -106,7 +106,7 @@ DO $shift$ DECLARE v_shift uuid; BEGIN
  PERFORM set_config('out.refund_shift',v_shift::text,true);
  PERFORM set_config('out.void_key',gen_random_uuid()::text,true);
 END $shift$;
-SELECT public.void_order_rpc_v14(current_setting('out.order')::uuid,'Outstanding reversal fixture',
+SELECT public.void_order_rpc_v15(current_setting('out.order')::uuid,'Outstanding reversal fixture',
  current_setting('out.actor')::uuid,
  (SELECT auth_user_id FROM user_profiles WHERE id=current_setting('out.actor')::uuid),current_setting('out.void_key')::uuid,
  'pos',current_setting('out.refund_shift')::uuid);
@@ -140,7 +140,7 @@ SELECT public.settle_pos_outstanding_v2(current_setting('out.small')::uuid,'cash
 INSERT INTO outstanding_results SELECT throws_ok(format('SELECT public.settle_pos_outstanding_v2(%L,''cash'',10,%L,%L,0)',
  current_setting('out.small'),gen_random_uuid(),current_setting('out.small_shift')),'23514','outstanding_balance_changed_refresh','stale second tab cannot collect again');
 SELECT public.settle_pos_outstanding_v2(current_setting('out.small')::uuid,'cash',190,gen_random_uuid(),current_setting('out.small_shift')::uuid,10);
-SELECT public.refund_order_rpc_v15(
+SELECT public.refund_order_rpc_v16(
  p_order_id:=current_setting('out.small')::uuid,
  p_lines:=(SELECT jsonb_build_array(jsonb_build_object('order_item_id',id,'qty',1)) FROM order_items WHERE order_id=current_setting('out.small')::uuid),
  p_tenders:='[{"method":"cash","amount":100}]',p_reason:='Partial outstanding refund fixture',

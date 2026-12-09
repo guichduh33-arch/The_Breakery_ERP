@@ -3,22 +3,29 @@
 // ADR-064 décision 6 — côté ÉCRAN CLIENT LOCAL. Deux états :
 //   * aucun client rattaché : une grande cible « Earn points » ouvre un pavé
 //     numérique plein écran ; le numéro part à la caisse, qui répond par des
-//     statuts (looking_up, confirm_on_till, not_found, attached, cancelled) ;
+//     statuts (looking_up, see_cashier, attached, cancelled). Trouvé ou non,
+//     l'écran affiche la même réponse neutre (see_cashier) : seule la caisse sait ;
 //   * client rattaché : « Hi <prénom> », les points que ce ticket donnera et le
 //     montant qui manque pour le point suivant — chiffres calculés par la caisse.
 // L'écran reste muet : il n'interroge rien, ne connaît que le prénom.
 // Le pavé se ferme seul après 30 s sans geste, et disparaît avec le panier
-// (le composant n'est monté que quand le panier a des lignes).
+// (le composant n'est monté que quand le panier a des lignes). Sans réponse de
+// la caisse en 8 s (caissier hors de l'écran de vente), le même message neutre
+// remplace l'attente.
 
 import { useCallback, useEffect, useState, type JSX } from 'react';
 import { Currency, FullScreenModal, Numpad, cn } from '@breakery/ui';
 import type { DisplayLoyalty } from '../hooks/useCartBroadcast';
-import { isValidPhoneInput, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, type CustomerPhoneStatusMessage } from '../phoneEntry';
+import { PHONE_INPUT_MAX_DIGITS, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, phoneInputProblem, type CustomerPhoneStatusMessage } from '../phoneEntry';
 
 /** Fermeture automatique du pavé sans geste du client. */
 export const PHONE_ENTRY_IDLE_MS = 30_000;
 /** Durée du message de bienvenue avant de rendre l'écran au panier. */
 const ATTACHED_CLOSE_MS = 2_500;
+/** Attente maximale d'une réponse de la caisse avant le message neutre. */
+export const PHONE_REPLY_TIMEOUT_MS = 8_000;
+/** Réponse neutre : identique que le numéro soit connu, inconnu ou sans réponse. */
+const SEE_CASHIER_TEXT = 'Please check with the cashier.';
 
 export interface DisplayPhoneEntryProps {
   customer: { name: string; loyalty: DisplayLoyalty | null } | null;
@@ -55,15 +62,21 @@ function LoyaltyGreeting({ name, loyalty }: { name: string; loyalty: DisplayLoya
   );
 }
 
-function statusText(status: CustomerPhoneStatusMessage | null): string {
+function statusText(status: CustomerPhoneStatusMessage | null, timedOut: boolean): string {
   switch (status?.status) {
-    case undefined: return 'Sending your number to the cashier…';
-    case 'looking_up': return 'Looking up your number…';
-    case 'confirm_on_till': return 'Please confirm your name with the cashier.';
-    case 'not_found': return 'We could not find this number. Ask the cashier to create your loyalty card.';
+    case undefined: return timedOut ? SEE_CASHIER_TEXT : 'Sending your number to the cashier…';
+    case 'looking_up': return timedOut ? SEE_CASHIER_TEXT : 'Looking up your number…';
+    case 'see_cashier': return SEE_CASHIER_TEXT;
     case 'attached': return status.firstName ? `Welcome, ${status.firstName}!` : 'Welcome!';
     case 'cancelled': return 'Your number was not attached. Ask the cashier for help.';
   }
+}
+
+function inputHint(digits: string): string {
+  const problem = digits === '' ? null : phoneInputProblem(digits);
+  if (problem === 'too_short') return `Number too short — enter at least ${PHONE_MIN_DIGITS} digits after the 0.`;
+  if (problem === 'too_long') return 'Number too long — check the digits.';
+  return `${PHONE_MIN_DIGITS} to ${PHONE_MAX_DIGITS} digits after the 0 — only the cashier sees your details.`;
 }
 
 function PhoneKeypadOverlay({ phoneStatus, submitPhone, onClose }: {
@@ -73,8 +86,18 @@ function PhoneKeypadOverlay({ phoneStatus, submitPhone, onClose }: {
 }): JSX.Element {
   const [digits, setDigits] = useState('');
   const [requestId, setRequestId] = useState<string | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
   const status = requestId !== null && phoneStatus?.requestId === requestId ? phoneStatus : null;
-  const settled = status?.status === 'not_found' || status?.status === 'cancelled';
+  const waiting = requestId !== null && (status === null || status.status === 'looking_up');
+  const settled = status?.status === 'see_cashier' || status?.status === 'cancelled' || (waiting && timedOut);
+
+  // Caisse muette (caissier hors de l'écran de vente) : l'attente ne dure pas.
+  useEffect(() => {
+    setTimedOut(false);
+    if (requestId === null) return;
+    const timer = setTimeout(() => setTimedOut(true), PHONE_REPLY_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [requestId]);
 
   // Inactivité : chaque frappe ou nouveau statut relance le délai.
   useEffect(() => {
@@ -88,7 +111,7 @@ function PhoneKeypadOverlay({ phoneStatus, submitPhone, onClose }: {
     return () => clearTimeout(timer);
   }, [status?.status, onClose]);
 
-  const valid = isValidPhoneInput(digits);
+  const valid = phoneInputProblem(digits) === null;
   return (
     <FullScreenModal open onOpenChange={(next) => { if (!next) onClose(); }} accessibleTitle="Enter your phone number"
       className="grid place-items-center p-8">
@@ -102,10 +125,10 @@ function PhoneKeypadOverlay({ phoneStatus, submitPhone, onClose }: {
               aria-live="polite">
               {digits || <span className="text-text-muted">08…</span>}
             </p>
-            <p className="text-center text-lg text-text-secondary">
-              {PHONE_MIN_DIGITS} to {PHONE_MAX_DIGITS} digits — only the cashier sees your details.
+            <p className="text-center text-lg text-text-secondary" data-testid="display-phone-hint">
+              {inputHint(digits)}
             </p>
-            <Numpad value={digits} onChange={setDigits} maxLength={PHONE_MAX_DIGITS} />
+            <Numpad value={digits} onChange={setDigits} maxLength={PHONE_INPUT_MAX_DIGITS} />
             <div className="grid grid-cols-2 gap-4">
               <button type="button" className={SECONDARY} onClick={onClose}>Cancel</button>
               <button type="button" className={PRIMARY} disabled={!valid}
@@ -117,8 +140,8 @@ function PhoneKeypadOverlay({ phoneStatus, submitPhone, onClose }: {
         ) : (
           <>
             <p role="status" className="text-center text-3xl text-text-primary" data-testid="display-phone-status"
-              data-status={status?.status ?? 'sent'}>
-              {statusText(status)}
+              data-status={status?.status ?? (timedOut ? 'timed_out' : 'sent')}>
+              {statusText(status, timedOut)}
             </p>
             <div className={cn('grid gap-4', settled ? 'grid-cols-2' : 'grid-cols-1')}>
               {settled && (

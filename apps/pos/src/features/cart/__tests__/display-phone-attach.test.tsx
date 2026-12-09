@@ -48,33 +48,34 @@ describe('useDisplayPhoneRequests', () => {
     const findFn = vi.fn().mockResolvedValue([]);
     const { result } = renderHook(() => useDisplayPhoneRequests({ findFn, attachFn: vi.fn() }));
     const d = displaySide();
-    act(() => { d.submit('1234'); d.submit('+6281234567890'); d.raw({ type: 'customer_phone_submit', phone: '081234567890' }); });
+    act(() => { d.submit('1234'); d.submit('08123456'); d.submit('+6281234567890'); d.raw({ type: 'customer_phone_submit', phone: '081234567890' }); });
     await Promise.resolve();
     expect(findFn).not.toHaveBeenCalled();
     expect(d.received).toHaveLength(0);
     expect(result.current.request).toBeNull();
   });
 
-  it('0 match → not_found, the cashier can hand off to quick-create with the phone', async () => {
+  it('0 match → not_found on the till, the SAME neutral see_cashier on the display; hand-off to quick-create', async () => {
     const { result } = renderHook(() => useDisplayPhoneRequests({ findFn: vi.fn().mockResolvedValue([]), attachFn: vi.fn() }));
     const d = displaySide();
     act(() => d.submit('081234567890'));
     await waitFor(() => expect(result.current.request?.state).toBe('not_found'));
-    expect(statuses(d.received)).toEqual(['looking_up', 'not_found']);
+    expect(statuses(d.received)).toEqual(['looking_up', 'see_cashier']);
     let phone: string | null = null;
     act(() => { phone = result.current.handOffToCreate(); });
     expect(phone).toBe('081234567890');
     expect(result.current.request).toBeNull();
+    expect(statuses(d.received)).toEqual(['looking_up', 'see_cashier', 'see_cashier']);
   });
 
-  it('1 match → confirm_on_till, no attach until the cashier taps, then attached with first name only', async () => {
+  it('1 match → see_cashier (same as no match), no attach until the cashier taps, then attached with first name only', async () => {
     const attachFn = vi.fn().mockResolvedValue(true);
     const { result } = renderHook(() => useDisplayPhoneRequests({ findFn: vi.fn().mockResolvedValue([dewi]), attachFn }));
     const d = displaySide();
     act(() => d.submit('081234567890'));
     await waitFor(() => expect(result.current.request?.state).toBe('matches'));
     expect(attachFn).not.toHaveBeenCalled();
-    expect(statuses(d.received)).toEqual(['looking_up', 'confirm_on_till']);
+    expect(statuses(d.received)).toEqual(['looking_up', 'see_cashier']);
     await act(async () => { await result.current.attach(dewi); });
     expect(attachFn).toHaveBeenCalledWith(dewi);
     expect(d.received.at(-1)).toEqual({ type: 'customer_phone_status', requestId: 'r1', status: 'attached', firstName: 'Dewi' });

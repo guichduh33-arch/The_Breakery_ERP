@@ -49,6 +49,6 @@ describe('local customer display', () => {
     expect(id).not.toBeNull();
     await act(async () => { await Promise.resolve(); });
     expect(findFn).toHaveBeenCalledWith('081234567890');
-    expect(receiver.result.current.phoneStatus).toMatchObject({ requestId: id, status: 'not_found' });
+    expect(receiver.result.current.phoneStatus).toMatchObject({ requestId: id, status: 'see_cashier' });
   });
 });

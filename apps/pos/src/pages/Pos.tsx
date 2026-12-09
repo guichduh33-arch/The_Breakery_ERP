@@ -154,7 +154,7 @@ export default function PosPage() {
 
   // ADR-064 décision 6 — numéro exact tapé sur l'écran client (même forme de ligne que v4).
   async function findCustomersByPhone(phone: string): Promise<CustomerWithCategory[]> {
-    const { data, error } = await supabase.rpc('find_customers_by_phone_v1', { p_phone: phone });
+    const { data, error } = await supabase.rpc('find_customers_by_phone_v2', { p_phone: phone });
     if (error) throw new Error('Customer lookup unavailable — try again');
     return (data ?? []).map((row) => ({
       ...row,
