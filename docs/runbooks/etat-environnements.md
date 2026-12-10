@@ -26,6 +26,35 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 10 décembre 2026, 19 h 10 — affectation des pièces de combo aux groupes (PR #852) en production côté base, et vente « Morning Delight » de 12 h 57 saisie après coup
+
+Relevé du 10 décembre 2026, de 18 h 40 à 19 h 10, UTC+8, boutique fermée
+(dernière session close à 18 h 33). Base de production seulement ; aucune
+Edge Function, aucun back-office, aucun paquet caisse, aucune APK. Observé
+directement, sauf les lignes rapportées par GitHub.
+
+Motif : la caisse refusait tout « Morning Delight »
+(`combo_group_violation: group "choice 1" allows at most 1 option(s), got 4`,
+cinq refus entre 12 h 57 et 13 h 32 dans les journaux de `process-payment`).
+Le correctif était fusionné (#852) mais pas appliqué en production. Demande de
+Mamat : corriger, puis saisir la vente refusée (option retenue : saisie datée du
+jour, sur la session d'origine).
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur la PR #852 | `ci.yml` run `48482088798` et `pgtap-pr.yml` run `48482088855` verts, `pgtap-exclusive`, `pgtap` et `db-gate` compris | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | `_combo_groups_assignable_v1` absente ; `_resolve_combo_price_v1` à l'ancienne boucle. Corps live de `BEGIN` à la fin de la boucle des composants égal au fichier de `master` (`md5`, sans CR) : seule la boucle finale change | — |
+| Migration | Texte du fichier `20261210000001_combo_group_assignment`, sans ses commentaires hors corps de fonction (taille d'appel), appliqué sous `20261210185347` (`combo_group_assignment`). Après : un panier de quatre pièces prises dans des groupes partagés est pricé 60 000 IDR au lieu d'être refusé (lecture seule, sans vente) | Aucune vente caisse faite pour vérifier |
+| Vente saisie après coup | Preuve de l'encaissement : session ouverte à 12 h 56, QRIS compté 180 000 IDR pour 120 000 IDR enregistrés. Pièces données par Mamat : 2 Chocolatine Almond, 1 Danish Raisin, 1 Cruffin. Saisie par `complete_order_with_payment_v33`, au nom du caissier de la session, dans une seule transaction qui rouvre puis referme la session sans toucher ses totaux de clôture figés. Résultat : commande `P10122026079`, 60 000 IDR, QRIS, datée 12 h 57 ; écriture du 10 décembre (1115 au débit, 2110 et 4100 au crédit) ; quatre sorties de la réserve Delight du jour et du stock. QRIS de la session : 180 000 IDR. Audit `order.late_entry` | Totaux de clôture de la session inchangés par conception (120 000 IDR QRIS) : l'écart de cette session s'explique par cette commande |
+| Pertes du soir | Les pièces vendues étaient comptées en perte « expired » par la clôture vitrine de 18 h 20. Déclarations encore en attente corrigées avant approbation : Chocolatine Almond 5 → 3, Danish Raisin 4 → 3, Cruffin rejetée avec motif. Réserve du 10 décembre : vendu 2/1/1, expiré 3/3/0 | L'approbation des autres pertes reste un geste de Mamat |
+
+### Constat laissé ouvert au 10 décembre 2026, 19 h 10
+
+- Comptage du soir : plusieurs pièces de réserve sont comptées en vitrine
+  alors que la réserve du jour les déclare expirées (mini choco almond +4,
+  Chocolatine Almond +3, Danish Raisin +3). Cause non établie ; à vérifier avec
+  l'équipe avant d'en tirer une règle.
+
 ## Complément du 10 décembre 2026, 0 h 20 — fidélité (ADR-064, PR #844), rapprochement bancaire automatique (PR #843) et retrait B2B qui déduit la vitrine (ADR-065, PR #845) en production côté base, Edge Functions et back-office `5474ba89` ; caisse non installée
 
 Relevé du 9 décembre 2026, 23 h 05, au 10 décembre, 0 h 20, UTC+8, boutique
