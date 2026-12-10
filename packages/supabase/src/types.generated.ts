@@ -9701,6 +9701,10 @@ export type Database = {
         Returns: Json
       }
       _cleanup: { Args: never; Returns: boolean }
+      _combo_groups_assignable_v1: {
+        Args: { p_combo_product_id: string; p_pieces: string[] }
+        Returns: boolean
+      }
       _contract_on: { Args: { "": string }; Returns: unknown }
       _controls_attach_explanations_v1: {
         Args: { p_day: string; p_findings: Json }
