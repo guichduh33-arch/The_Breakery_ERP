@@ -11,7 +11,9 @@ maximale de présence, que l'ADR-004 exclut. L'ADR-004 reste la règle du stock
 général. **Remplacé partiellement par l'ADR-059 pour le Croffle**, qui sort
 de la vitrine et de la réserve Delight. **Remplacé partiellement par
 l'ADR-063** pour la définition du « dernier shift du jour » : celui qui ferme
-à 17 h ou plus tard.
+à 17 h ou plus tard. **Remplacé partiellement par
+l'[ADR-067](067-production-saisie-apres-le-comptage-hors-vitrine.md)** le
+2026-12-10 : une production saisie sur un jour déjà compté ne va pas en vitrine.
 
 ## Contexte
 
