@@ -26,6 +26,24 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 10 décembre 2026, 22 h 31 — production saisie après le comptage hors vitrine (ADR-067, PR #854) en production côté base
+
+Relevé du 10 décembre 2026, UTC+8. Base de production seulement ; aucune Edge
+Function, aucun back-office, aucun paquet caisse, aucune APK. Observé
+directement, sauf la ligne rapportée par GitHub.
+
+Motif : le 9 décembre, une production de Cruffin oubliée le matin a été saisie
+à 18 h 51, après le comptage de 18 h 14. La vitrine a reçu deux fois les mêmes
+5 pièces ; le comptage du 10 a déclaré un faux manque de 4 (déclaration
+« Sedang di cari », en attente).
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur la PR #854 | `ci.yml` et `pgtap-pr.yml` verts au SHA `a8a713e3`, fusion `ff0cbce7` | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | Corps live du helper `stock_private` de la famille `feed_display_from_production` : `md5` `9d203dde…`, identique à dev avant application | — |
+| Migration | Texte du fichier `20261210000002_production_feed_after_display_count`, appliqué à 22 h 31 sous le nom `production_feed_after_display_count`. Après : `md5` `441a6a6d…`, identique à dev ; droits inchangés (EXECUTE à `postgres` seul) | Aucune production saisie en production pour vérifier ; le premier cas réel laissera une trace `display.production_feed_skipped` |
+| Déclarations du 10 décembre | Cruffin : « Sedang di cari » (4) et « sisa kemarin malam » (1) toujours en attente, toutes deux à rejeter (les 4 pièces sont dans la réserve du 11 ; la pièce Delight a été vendue) | Geste de Mamat dans la revue des déclarations |
+
 ## Complément du 10 décembre 2026, 19 h 10 — affectation des pièces de combo aux groupes (PR #852) en production côté base, et vente « Morning Delight » de 12 h 57 saisie après coup
 
 Relevé du 10 décembre 2026, de 18 h 40 à 19 h 10, UTC+8, boutique fermée
