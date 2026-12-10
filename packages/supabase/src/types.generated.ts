@@ -9702,14 +9702,7 @@ export type Database = {
       }
       _cleanup: { Args: never; Returns: boolean }
       _combo_groups_assignable_v1: {
-        Args: {
-          p_counts: number[]
-          p_group_ids: string[]
-          p_max: number[]
-          p_min: number[]
-          p_pieces: string[]
-          p_pos: number
-        }
+        Args: { p_combo_product_id: string; p_pieces: string[] }
         Returns: boolean
       }
       _contract_on: { Args: { "": string }; Returns: unknown }

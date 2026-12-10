@@ -15,7 +15,14 @@
 -- chaque pièce à un groupe dont elle est une option, telle que chaque groupe
 -- reçoive entre min_select et max_select pièces. Pour des groupes disjoints,
 -- l'affectation est unique et le verdict est identique à l'ancien contrôle.
--- Seuls les combos à options partagées entre groupes changent de verdict.
+-- Seuls les combos à options partagées entre groupes changent de verdict, et
+-- dans les deux sens : un panier où une même pièce « remplissait » plusieurs
+-- groupes à la fois (ex. une seule viennoiserie pour un combo de quatre) était
+-- accepté et devient refusé. Relevé en production le 2026-12-10 : deux combos
+-- seulement partagent des options, « Morning Delight » (quatre groupes 1/1)
+-- et « Morning Delight 5 » (1/3 et 1/2) ; sous leur configuration actuelle,
+-- l'ancien contrôle refusait tout panier complet et n'acceptait que ces
+-- paniers incomplets. Le refus nouveau est le comportement voulu.
 --
 -- Hors périmètre, inchangé : la surcharge d'une pièce reste lue sur la
 -- première option trouvée (LIMIT 1), comme avant. Les combos à options
@@ -23,25 +30,39 @@
 --
 -- Remplacement EN PLACE de `_resolve_combo_price_v1` : helper interne
 -- (préfixe `_`, EXECUTE réservé à postgres et service_role, aucun appel
--- applicatif direct). Précédent du dépôt : `_record_sale_stock_v1`. Même
+-- applicatif direct). Précédents du dépôt : `_record_sale_stock_v1`, et cette
+-- même fonction (20260730000002, 20260731000001, ADR-017). Même
 -- signature, même type de retour, mêmes codes d'erreur ; les sept appelants
 -- (paiement caisse, envoi comptoir, tablette, prix de ligne) ne changent pas.
 -- Corps repris du `pg_get_functiondef` live (md5 identique dev/prod le
 -- 2026-12-10) ; seule la boucle finale de contrôle des groupes change.
 
 -- ---------------------------------------------------------------------------
--- Recherche d'une affectation (retour arrière borné).
--- p_pieces : produits choisis, dans l'ordre du panier (doublons permis).
--- p_pos    : rang de la prochaine pièce à affecter (1-based).
--- p_counts : pièces déjà affectées à chaque groupe, aligné sur p_group_ids.
+-- Recherche d'une affectation, par programmation dynamique sur les comptes.
+--
+-- Un état est le vecteur des pièces déjà affectées à chaque groupe. On part
+-- du vecteur nul ; chaque pièce, dans l'ordre du panier, fait passer chaque
+-- état à tous ses successeurs (un groupe dont la pièce est option et qui n'a
+-- pas atteint son maximum). Les états identiques sont fusionnés et ceux dont
+-- le déficit des minima dépasse les pièces restantes sont écartés. La
+-- sélection est valide si un état final atteint tous les minima.
+--
+-- Coût borné : au plus `c_max_pieces` pièces et au plus `c_max_states` états
+-- par étape ; au-delà, le helper répond faux et l'appelant refuse
+-- (combo_group_violation). Les combos réels comptent au plus cinq pièces
+-- (relevé production du 2026-12-10) : Morning Delight, quatre groupes 1/1,
+-- n'a jamais plus de seize états. Aucune récursion ; les options sont
+-- chargées une seule fois.
+--
+-- Une version antérieure non publiée de ce helper (signature à six
+-- tableaux, appliquée sur la base de dev seulement le 2026-12-10) est
+-- retirée ici.
 -- ---------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public._combo_groups_assignable_v1(uuid[], int, uuid[], int[], int[], int[]);
+
 CREATE OR REPLACE FUNCTION public._combo_groups_assignable_v1(
-  p_pieces    uuid[],
-  p_pos       int,
-  p_group_ids uuid[],
-  p_min       int[],
-  p_max       int[],
-  p_counts    int[]
+  p_combo_product_id uuid,
+  p_pieces           uuid[]
 )
   RETURNS boolean
   LANGUAGE plpgsql
@@ -49,38 +70,81 @@ CREATE OR REPLACE FUNCTION public._combo_groups_assignable_v1(
   SET search_path TO 'public', 'pg_temp'
 AS $function$
 DECLARE
-  v_n         int := COALESCE(array_length(p_pieces, 1), 0);
-  v_g         int := COALESCE(array_length(p_group_ids, 1), 0);
-  v_deficit   int := 0;
-  v_i         int;
-  v_next      int[];
+  c_max_pieces CONSTANT int := 32;
+  c_max_states CONSTANT int := 2000;
+  v_n          int := COALESCE(array_length(p_pieces, 1), 0);
+  v_g          int;
+  v_mins       int[];
+  v_maxs       int[];
+  v_opts       jsonb;
+  v_states     text[];
+  v_next       text[];
+  v_state      text;
+  v_counts     int[];
+  v_cand       int[];
+  v_deficit    int;
+  v_pos        int;
+  v_i          int;
+  v_j          int;
 BEGIN
-  -- Élagage : les groupes encore sous leur minimum doivent pouvoir être
-  -- remplis par les pièces restantes.
-  FOR v_i IN 1..v_g LOOP
-    v_deficit := v_deficit + GREATEST(p_min[v_i] - p_counts[v_i], 0);
-  END LOOP;
-  IF v_deficit > v_n - p_pos + 1 THEN
+  IF v_n > c_max_pieces THEN
     RETURN false;
   END IF;
 
-  IF p_pos > v_n THEN
-    RETURN v_deficit = 0;
+  -- Groupes dans un ordre stable, avec leurs options.
+  SELECT COALESCE(array_agg(g.min_select ORDER BY g.sort_order, g.id), '{}'),
+         COALESCE(array_agg(g.max_select ORDER BY g.sort_order, g.id), '{}'),
+         COALESCE(jsonb_agg(
+           (SELECT COALESCE(jsonb_agg(DISTINCT o.component_product_id::text), '[]'::jsonb)
+              FROM combo_group_options o WHERE o.group_id = g.id)
+           ORDER BY g.sort_order, g.id), '[]'::jsonb)
+    INTO v_mins, v_maxs, v_opts
+    FROM combo_groups g
+   WHERE g.combo_product_id = p_combo_product_id;
+
+  v_g := COALESCE(array_length(v_mins, 1), 0);
+  IF v_g = 0 THEN
+    RETURN v_n = 0;
   END IF;
 
-  FOR v_i IN 1..v_g LOOP
-    IF p_counts[v_i] < p_max[v_i]
-       AND EXISTS (
-         SELECT 1 FROM combo_group_options cgo
-          WHERE cgo.group_id = p_group_ids[v_i]
-            AND cgo.component_product_id = p_pieces[p_pos])
-    THEN
-      v_next := p_counts;
-      v_next[v_i] := v_next[v_i] + 1;
-      IF public._combo_groups_assignable_v1(
-           p_pieces, p_pos + 1, p_group_ids, p_min, p_max, v_next) THEN
-        RETURN true;
-      END IF;
+  v_states := ARRAY[array_to_string(array_fill(0, ARRAY[v_g]), ',')];
+
+  FOR v_pos IN 1..v_n LOOP
+    v_next := '{}';
+    FOREACH v_state IN ARRAY v_states LOOP
+      v_counts := string_to_array(v_state, ',')::int[];
+      FOR v_i IN 1..v_g LOOP
+        IF v_counts[v_i] < v_maxs[v_i]
+           AND (v_opts -> (v_i - 1)) ? p_pieces[v_pos]::text
+        THEN
+          v_cand := v_counts;
+          v_cand[v_i] := v_cand[v_i] + 1;
+          v_deficit := 0;
+          FOR v_j IN 1..v_g LOOP
+            v_deficit := v_deficit + GREATEST(v_mins[v_j] - v_cand[v_j], 0);
+          END LOOP;
+          IF v_deficit <= v_n - v_pos THEN
+            v_next := v_next || array_to_string(v_cand, ',');
+          END IF;
+        END IF;
+      END LOOP;
+    END LOOP;
+
+    SELECT COALESCE(array_agg(DISTINCT s), '{}') INTO v_states FROM unnest(v_next) AS s;
+    IF cardinality(v_states) = 0 OR cardinality(v_states) > c_max_states THEN
+      RETURN false;
+    END IF;
+  END LOOP;
+
+  -- État final : tous les minima atteints.
+  FOREACH v_state IN ARRAY v_states LOOP
+    v_counts := string_to_array(v_state, ',')::int[];
+    v_deficit := 0;
+    FOR v_j IN 1..v_g LOOP
+      v_deficit := v_deficit + GREATEST(v_mins[v_j] - v_counts[v_j], 0);
+    END LOOP;
+    IF v_deficit = 0 THEN
+      RETURN true;
     END IF;
   END LOOP;
 
@@ -88,14 +152,14 @@ BEGIN
 END;
 $function$;
 
-REVOKE EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid[], int, uuid[], int[], int[], int[]) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid[], int, uuid[], int[], int[], int[]) FROM anon;
-REVOKE EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid[], int, uuid[], int[], int[], int[]) FROM authenticated;
-GRANT EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid[], int, uuid[], int[], int[], int[]) TO service_role;
+REVOKE EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid, uuid[]) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid, uuid[]) FROM anon;
+REVOKE EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid, uuid[]) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public._combo_groups_assignable_v1(uuid, uuid[]) TO service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
-COMMENT ON FUNCTION public._combo_groups_assignable_v1(uuid[], int, uuid[], int[], int[], int[]) IS
-  'Interne : vrai s''il existe une affectation de chaque pièce de combo à un groupe dont elle est une option, chaque groupe entre min_select et max_select.';
+COMMENT ON FUNCTION public._combo_groups_assignable_v1(uuid, uuid[]) IS
+  'Interne : vrai s''il existe une affectation de chaque pièce de combo à un groupe dont elle est une option, chaque groupe entre min_select et max_select. Coût borné (32 pièces, 2 000 états par étape).';
 
 -- ---------------------------------------------------------------------------
 -- _resolve_combo_price_v1 : corps live, boucle finale remplacée.
@@ -122,7 +186,6 @@ DECLARE
   v_group_names     TEXT[];
   v_mins            INT[];
   v_maxs            INT[];
-  v_zero            INT[];
   v_n               INT;
   v_i               INT;
 BEGIN
@@ -252,13 +315,7 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  v_zero := array_fill(0, ARRAY[GREATEST(v_n, 1)]);
-  IF v_n = 0 THEN
-    v_zero := '{}';
-  END IF;
-
-  IF NOT public._combo_groups_assignable_v1(
-           v_selected_ids, 1, v_group_ids, v_mins, v_maxs, v_zero) THEN
+  IF NOT public._combo_groups_assignable_v1(p_combo_product_id, v_selected_ids) THEN
     -- Message : un groupe qu'aucune pièce ne peut servir est nommé, comme
     -- avant ; sinon le refus porte sur la sélection entière.
     FOR v_i IN 1..v_n LOOP
@@ -280,3 +337,9 @@ BEGIN
   RETURN v_total;
 END;
 $function$;
+
+-- Droits réaffirmés (CREATE OR REPLACE les conserve ; trio du dépôt).
+REVOKE EXECUTE ON FUNCTION public._resolve_combo_price_v1(uuid, jsonb) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public._resolve_combo_price_v1(uuid, jsonb) FROM anon;
+REVOKE EXECUTE ON FUNCTION public._resolve_combo_price_v1(uuid, jsonb) FROM authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
