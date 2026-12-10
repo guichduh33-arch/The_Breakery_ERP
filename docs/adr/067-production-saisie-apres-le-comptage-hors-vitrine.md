@@ -36,6 +36,10 @@ Conséquence acceptée par Mamat : une vraie cuisson du soir, faite pour le
 lendemain et saisie après le comptage, n'entre pas en vitrine. Le comptage du
 lendemain soir en montre l'écart.
 
+Cas inchangé : une production versée en vitrine avant le comptage, puis annulée
+après, retire toujours de la vitrine ce qu'elle y avait versé. Le comptage
+suivant règle l'écart éventuel.
+
 ## Choix de méthode
 
 Choix techniques de l'agent, pris dans le mandat ; ils ne sont pas des
