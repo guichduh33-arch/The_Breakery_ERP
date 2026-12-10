@@ -571,6 +571,10 @@ Le dernier shift du jour est celui qui ferme à 17 h ou plus tard, heure de la
 boutique ; un shift fermé plus tôt ne demande pas le comptage
 ([ADR-063](adr/063-dernier-shift-du-jour-apres-17h.md), décision de Mamat du
 2026-12-09).
+Une production saisie alors que le jour a déjà un comptage de vitrine ne va pas
+en vitrine ; elle garde son effet sur le stock général, et le comptage suivant
+règle la vitrine ([ADR-067](adr/067-production-saisie-apres-le-comptage-hors-vitrine.md),
+décision de Mamat du 2026-12-10).
 **À LIVRER** — La règle ci-dessus.
 
 **RÈGLE** — Le Croffle n'est pas un produit de vitrine. Chaque Croffle vendu,
