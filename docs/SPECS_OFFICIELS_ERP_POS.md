@@ -575,6 +575,11 @@ Une production saisie alors que le jour a déjà un comptage de vitrine ne va pa
 en vitrine ; elle garde son effet sur le stock général, et le comptage suivant
 règle la vitrine ([ADR-067](adr/067-production-saisie-apres-le-comptage-hors-vitrine.md),
 décision de Mamat du 2026-12-10).
+Le comptage du soir ne déclare plus de perte pour un produit jeté le soir ni pour
+un produit à durée maximale : l'équipe déclare ce qu'elle jette. Seule la réserve
+Delight non vendue le lendemain reste déclarée en perte par le comptage
+([ADR-068](adr/068-comptage-sans-perte-automatique-sauf-reserve-delight.md),
+décision de Mamat du 2026-12-11).
 **À LIVRER** — La règle ci-dessus.
 
 **RÈGLE** — Le Croffle n'est pas un produit de vitrine. Chaque Croffle vendu,

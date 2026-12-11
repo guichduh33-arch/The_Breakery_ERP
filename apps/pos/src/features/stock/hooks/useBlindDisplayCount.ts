@@ -7,9 +7,10 @@
 //   détenteur de `display.count`, seulement les produits qui attendent une
 //   remarque et leurs pièces manquantes (`remarks_due`). Un autre caissier peut
 //   donc reprendre les remarques.
-// - Envoi : `submit_display_day_closing_v3` (reste compté par produit, aucune
+// - Envoi : `submit_display_day_closing_v4` (reste compté par produit, aucune
 //   perte saisie). La réponse rend, APRÈS l'envoi seulement, les pièces
-//   manquantes et les pertes de règle.
+//   manquantes. Depuis l'ADR-068, le comptage ne crée plus de perte de règle :
+//   seule la réserve Delight expire automatiquement.
 // - Remarques : `submit_display_count_remarks_v1` (motif de la liste fermée et
 //   note d'au moins 3 caractères, une fois par produit dû).
 //
@@ -124,7 +125,7 @@ export function useBlindDisplayCount(businessDay: string) {
     retry: false,
     mutationFn: async (items: BlindCountItem[]): Promise<CountSubmitResult> => {
       const payload = { day: businessDay, items };
-      const { data, error } = await supabase.rpc('submit_display_day_closing_v3', { p_business_day: businessDay,
+      const { data, error } = await supabase.rpc('submit_display_day_closing_v4', { p_business_day: businessDay,
         p_items: items as unknown as Json, p_idempotency_key: keyFor(payload) });
       if (error) {
         if (/display_day_already_submitted|idempotency_conflict|display_count_not_active/.test(error.message)) {

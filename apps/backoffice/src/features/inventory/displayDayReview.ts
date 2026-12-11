@@ -2,7 +2,7 @@
 //
 // ADR-058, lot L3 — contrat de la revue d'un jour de comptage de vitrine
 // (`get_display_day_review_v1`, migration 20261207000022) et des deux gestes
-// du propriétaire : correction (`correct_display_day_count_v3`) et activation
+// du propriétaire : correction (`correct_display_day_count_v4`) et activation
 // du comptage bloquant (`activate_display_count_v2`).
 //
 // La forme est relue ici champ par champ : un `numeric` Postgres arrive en
@@ -234,7 +234,7 @@ export interface DisplayCountCorrection {
 }
 
 export async function correctDisplayDayCount(input: DisplayCountCorrection): Promise<{ revision: number | null }> {
-  const { data, error } = await supabase.rpc('correct_display_day_count_v3', {
+  const { data, error } = await supabase.rpc('correct_display_day_count_v4', {
     p_closing_id: input.closingId,
     p_counts: input.counts,
     p_reason: input.reason,

@@ -2,7 +2,7 @@
 //
 // ADR-058, lot L3 — correction d'un comptage par le propriétaire
 // (spécification 058x, 6.7) : un nouveau reste par produit et un motif, par
-// `correct_display_day_count_v3`. La correction porte sur la DERNIÈRE révision
+// `correct_display_day_count_v4`. La correction porte sur la DERNIÈRE révision
 // et doit couvrir tous ses produits (`correction_products_must_match`).
 //
 // Elle ne crée, ne modifie ni ne rejette aucune déclaration de perte : les
