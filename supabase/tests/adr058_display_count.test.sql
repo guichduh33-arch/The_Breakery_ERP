@@ -310,14 +310,15 @@ SELECT throws_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,gen
   'C54b hausse sur une réserve déjà expirée : refus');
 
 -- ── ADR-068 : un jour compté avant la v4 garde la correction v3 ────────────
--- Comptage de la veille enregistré en version 3 (perte `discard` déjà
--- déclarée) : une correction du reste `discard` ne touche pas la vitrine.
+-- Comptage de la veille enregistré en version 3 : une correction du reste
+-- `discard` ne touche pas la vitrine. La ligne ne porte pas de perte (la
+-- contrainte de la table exigerait une déclaration) : seul compte la version.
 INSERT INTO display_day_closings(id,business_day,revision,recorded_by,idempotency_key,request)
 SELECT k5, current_date-1, 1, (SELECT op FROM _a), gen_random_uuid(),
   jsonb_build_object('business_day',current_date-1,'items','[]'::jsonb,'version',3) FROM _p;
 INSERT INTO display_day_closing_items(closing_id,product_id,remaining_qty,waste_qty,waste_reason,waste_reason_code,
   reference_basis,expected_qty,day_end_rule,count_mode,transfer_qty)
-SELECT k5, pd, 2, 2, 'leftover', 'leftover', 'display', 2, 'discard', 'required', 0 FROM _p;
+SELECT k5, pd, 2, 0, NULL, NULL, 'display', 2, 'discard', 'required', 0 FROM _p;
 SELECT lives_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,gen_random_uuid())',
   (SELECT k5 FROM _p), jsonb_build_array(jsonb_build_object('product_id',(SELECT pd FROM _p),'remaining_qty',1)), 'Old recount'),
   'C54c correction d''un jour compté en v3 acceptée');
