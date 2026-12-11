@@ -72,7 +72,7 @@ beforeEach(() => {
       catalogueRow(bun, 'Burger bun', 'excluded', 'keep'),
     ], error: null });
     if (name === 'get_display_day_closing_v3') return Promise.resolve({ data: api.recorded, error: null });
-    if (name === 'submit_display_day_closing_v3') {
+    if (name === 'submit_display_day_closing_v4') {
       api.recorded = { closing_id: closingId, business_day: '2026-12-06', complete: false, is_owner: false,
         remarks_due: [{ product_id: croissant, product_name: 'Croissant', unit: 'pcs', missing_qty: 2 }] };
       if (api.loseNextSubmit) { api.loseNextSubmit = false; return Promise.resolve({ data: null, error: { message: 'Failed to fetch' } }); }
@@ -113,7 +113,7 @@ describe('Blind display count (ADR-058)', () => {
     fireEvent.change(await screen.findByLabelText('Pieces present — Croissant'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record end-of-day count' }));
     await screen.findByLabelText('Count variances');
-    const submit = api.rpc.mock.calls.find(([name]) => name === 'submit_display_day_closing_v3')?.[1];
+    const submit = api.rpc.mock.calls.find(([name]) => name === 'submit_display_day_closing_v4')?.[1];
     expect(submit).toMatchObject({ p_business_day: '2026-12-06', p_items: [{ product_id: croissant, remaining_qty: 3 }] });
     expect(typeof submit?.p_idempotency_key).toBe('string');
     expect(within(screen.getByLabelText('Count variances')).getByText('Missing pieces: 2')).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe('Blind display count (ADR-058)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('retry the same count');
     fireEvent.click(screen.getByRole('button', { name: 'Record end-of-day count' }));
     await screen.findByLabelText('Count variances');
-    const keys = api.rpc.mock.calls.filter(([name]) => name === 'submit_display_day_closing_v3')
+    const keys = api.rpc.mock.calls.filter(([name]) => name === 'submit_display_day_closing_v4')
       .map(([, args]) => args?.p_idempotency_key);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);

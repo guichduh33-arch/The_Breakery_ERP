@@ -31,12 +31,16 @@ export const DAY_END_RULE_LABELS: Record<DisplayDayEndRule, string> = {
   delight_reserve: 'Morning Delight reserve',
 };
 
-/** Ce que la règle fait au reste compté le soir (spécification 058x, 6.4). */
+/**
+ * Ce que la règle fait au reste compté le soir (spécification 058x, 6.4).
+ * Depuis l'ADR-068, `discard` ne déclare plus de perte automatique : l'équipe
+ * déclare ce qu'elle jette. Seule la réserve Delight expire automatiquement.
+ */
 export const DAY_END_RULE_HINTS: Record<DisplayDayEndRule, string> = {
   keep:            'The remainder stays on display for the next day.',
-  discard:         'The whole remainder is declared as a loss at the evening count.',
+  discard:         'The remainder is thrown away at day end. Staff declare it as a loss.',
   freeze:          'The whole remainder goes to the freezer. It is not a loss.',
-  delight_reserve: 'The whole remainder moves to the next day’s Morning Delight reserve.',
+  delight_reserve: 'The whole remainder moves to the next day’s Morning Delight reserve. What is not sold the next day is declared as a loss automatically.',
 };
 
 export const DISPLAY_FEED_LABELS: Record<DisplayFeed, string> = {

@@ -3,7 +3,9 @@
 --
 -- ADR-058, lot L1b — comptage de vitrine neuf, remarques, correction par
 -- différence et lectures sans quantité (spécification 058x sections 6, 9, 10
--- et 11).
+-- et 11). Depuis l'ADR-068, le comptage (v4) ne déclare plus de perte
+-- automatique pour `keep` (âge maximal) ni `discard` : seule l'expiration
+-- des réserves Delight reste automatique. Les relais v3 sont vérifiés.
 --
 -- Acteurs de fixture : un propriétaire (SUPER_ADMIN), un caissier qui détient
 -- `display.count`, et un caissier à qui ce droit est retiré. Les produits de
@@ -91,7 +93,7 @@ CREATE TEMP TABLE _r(name text PRIMARY KEY, v jsonb);
 -- ── Interrupteur et relais ─────────────────────────────────────────────────
 SELECT pg_temp.switch(false);
 SELECT pg_temp.as_cashier();
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k1 FROM _p)),
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k1 FROM _p)),
   'P0001','display_count_not_active','C1 interrupteur éteint : le comptage neuf refuse');
 SELECT pg_temp.switch(true);
 SELECT throws_ok(format('SELECT submit_display_day_closing_v2(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k1 FROM _p)),
@@ -103,7 +105,7 @@ SELECT throws_ok($q$INSERT INTO business_config(display_count_blocks_close) VALU
 
 -- ── Droits d'appel : session PIN et `display.count` exigés ─────────────────
 SELECT pg_temp.as_cashier_no_pin();
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k1 FROM _p)),
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k1 FROM _p)),
   'P0003','permission_denied: display.count','C3c comptage sans session PIN : refus');
 SELECT throws_ok(format('SELECT submit_display_count_remarks_v1(current_date,%L::jsonb,%L::uuid)',
   jsonb_build_array(jsonb_build_object('product_id',(SELECT pk FROM _p),'waste_reason','damaged','note','Dropped')),(SELECT k2 FROM _p)),
@@ -111,7 +113,7 @@ SELECT throws_ok(format('SELECT submit_display_count_remarks_v1(current_date,%L:
 SELECT throws_ok('SELECT get_display_day_closing_v3(current_date)',
   'P0003','permission_denied: display.count','C3e lecture du comptage sans session PIN : refus');
 SELECT pg_temp.authenticate_pin((SELECT xa FROM _a));
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k1 FROM _p)),
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k1 FROM _p)),
   'P0003','permission_denied: display.count','C3f comptage sans display.count : refus');
 SELECT throws_ok(format('SELECT submit_display_count_remarks_v1(current_date,%L::jsonb,%L::uuid)',
   jsonb_build_array(jsonb_build_object('product_id',(SELECT pk FROM _p),'waste_reason','damaged','note','Dropped')),(SELECT k2 FROM _p)),
@@ -132,44 +134,47 @@ SELECT is((SELECT (e->'display_stock'->>'quantity')::numeric
 SELECT pg_temp.as_cashier();
 
 -- ── Refus de forme ─────────────────────────────────────────────────────────
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',
   jsonb_build_array(jsonb_build_object('product_id',(SELECT pk FROM _p),'remaining_qty',5,'waste_qty',1)),(SELECT k1 FROM _p)),
   '22023','waste_not_counted_here','C7 une perte ne se saisit pas au comptage');
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',
   pg_temp.items()-2,(SELECT k1 FROM _p)),'22023','display_count_incomplete','C8 un produit dû manquant refuse le comptage');
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',
   pg_temp.items(jsonb_build_array(jsonb_build_object('product_id',(SELECT px FROM _p),'remaining_qty',2))),(SELECT k1 FROM _p)),
   '22023','display_count_excluded','C9 un produit exclu est refusé');
 
 -- ── Envoi ──────────────────────────────────────────────────────────────────
-INSERT INTO _r SELECT 'submit', submit_display_day_closing_v3(current_date, pg_temp.items(), k1) FROM _p;
+INSERT INTO _r SELECT 'submit', submit_display_day_closing_v4(current_date, pg_temp.items(), k1) FROM _p;
 SELECT ok(NOT ((SELECT v FROM _r WHERE name='submit')::text ~ '"(expected_qty|remaining_qty|quantity|variance)"'),
   'C10 la réponse ne rend ni référence, ni reste, ni écart');
 SELECT is((SELECT jsonb_object_agg(e->>'product_id',(e->>'missing_qty')::numeric) FROM _r, jsonb_array_elements(v->'items') e WHERE name='submit'),
   (SELECT jsonb_build_object(pk,5,pd,4,pr,2,pf,0) - pf::text FROM _p),'C11 pièces manquantes rendues après l''envoi (keep 5, discard 4, Delight 2)');
 SELECT is((SELECT (v->>'complete')::boolean FROM _r WHERE name='submit'), false, 'C12 remarques dues : comptage incomplet');
 SELECT is((submit_display_day_closing_v3(current_date, pg_temp.items(), k1)->>'idempotent_replay')::boolean, true,
-  'C13 rejeu de la même clé') FROM _p;
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',
+  'C13 rejeu de la même clé, par le relais v3') FROM _p;
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',
   pg_temp.items(jsonb_build_array(jsonb_build_object('product_id',(SELECT po FROM _p),'remaining_qty',9))),(SELECT k1 FROM _p)),
   '22023','idempotency_conflict','C13b même clé, autre contenu : conflit');
-SELECT throws_ok(format('SELECT submit_display_day_closing_v3(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k2 FROM _p)),
+SELECT throws_ok(format('SELECT submit_display_day_closing_v4(current_date,%L::jsonb,%L::uuid)',pg_temp.items(),(SELECT k2 FROM _p)),
   '23505','display_day_already_submitted','C14 un seul comptage par jour métier');
 
 -- ── Sorties de règle et un seul retrait ────────────────────────────────────
-SELECT is(pg_temp.ds(pk), 3::numeric, 'C15 keep à durée : 5 comptées, 2 au-delà des entrées récentes perdues (expired)') FROM _p;
-SELECT is(pg_temp.ds(pd), 0::numeric, 'C16 discard : vitrine vidée, sans double retrait') FROM _p;
+SELECT is(pg_temp.ds(pk), 5::numeric, 'C15 keep à durée (ADR-068) : les 5 comptées restent en vitrine, aucune perte') FROM _p;
+SELECT is(pg_temp.ds(pd), 6::numeric, 'C16 discard (ADR-068) : les 6 comptées restent en vitrine') FROM _p;
 SELECT is(pg_temp.ds(pf), 0::numeric, 'C17 freeze : vitrine vidée') FROM _p;
 SELECT is(pg_temp.ds(pr), 0::numeric, 'C18 Delight : vitrine vidée') FROM _p;
 SELECT is(pg_temp.ds(po), 9::numeric, 'C19 optional non compté : intact') FROM _p;
 SELECT is((SELECT sum(quantity) FROM display_movements WHERE product_id=(SELECT pd FROM _p) AND movement_type IN ('count_adjustment','waste')),
-  -10::numeric, 'C20 discard : remise au réel -4 et perte -6, total -10');
-SELECT is((SELECT count(*) FROM display_movements WHERE product_id=(SELECT pd FROM _p) AND movement_type='waste'), 1::bigint,
-  'C21 discard : un seul mouvement de perte');
-SELECT ok((SELECT quantity=6 AND waste_reason='leftover' AND display_withdrawal_applied FROM stock_declarations
-   WHERE product_id=(SELECT pd FROM _p) AND operation='display_waste'), 'C22 discard : déclaration leftover de 6, retrait appliqué');
-SELECT ok((SELECT quantity=2 AND waste_reason='expired' FROM stock_declarations
-   WHERE product_id=(SELECT pk FROM _p) AND operation='display_waste'), 'C23 keep à durée : déclaration expired de 2');
+  -4::numeric, 'C20 discard : remise au réel -4, sans perte');
+SELECT is((SELECT count(*) FROM display_movements WHERE product_id=(SELECT pd FROM _p) AND movement_type='waste'), 0::bigint,
+  'C21 discard : aucun mouvement de perte');
+SELECT ok(NOT EXISTS(SELECT 1 FROM stock_declarations WHERE product_id=(SELECT pd FROM _p)),
+  'C22 discard : aucune déclaration de perte automatique');
+SELECT ok(NOT EXISTS(SELECT 1 FROM stock_declarations WHERE product_id=(SELECT pk FROM _p)),
+  'C23 keep à durée : aucune déclaration expired');
+SELECT ok((SELECT bool_and(waste_qty=0 AND waste_declaration_id IS NULL AND waste_reason IS NULL)
+   FROM display_day_closing_items WHERE closing_id=pg_temp.rev(1)), 'C23b aucune ligne du comptage ne porte de perte') FROM _p;
+SELECT is((SELECT (request->>'version')::int FROM display_day_closings WHERE id=pg_temp.rev(1)), 4, 'C23c comptage enregistré en version 4');
 SELECT is((SELECT quantity FROM display_movements WHERE product_id=(SELECT pf FROM _p) AND movement_type='freeze'), -4::numeric,
   'C24 freeze : mouvement de sortie -4');
 SELECT is((SELECT quantity_in FROM display_delight_reserve WHERE business_day=current_date+1 AND product_id=(SELECT pr FROM _p)),
@@ -224,7 +229,7 @@ SELECT throws_ok(format('SELECT submit_display_count_remarks_v1(current_date,%L:
   '23505','remark_already_recorded','C38 une seule remarque par produit');
 SELECT ok((SELECT count(*)=1 AND bool_and(quantity=5 AND waste_reason='damaged' AND display_withdrawal_applied) FROM stock_declarations
    WHERE product_id=(SELECT pk FROM _p) AND reason='Dropped on the floor'), 'C39 remarque : déclaration du manquant, retrait déjà appliqué');
-SELECT is(pg_temp.ds(pk), 3::numeric, 'C40 la remarque ne retire rien de la vitrine') FROM _p;
+SELECT is(pg_temp.ds(pk), 5::numeric, 'C40 la remarque ne retire rien de la vitrine') FROM _p;
 SELECT is(jsonb_array_length(get_display_day_closing_v3(current_date)->'remarks_due'), 1, 'C41 reste due : Delight seulement');
 
 -- ── Correction par différence (propriétaire) ───────────────────────────────
@@ -234,7 +239,7 @@ LANGUAGE sql AS $f$
     jsonb_build_object('product_id',pf,'remaining_qty',pf_q), jsonb_build_object('product_id',pr,'remaining_qty',pr_q),
     jsonb_build_object('product_id',pq,'remaining_qty',pq_q), jsonb_build_object('product_id',pn,'remaining_qty',3)) FROM _p
 $f$;
-SELECT throws_ok(format('SELECT correct_display_day_count_v3(%L,%L::jsonb,%L,gen_random_uuid())',
+SELECT throws_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,gen_random_uuid())',
   pg_temp.rev(1),pg_temp.fix(6,4,5,7),'Recount'),'P0003','owner_required','C43 le caissier ne corrige pas');
 SELECT throws_ok(format('SELECT correct_display_day_count_v2(%L,%L::jsonb,%L,gen_random_uuid())',
   pg_temp.rev(1),pg_temp.fix(6,4,5,7),'Recount'),'P0003','owner_required','C44 relais v2 : propriétaire seulement');
@@ -243,15 +248,16 @@ SELECT ok((SELECT jsonb_array_length(v->'items')=6 AND v ? 'history' FROM (SELEC
   'C45 propriétaire : comptage entier');
 CREATE TEMP TABLE _decl AS SELECT count(*) n FROM stock_declarations WHERE product_id IN (SELECT unnest(ARRAY[pk,pd,pf,pr,pq,pn]) FROM _p);
 -- Correction 1 : keep +1, discard -2, freeze +1, Delight +2 (l'écart Delight revient à 0).
-INSERT INTO _r SELECT 'fix', correct_display_day_count_v3(pg_temp.rev(1), pg_temp.fix(6,4,5,7), 'Owner recount', k4) FROM _p;
+INSERT INTO _r SELECT 'fix', correct_display_day_count_v4(pg_temp.rev(1), pg_temp.fix(6,4,5,7), 'Owner recount', k4) FROM _p;
 SELECT is((SELECT (v->>'revision')::int FROM _r WHERE name='fix'), 2, 'C46 révision 2');
 SELECT ok((correct_display_day_count_v3(pg_temp.rev(1), pg_temp.fix(6,4,5,7), 'Owner recount', k4)->>'idempotent_replay')::boolean,
-  'C46b rejeu de la correction') FROM _p;
-SELECT throws_ok(format('SELECT correct_display_day_count_v3(%L,%L::jsonb,%L,%L)',
+  'C46b rejeu de la correction, par le relais v3') FROM _p;
+SELECT throws_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,%L)',
   pg_temp.rev(1),pg_temp.fix(6,4,5,6),'Owner recount',(SELECT k4 FROM _p)),'22023','idempotency_conflict',
   'C46c même clé, autre correction : conflit');
-SELECT is(pg_temp.ds(pk), 4::numeric, 'C47 keep +1 : vitrine +1') FROM _p;
-SELECT is(pg_temp.mv(pd,2), '{}'::jsonb, 'C48 discard : aucun mouvement') FROM _p;
+SELECT is(pg_temp.ds(pk), 6::numeric, 'C47 keep +1 : vitrine +1') FROM _p;
+SELECT ok(pg_temp.ds(pd)=4 AND pg_temp.mv(pd,2)='{"count_adjustment": -2}'::jsonb,
+  'C48 discard compté en v4 : corrigé comme keep, vitrine -2') FROM _p;
 SELECT ok(pg_temp.ds(pf)=0 AND pg_temp.ds(pr)=0, 'C49 freeze et Delight : vitrine inchangée') FROM _p;
 SELECT is(pg_temp.mv(pf,2), '{"count_adjustment": 1, "freeze": -1}'::jsonb, 'C49b freeze +1 : remise +1 et sortie -1, somme nulle') FROM _p;
 SELECT is(pg_temp.mv(pr,2), '{"count_adjustment": 2, "reserve_transfer": -2}'::jsonb,
@@ -271,9 +277,9 @@ SELECT throws_ok(format('SELECT submit_display_count_remarks_v1(current_date,%L:
   '22023','remark_not_due','C53b remarque Delight après correction : plus due');
 SELECT pg_temp.as_owner();
 -- Correction 2 : keep -1, freeze -1 (retour à 4, écart 0), Delight -3, optional +1 (corrigé comme keep).
-SELECT lives_ok(format('SELECT correct_display_day_count_v3(%L,%L::jsonb,%L,gen_random_uuid())',
+SELECT lives_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,gen_random_uuid())',
   pg_temp.rev(2),pg_temp.fix(5,4,4,4,4),'Second recount'),'C53c correction à la baisse acceptée');
-SELECT is(pg_temp.ds(pk), 3::numeric, 'C53d keep -1 : vitrine -1') FROM _p;
+SELECT is(pg_temp.ds(pk), 5::numeric, 'C53d keep -1 : vitrine -1') FROM _p;
 SELECT is(pg_temp.mv(pk,3), '{"count_adjustment": -1}'::jsonb, 'C53e keep -1 : remise -1') FROM _p;
 SELECT ok(pg_temp.ds(pf)=0 AND pg_temp.mv(pf,3)='{"count_adjustment": -1, "freeze": 1}'::jsonb,
   'C53f freeze -1 : remise -1 et retour +1, vitrine inchangée') FROM _p;
@@ -295,21 +301,42 @@ SELECT ok((SELECT (v->>'complete')::boolean FROM _r WHERE name='rem_pr')
   'C53k remarque Delight sur la dernière révision (3), rattachée à la révision 1 : complet');
 SELECT pg_temp.as_owner();
 UPDATE display_delight_reserve SET quantity_sold=4 WHERE business_day=current_date+1 AND product_id=(SELECT pr FROM _p);
-SELECT throws_ok(format('SELECT correct_display_day_count_v3(%L,%L::jsonb,%L,gen_random_uuid())',
+SELECT throws_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,gen_random_uuid())',
   pg_temp.rev(3),pg_temp.fix(5,4,4,3,4),'Recount'),'P0001','reserve_already_used',
   'C54 baisse sur une réserve déjà vendue : refus');
 UPDATE display_delight_reserve SET quantity_sold=0, quantity_expired=1 WHERE business_day=current_date+1 AND product_id=(SELECT pr FROM _p);
-SELECT throws_ok(format('SELECT correct_display_day_count_v3(%L,%L::jsonb,%L,gen_random_uuid())',
+SELECT throws_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,gen_random_uuid())',
   pg_temp.rev(3),pg_temp.fix(5,4,4,5,4),'Recount'),'P0001','reserve_already_expired',
   'C54b hausse sur une réserve déjà expirée : refus');
 
+-- ── ADR-068 : un jour compté avant la v4 garde la correction v3 ────────────
+-- Comptage de la veille enregistré en version 3 : une correction du reste
+-- `discard` ne touche pas la vitrine. La ligne ne porte pas de perte (la
+-- contrainte de la table exigerait une déclaration) : seul compte la version.
+INSERT INTO display_day_closings(id,business_day,revision,recorded_by,idempotency_key,request)
+SELECT k5, current_date-1, 1, (SELECT op FROM _a), gen_random_uuid(),
+  jsonb_build_object('business_day',current_date-1,'items','[]'::jsonb,'version',3) FROM _p;
+INSERT INTO display_day_closing_items(closing_id,product_id,remaining_qty,waste_qty,waste_reason,waste_reason_code,
+  reference_basis,expected_qty,day_end_rule,count_mode,transfer_qty)
+SELECT k5, pd, 2, 0, NULL, NULL, 'display', 2, 'discard', 'required', 0 FROM _p;
+SELECT lives_ok(format('SELECT correct_display_day_count_v4(%L,%L::jsonb,%L,gen_random_uuid())',
+  (SELECT k5 FROM _p), jsonb_build_array(jsonb_build_object('product_id',(SELECT pd FROM _p),'remaining_qty',1)), 'Old recount'),
+  'C54c correction d''un jour compté en v3 acceptée');
+SELECT ok(pg_temp.ds(pd)=4 AND NOT EXISTS(SELECT 1 FROM display_movements m JOIN display_day_closings c ON c.id=m.reference_id
+   WHERE m.product_id=pd AND c.business_day=current_date-1 AND c.revision=2),
+  'C54d discard d''un jour v3 : aucun mouvement, vitrine inchangée') FROM _p;
+
 -- ── Droits ─────────────────────────────────────────────────────────────────
-SELECT ok(NOT has_function_privilege('anon','public.submit_display_day_closing_v3(date,jsonb,uuid)','EXECUTE')
+SELECT ok(NOT has_function_privilege('anon','public.submit_display_day_closing_v4(date,jsonb,uuid)','EXECUTE')
+  AND NOT has_function_privilege('anon','public.correct_display_day_count_v4(uuid,jsonb,text,uuid)','EXECUTE')
+  AND NOT has_function_privilege('anon','public.submit_display_day_closing_v3(date,jsonb,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.submit_display_count_remarks_v1(date,jsonb,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.get_display_day_closing_v3(date)','EXECUTE')
   AND NOT has_function_privilege('anon','public.correct_display_day_count_v3(uuid,jsonb,text,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.get_operational_products_v4()','EXECUTE'), 'C55 anon n''exécute aucune RPC neuve');
-SELECT ok(has_function_privilege('authenticated','public.submit_display_day_closing_v3(date,jsonb,uuid)','EXECUTE')
+SELECT ok(has_function_privilege('authenticated','public.submit_display_day_closing_v4(date,jsonb,uuid)','EXECUTE')
+  AND has_function_privilege('authenticated','public.correct_display_day_count_v4(uuid,jsonb,text,uuid)','EXECUTE')
+  AND has_function_privilege('authenticated','public.submit_display_day_closing_v3(date,jsonb,uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.submit_display_count_remarks_v1(date,jsonb,uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.get_display_day_closing_v3(date)','EXECUTE')
   AND has_function_privilege('authenticated','public.correct_display_day_count_v3(uuid,jsonb,text,uuid)','EXECUTE')

@@ -8721,6 +8721,15 @@ export type Database = {
         }
         Returns: Json
       }
+      correct_display_day_count_v4: {
+        Args: {
+          p_closing_id: string
+          p_counts: Json
+          p_idempotency_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       correct_order_payment_method_v1: {
         Args: {
           p_idempotency_key: string
@@ -9503,6 +9512,14 @@ export type Database = {
         Returns: Json
       }
       submit_display_day_closing_v3: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
+      submit_display_day_closing_v4: {
         Args: {
           p_business_day: string
           p_idempotency_key: string

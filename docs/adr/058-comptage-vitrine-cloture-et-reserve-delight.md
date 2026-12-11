@@ -14,6 +14,10 @@ l'ADR-063** pour la définition du « dernier shift du jour » : celui qui ferme
 à 17 h ou plus tard. **Remplacé partiellement par
 l'[ADR-067](067-production-saisie-apres-le-comptage-hors-vitrine.md)** le
 2026-12-10 : une production saisie sur un jour déjà compté ne va pas en vitrine.
+**Remplacé partiellement par
+l'[ADR-068](068-comptage-sans-perte-automatique-sauf-reserve-delight.md)** le
+2026-12-11 : décision 5, le comptage ne déclare plus de perte pour les lignes
+« Jeté le 1er soir » et « Durée maximale ».
 
 ## Contexte
 

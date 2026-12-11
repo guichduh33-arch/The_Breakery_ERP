@@ -111,7 +111,7 @@ export function DisplaySettingsCard({ productId, settings }: Props): JSX.Element
               aria-invalid={ageInvalid} aria-describedby={`${id}-age-hint`}
               onChange={(e) => { setDraft({ ...draft, max_age: e.target.value }); }} />
             <p id={`${id}-age-hint`} className="mt-1.5 text-xs text-text-muted">
-              Leave blank for no limit. Older pieces are declared as a loss at the evening count.
+              For information only. The evening count no longer declares older pieces as a loss: staff declare what they throw away.
             </p>
           </div>
           <div>

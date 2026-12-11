@@ -1,5 +1,5 @@
 // ADR-058, lot L3 — correction du comptage par le propriétaire
-// (correct_display_day_count_v3) : tous les produits de la dernière révision,
+// (correct_display_day_count_v4) : tous les produits de la dernière révision,
 // motif d'au moins 3 caractères, clé d'idempotence stable entre deux
 // tentatives d'un même envoi, déclarations montrées sans être modifiées.
 
@@ -32,7 +32,7 @@ async function openForm() {
 }
 
 function correctionCalls() {
-  return state.rpc.mock.calls.filter(([fn]) => fn === 'correct_display_day_count_v3');
+  return state.rpc.mock.calls.filter(([fn]) => fn === 'correct_display_day_count_v4');
 }
 
 beforeEach(() => {
