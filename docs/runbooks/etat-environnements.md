@@ -26,6 +26,24 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 11 décembre 2026, 10 h 47 — comptage sans perte automatique sauf réserve Delight (ADR-068, PR #856) en production côté base
+
+Relevé du 11 décembre 2026, UTC+8. Base de production seulement ; aucune Edge
+Function, aucun paquet caisse, aucune APK. Observé directement, sauf les lignes
+rapportées par GitHub.
+
+Motif : décision de Mamat du 11 décembre (option A). Le comptage du soir ne
+déclare plus de perte pour les produits jetés le soir ni pour ceux à durée
+maximale ; seule la réserve Delight non vendue reste déclarée en perte.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur la PR #856 | `ci.yml` et `pgtap-pr.yml` verts au SHA `05fc83b7` (dont `pgtap-exclusive`, qui porte `adr058_display_count`), fusion `f980077c` | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | Corps live v3 des familles `submit_display_day_closing` et `correct_display_day_count` : `md5` normalisés `2b5a2e8c…` et `0b3c23bc…`, identiques à dev ; aucun comptage du 11 enregistré | — |
+| Migration | Texte du fichier `20261211000001_display_count_no_auto_waste`, appliqué à 10 h 47 sous le nom `display_count_no_auto_waste`. Après : v4 créées, v3 devenues relais ; `md5` des quatre corps identiques à dev ; EXECUTE à `postgres`, `authenticated` et `service_role`, rien à `anon` | Aucun comptage réel encore passé sur la nouvelle règle |
+| Caisse et tablettes installées | Appellent encore la v3, qui relaie vers la v4 : la nouvelle règle s'applique sans reconstruction | Le paquet suivant appellera la v4 directement |
+| Back-office | Le code fusionné appelle la v4 de la correction et porte les nouveaux textes d'aide | Déploiement Vercel non vérifié dans ce relevé |
+
 ## Complément du 10 décembre 2026, 22 h 31 — production saisie après le comptage hors vitrine (ADR-067, PR #854) en production côté base
 
 Relevé du 10 décembre 2026, UTC+8. Base de production seulement ; aucune Edge
