@@ -8,7 +8,7 @@
 -- Comptes, bons, contrôles et réceptions disparaissent au ROLLBACK.
 BEGIN;
 \ir helpers/pin_session.sql
-SELECT plan(72);
+SELECT plan(73);
 
 CREATE TEMP TABLE pic(k text PRIMARY KEY, id uuid);
 CREATE FUNCTION pg_temp.v(p_key text) RETURNS uuid LANGUAGE sql AS $$ SELECT id FROM pic WHERE k = p_key $$;
@@ -291,6 +291,9 @@ SELECT is((SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'purchase
 SELECT ok(NOT (pg_temp.st('D')->>'verified')::boolean AND pg_temp.st('D')->'decisive' = 'null'::jsonb
   AND NOT can_upload_po_invoice_v3(pg_temp.v('D')),
   'D : la nouvelle facture attend son contrôle et se verrouille à nouveau');
+SELECT throws_ok($q$SELECT begin_po_invoice_check_v1(pg_temp.v('s_owner'), pg_temp.v('D'),
+    (SELECT idempotency_key FROM purchase_order_invoice_checks WHERE po_id = pg_temp.v('D') AND status = 'illegible'))$q$,
+  'PT409', 'invoice_changed', 'begin : le rejeu d''un contrôle ne vaut pas pour une facture déposée depuis');
 
 -- ─── Nouvelle facture et lecture côté back-office ───────────────────────────
 SELECT pg_temp.attach_invoice(pg_temp.v('E'));

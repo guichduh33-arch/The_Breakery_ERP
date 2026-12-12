@@ -68,3 +68,4 @@ END $function$;
 
 -- Droits inchangés par CREATE OR REPLACE ; réaffirmés par défense en profondeur.
 REVOKE ALL ON FUNCTION public._po_invoice_verification_v1(uuid) FROM PUBLIC, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;

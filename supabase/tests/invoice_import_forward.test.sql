@@ -44,6 +44,13 @@ SET LOCAL ROLE authenticated;
 SELECT ok((set_po_invoice_v3((SELECT id FROM inf_state WHERE tag='imported'),(SELECT path FROM inf_state WHERE tag='key'),
  NULL,(SELECT id FROM inf_state WHERE tag='key'))->>'applied')::boolean,'invoice can be associated with imported order outside import context');
 RESET ROLE;
+-- ADR-070 : la facture d'un bon importé ne se lit ni ne se débloque.
+SELECT throws_ok($q$SELECT begin_po_invoice_check_v1((current_setting('request.jwt.claims')::jsonb->>'session_id')::uuid,
+ (SELECT id FROM inf_state WHERE tag='imported'),gen_random_uuid())$q$,
+ '22023','invoice_check_not_applicable','ADR-070: invoice of an imported purchase is never read');
+SELECT throws_ok($q$SELECT override_po_invoice_check_v1((SELECT id FROM inf_state WHERE tag='imported'),
+ 'Imported order','285741',gen_random_uuid())$q$,
+ '22023','invoice_check_not_applicable','ADR-070: imported purchase has nothing to unlock');
 SELECT is((SELECT total_amount FROM purchase_orders WHERE id=(SELECT id FROM inf_state WHERE tag='imported')),100::numeric,
  'invoice repair leaves imported amount unchanged');
 SELECT throws_ok($q$UPDATE purchase_orders SET total_amount=101 WHERE id=(SELECT id FROM inf_state WHERE tag='imported')$q$,

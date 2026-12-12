@@ -110,6 +110,13 @@ describe('purchase invoice durable recovery', () => {
     expect(await screen.findByText('Invoice change confirmed.')).toBeInTheDocument();
     expect(download.mock.calls.map((c) => String(c[0]))).not.toContain('verify-po-invoice');
   });
+  it('does not read the invoice of a purchase order from a financial import', async () => {
+    access.allowed = true;
+    render(<PoInvoicePanel po={{ ...po, invoice_path: null, financial_import_document_id: 'doc-1' }} hasPayments={false} fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
+    fireEvent.change(await screen.findByLabelText('Invoice file'), { target: { files: [file()] } });
+    expect(await screen.findByText('Invoice change confirmed.')).toBeInTheDocument();
+    expect(download.mock.calls.map((c) => String(c[0]))).not.toContain('verify-po-invoice');
+  });
   it('offers a new upload for an illegible invoice on a paid order when the server allows it', async () => {
     decisiveCheck = { id: 'c1', status: 'illegible', reasons: ['illegible'], message: null, created_at: '2026-12-12T02:00:00Z', findings: [] };
     access.allowed = true;

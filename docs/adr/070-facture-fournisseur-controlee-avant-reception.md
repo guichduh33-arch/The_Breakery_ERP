@@ -113,7 +113,9 @@ La comparaison est un code pur, testé hors réseau.
   admin.
 - Un contrôle vaut pour un fichier de facture et pour le contenu chiffré du
   bon qu'il a lu.
-  - Un nouveau dépôt exige un nouveau contrôle.
+  - Un nouveau dépôt exige un nouveau contrôle. Le rejeu d'un contrôle par sa
+    clé d'idempotence ne vaut que pour le fichier qu'il a lu : après un nouveau
+    dépôt, il est refusé (`invoice_changed`).
   - Une modification du bon exige aussi un nouveau contrôle, sauf la correction
     issue du contrôle lui-même.
   - Une réception ne change pas ce contenu : les réceptions partielles
@@ -210,4 +212,9 @@ garde l'avant et l'après de chacune.
   (`invoice_verification_required`, reproduit sur dev dans une transaction
   annulée) ; après elle, la réception importée passe et celle d'un bon ordinaire
   non vérifié reste refusée.
+- 2026-12-12, dev V3 : migration `20261212000007_adr070_check_alignment.sql`
+  appliquée. Le lancement d'un contrôle et le déblocage reconnaissent les bons
+  du circuit d'import financier comme hors contrôle ; le rejeu d'un contrôle
+  après un nouveau dépôt répond `invoice_changed`. Edge Function
+  `verify-po-invoice` redéployée (version 3) avec le code relu de la branche.
 - La production attend la publication.

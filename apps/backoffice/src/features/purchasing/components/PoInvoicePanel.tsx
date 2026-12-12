@@ -47,9 +47,11 @@ export function PoInvoicePanel({ po, hasPayments, fullyPaid, paymentsKnown, onBu
   const [uploading, setUploading] = useState(false);
   // Stable : le dépôt le relance à chaque changement de son état occupé.
   const reportBusy = useCallback((next: boolean) => { setUploading(next); onBusyChange(next); }, [onBusyChange]);
-  // ADR-070 — une facture jointe est lue aussitôt ; jamais à la simple ouverture.
+  // ADR-070 — une facture jointe est lue aussitôt ; jamais à la simple ouverture,
+  // ni sur un bon exempté du contrôle (import historique ou financier compris).
   const check = useVerifyPoInvoice(po.id);
-  const autoVerify = !po.invoice_exempt && !po.is_historical_import && po.status !== 'cancelled';
+  const autoVerify = !po.invoice_exempt && !po.is_historical_import && !po.financial_import_document_id
+    && po.status !== 'cancelled';
   const fileInputId = useId();
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; type: string; path: string } | null>(null);

@@ -11,7 +11,9 @@
 //
 // Idempotence de la lecture : une clé par action de l'utilisateur. Seule une
 // réponse perdue (aucune réponse HTTP) garde sa clé : le nouvel essai rejoue
-// alors le contrôle déjà enregistré au lieu d'en relancer un.
+// alors le contrôle déjà enregistré au lieu d'en relancer un. Si une autre
+// facture a été déposée entre-temps, le serveur répond `invoice_changed` et la
+// clé est abandonnée : le clic suivant lance un contrôle neuf.
 
 import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
