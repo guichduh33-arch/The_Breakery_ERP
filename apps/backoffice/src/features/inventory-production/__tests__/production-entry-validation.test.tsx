@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { ProductionEntryCard } from '../components/ProductionEntryCard.js';
 import { validateProductionEntry, type EntryRow } from '../productionEntryValidation.js';
 
@@ -23,7 +24,7 @@ vi.mock('@/stores/authStore.js', () => ({
 }));
 
 function setup() {
-  render(<ProductionEntryCard sectionId="station-1" sectionName="Bakery" selectedDate={new Date('2026-09-12T08:00:00Z')} />);
+  render(<ProductionEntryCard sectionId="station-1" sectionName="Bakery" selectedDate={new Date('2026-09-12T08:00:00Z')} />, { wrapper: MemoryRouter });
   for (const name of ['Bread', 'Bun']) {
     const search = screen.getByTestId('production-search');
     fireEvent.focus(search);

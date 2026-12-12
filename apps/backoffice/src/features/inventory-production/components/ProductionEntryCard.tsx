@@ -4,6 +4,7 @@
 
 import { AlertTriangle, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { cn } from '@breakery/ui';
 import { Card } from '@/components/BackofficeUi.js';
@@ -265,6 +266,15 @@ export function ProductionEntryCard({ sectionId, sectionName, selectedDate }: Pr
           )}
         </div>
       </div>
+
+      {/* Un raté consomme la recette ; il ne retire pas un produit déjà en stock.
+          Sans ce renvoi, une perte de stock saisie ici vide les matières premières
+          et laisse le produit perdu en stock (PROD-20261207-1884). */}
+      <p className="text-xs text-ink-fg-dim" data-testid="production-waste-help">
+        Waste = units that failed during this production; their ingredients are still used.
+        To throw away stock you already have (expired, damaged), use{' '}
+        <Link to="/backoffice/inventory" className={cn('text-ink-gold underline', FOCUS_RING_INK)}>Inventory → Waste</Link>.
+      </p>
 
       {/* Alerts — The Ink Semantics Rule : `--danger` vaut 2,77:1 sur l'encre,
           `--ink-danger` 8,84:1. L'aplat `bg-red-soft` disparaît (une teinte à
