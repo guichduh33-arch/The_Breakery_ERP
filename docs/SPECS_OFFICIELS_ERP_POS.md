@@ -1147,6 +1147,10 @@ client ouvert par la caisse. La caisse affiche le client trouvé ; le caissier
 confirme le nom avant de rattacher la commande. L'écran client n'affiche que le
 prénom. Aucun PIN client, ni pour gagner des points, ni pour utiliser un bon
 (ADR-064).
+**RÈGLE** — *(Demande de Mamat, 2026-12-12.)* Pendant la saisie d'une commande
+sans client rattaché, l'écran client invite le client à devenir membre : un
+message court et bien visible rappelle les règles du programme et ouvre la
+saisie du téléphone. Un client déjà rattaché ne la voit pas.
 
 **FAIT** — Un combo est facturé au **prix public**.
 **RÈGLE** — C'est voulu : un combo est une formule à prix fixe, ni le prix

@@ -56,6 +56,12 @@ describe('cart_update privacy (ADR-064)', () => {
     expect((posted.at(-1) as Update).customer?.loyalty).toEqual({ points: 1, to_next: 35000 });
   });
 
+  it('carries the loyalty programme rules for the join invitation', () => {
+    renderHook(() => useCartBroadcast(0.1, true, null));
+    expect((posted.at(-1) as { program: unknown }).program)
+      .toEqual({ trancheAmount: 50000, pointsPerVoucher: 10, voucherValue: 30000 });
+  });
+
   it('sends a null customer for an anonymous cart', () => {
     useCartStore.setState({ attachedCustomer: null });
     renderHook(() => useCartBroadcast(0.1, true, null));
