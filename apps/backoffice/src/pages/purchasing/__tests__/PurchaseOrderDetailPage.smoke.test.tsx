@@ -10,6 +10,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import PurchaseOrderDetailPage from '@/pages/purchasing/PurchaseOrderDetailPage.js';
 import type { PurchaseOrderDetail } from '@/features/purchasing/hooks/usePurchaseOrderDetail.js';
+// `typeof M` équivaut à `typeof import('…')`, que `consistent-type-imports` interdit.
+import type * as PoInvoiceCheckModule from '@/features/purchasing/hooks/usePoInvoiceCheck.js';
 
 const PO: PurchaseOrderDetail = {
   id:               'po-1',
@@ -72,6 +74,16 @@ vi.mock('@/features/purchasing/hooks/usePurchaseOrderDetail.js', () => ({
   usePurchaseOrderDetail: () => ({ data: PO, isLoading: false, isError: false, error: null }),
 }));
 
+// ADR-070 — l'état de vérification de la facture conditionne la réception.
+const UNVERIFIED = { po_id: 'po-1', exempt: false, verified: false, has_invoice: false, stale: false, latest: null, decisive: null };
+let verification: Record<string, unknown> = UNVERIFIED;
+vi.mock('@/features/purchasing/hooks/usePoInvoiceCheck.js', async (importOriginal) => ({
+  ...await importOriginal<typeof PoInvoiceCheckModule>(),
+  usePoInvoiceVerification: () => ({
+    data: verification, isPending: false, isError: false, isFetching: false, fetchStatus: 'idle', error: null, refetch: vi.fn(),
+  }),
+}));
+
 vi.mock('@/features/purchasing/hooks/useReceivePurchaseOrder.js', () => ({
   useReceivePurchaseOrder: () => ({ mutateAsync: () => Promise.resolve({}), isPending: false }),
 }));
@@ -116,11 +128,28 @@ function renderPage(): ReturnType<typeof render> {
 }
 
 describe('PurchaseOrderDetailPage (Phase 5.A rewrite)', () => {
-  afterEach(() => { Object.assign(PO, { payment_terms: 'credit', invoice_exempt: false, invoice_path: null }); });
-  it('allows credit reception without a file but blocks payment', () => {
+  afterEach(() => {
+    Object.assign(PO, { payment_terms: 'credit', invoice_exempt: false, invoice_path: null });
+    verification = UNVERIFIED;
+  });
+  it('blocks credit reception until the invoice is verified, and payment without a file', () => {
     currentPerms = new Set(['purchasing.po.read', 'purchasing.po.receive', 'purchasing.po.pay']); renderPage();
-    expect(screen.getByRole('button', { name: /^Receive$/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Receive$/ })).toBeDisabled();
+    expect(screen.getByTestId('po-receive-blocked')).toHaveTextContent('Verify the supplier invoice before receiving goods.');
     expect(screen.getByRole('button', { name: /Record payment/ })).toBeDisabled();
+  });
+  it('allows credit reception once the invoice is verified', () => {
+    Object.assign(PO, { invoice_path: 'purchase-orders/po-1/invoice.pdf' });
+    verification = { ...UNVERIFIED, verified: true, has_invoice: true };
+    currentPerms = new Set(['purchasing.po.read', 'purchasing.po.receive']); renderPage();
+    expect(screen.getByRole('button', { name: /^Receive$/ })).toBeEnabled();
+    expect(screen.queryByTestId('po-receive-blocked')).not.toBeInTheDocument();
+  });
+  it('keeps reception blocked when the order changed after the check (verified: false)', () => {
+    Object.assign(PO, { invoice_path: 'purchase-orders/po-1/invoice.pdf' });
+    verification = { ...UNVERIFIED, verified: false, has_invoice: true, stale: true };
+    currentPerms = new Set(['purchasing.po.read', 'purchasing.po.receive']); renderPage();
+    expect(screen.getByRole('button', { name: /^Receive$/ })).toBeDisabled();
   });
   it('blocks cash reception because it records payment automatically', () => {
     PO.payment_terms = 'cash'; currentPerms = new Set(['purchasing.po.read', 'purchasing.po.receive']); renderPage();
@@ -128,6 +157,8 @@ describe('PurchaseOrderDetailPage (Phase 5.A rewrite)', () => {
   });
   it.each([false, true])('allows cash reception with a confirmed file or server exemption (%s)', exempt => {
     Object.assign(PO, { payment_terms: 'cash', invoice_exempt: exempt, invoice_path: exempt ? null : 'purchase-orders/po-1/invoice.pdf' });
+    // Exempté : aucun contrôle requis ; sinon la facture jointe doit être vérifiée.
+    if (!exempt) verification = { ...UNVERIFIED, verified: true, has_invoice: true };
     currentPerms = new Set(['purchasing.po.read', 'purchasing.po.receive', 'purchasing.po.pay']); renderPage();
     expect(screen.getByRole('button', { name: /^Receive$/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Record payment/ })).toBeEnabled();

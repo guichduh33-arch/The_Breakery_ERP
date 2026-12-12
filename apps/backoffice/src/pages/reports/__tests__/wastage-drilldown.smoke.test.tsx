@@ -29,8 +29,16 @@ vi.mock('@/features/reports/hooks/useWastageReport.js', () => ({
           lot_id: null,
           lot_batch_number: null,
           reason: null,
+          source: 'staff',
         },
       ],
+      // ADR-069 : le résumé fait partie du contrat ; la tuile « Automatic waste » le lit.
+      summary: {
+        total_manual_waste_qty: 5, total_manual_waste_value: 12_500,
+        total_spoilage_qty: 0, total_spoilage_value: 0,
+        total_automatic_waste_qty: 0, total_automatic_waste_value: 0,
+        total_qty: 5, total_value: 12_500, line_count: 1,
+      },
       by_product: [
         {
           product_id: 'p-1',

@@ -456,6 +456,7 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           self_reviewed: boolean
+          source: Database["public"]["Enums"]["stock_declaration_source"]
           status: string
           waste_reason: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -475,6 +476,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           self_reviewed?: boolean
+          source?: Database["public"]["Enums"]["stock_declaration_source"]
           status?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -494,6 +496,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           self_reviewed?: boolean
+          source?: Database["public"]["Enums"]["stock_declaration_source"]
           status?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -6733,6 +6736,78 @@ export type Database = {
           },
         ]
       }
+      purchase_order_invoice_checks: {
+        Row: {
+          actor_id: string
+          corrections: Json | null
+          created_at: string
+          extraction: Json | null
+          findings: Json
+          id: string
+          idempotency_key: string
+          invoice_path: string
+          message: string | null
+          model: string | null
+          override_reason: string | null
+          po_fingerprint: string
+          po_id: string
+          reasons: string[]
+          seq: number
+          status: string
+        }
+        Insert: {
+          actor_id: string
+          corrections?: Json | null
+          created_at?: string
+          extraction?: Json | null
+          findings?: Json
+          id?: string
+          idempotency_key: string
+          invoice_path: string
+          message?: string | null
+          model?: string | null
+          override_reason?: string | null
+          po_fingerprint: string
+          po_id: string
+          reasons?: string[]
+          seq?: never
+          status: string
+        }
+        Update: {
+          actor_id?: string
+          corrections?: Json | null
+          created_at?: string
+          extraction?: Json | null
+          findings?: Json
+          id?: string
+          idempotency_key?: string
+          invoice_path?: string
+          message?: string | null
+          model?: string | null
+          override_reason?: string | null
+          po_fingerprint?: string
+          po_id?: string
+          reasons?: string[]
+          seq?: never
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_invoice_checks_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_order_invoice_checks_po_id_fkey"
+            columns: ["po_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       purchase_order_items: {
         Row: {
           created_at: string
@@ -8655,7 +8730,7 @@ export type Database = {
         Args: { p_expense_id: string }
         Returns: boolean
       }
-      can_upload_po_invoice_v2: { Args: { p_po_id: string }; Returns: boolean }
+      can_upload_po_invoice_v3: { Args: { p_po_id: string }; Returns: boolean }
       can_view_business_day_v2: { Args: { p_day: string }; Returns: boolean }
       can_view_financial_entry_v2: {
         Args: { p_detail?: boolean; p_entry_id: string }
@@ -8701,7 +8776,7 @@ export type Database = {
         Returns: string
       }
       controls_conforming_v1: { Args: never; Returns: Json }
-      controls_daily_v1: { Args: { p_day?: string }; Returns: Json }
+      controls_daily_v2: { Args: { p_day?: string }; Returns: Json }
       controls_weekly_v1: { Args: { p_end?: string }; Returns: Json }
       correct_display_day_count_v2: {
         Args: {
@@ -9287,7 +9362,7 @@ export type Database = {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
-      get_wastage_report_v5: {
+      get_wastage_report_v6: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
@@ -9527,6 +9602,14 @@ export type Database = {
         }
         Returns: Json
       }
+      submit_display_day_closing_v5: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
       submit_stock_declaration_v3: {
         Args: {
           p_idempotency_key: string
@@ -9628,6 +9711,16 @@ export type Database = {
           p_product_id: string
           p_quantity: number
           p_waste_reason: Database["public"]["Enums"]["waste_reason"]
+        }
+        Returns: Json
+      }
+      _apply_po_patch_v1: {
+        Args: {
+          p_audit_action: string
+          p_audit_extra: Json
+          p_patch: Json
+          p_po_id: string
+          p_profile: string
         }
         Returns: Json
       }
@@ -9871,6 +9964,21 @@ export type Database = {
         Returns: number
       }
       _phone_national_digits_v2: { Args: { p_phone: string }; Returns: string }
+      _po_content_fingerprint_v1: { Args: { p_po_id: string }; Returns: string }
+      _po_invoice_check_actor_v1: {
+        Args: { p_session_id: string }
+        Returns: {
+          auth_user_id: string
+          can_edit: boolean
+          profile_id: string
+        }[]
+      }
+      _po_invoice_check_result_v1: {
+        Args: { p_check_id: string }
+        Returns: Json
+      }
+      _po_invoice_illegible_v1: { Args: { p_po_id: string }; Returns: boolean }
+      _po_invoice_verification_v1: { Args: { p_po_id: string }; Returns: Json }
       _pos_order_snapshot_data_v1: {
         Args: { p_order_id: string }
         Returns: Json
@@ -10275,6 +10383,14 @@ export type Database = {
           p_idempotency_key: string
           p_match_id: string
           p_reason: string
+        }
+        Returns: Json
+      }
+      begin_po_invoice_check_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_po_id: string
+          p_session_id: string
         }
         Returns: Json
       }
@@ -11016,6 +11132,10 @@ export type Database = {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
+      get_po_invoice_verification_v1: {
+        Args: { p_po_id: string }
+        Returns: Json
+      }
       get_pos_b2b_debts_v4: {
         Args: { p_customer_id?: string; p_lookback_days?: number }
         Returns: {
@@ -11439,6 +11559,15 @@ export type Database = {
       notify_birthday_customers_v2: { Args: never; Returns: number }
       num_failed: { Args: never; Returns: number }
       os_name: { Args: never; Returns: string }
+      override_po_invoice_check_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_po_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       pass:
         | { Args: never; Returns: string }
         | { Args: { "": string }; Returns: string }
@@ -11599,6 +11728,23 @@ export type Database = {
       record_kitchen_production_v3: { Args: { p_request: Json }; Returns: Json }
       record_pin_failure_v2: {
         Args: { p_source?: string; p_user_id: string }
+        Returns: Json
+      }
+      record_po_invoice_check_v1: {
+        Args: {
+          p_corrections: Json
+          p_extraction: Json
+          p_findings: Json
+          p_fingerprint: string
+          p_idempotency_key: string
+          p_invoice_path: string
+          p_message: string
+          p_model: string
+          p_po_id: string
+          p_reasons: string[]
+          p_session_id: string
+          p_status: string
+        }
         Returns: Json
       }
       record_po_payment_v4: {
@@ -11939,7 +12085,7 @@ export type Database = {
         }
         Returns: Json
       }
-      set_po_invoice_v2: {
+      set_po_invoice_v3: {
         Args: {
           p_expected_path?: string
           p_idempotency_key?: string
@@ -12178,7 +12324,7 @@ export type Database = {
         }
         Returns: Json
       }
-      update_purchase_order_v3: {
+      update_purchase_order_v4: {
         Args: { p_patch: Json; p_po_id: string }
         Returns: Json
       }
@@ -12490,6 +12636,7 @@ export type Database = {
         | "bundle"
       shift_status: "open" | "closed"
       stock_bucket: "all" | "low" | "zero" | "negative" | "untracked"
+      stock_declaration_source: "staff" | "delight_reserve_expiry" | "closing_rule"
       variant_axis_type: "flavor" | "size" | "format"
       waste_reason:
         | "mis_baked"
@@ -12753,6 +12900,7 @@ export const Constants = {
       ],
       shift_status: ["open", "closed"],
       stock_bucket: ["all", "low", "zero", "negative", "untracked"],
+      stock_declaration_source: ["staff", "delight_reserve_expiry", "closing_rule"],
       variant_axis_type: ["flavor", "size", "format"],
       waste_reason: [
         "mis_baked",

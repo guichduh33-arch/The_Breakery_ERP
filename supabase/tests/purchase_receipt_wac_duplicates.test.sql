@@ -1,6 +1,7 @@
 -- PPN non récupérable capitalisée ; une ligne PO ne contribue qu'une fois au GRN.
 BEGIN;
 \ir helpers/pin_session.sql
+\ir helpers/po_invoice_verified.sql
 SELECT plan(22);
 CREATE TEMP TABLE receipt_fixture(
   product uuid, po uuid, line uuid, duplicate_po uuid, duplicate_line uuid,

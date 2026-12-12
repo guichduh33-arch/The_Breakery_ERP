@@ -7,6 +7,7 @@
 --
 -- Runner : MCP execute_sql (enveloppe BEGIN … ROLLBACK), pas de runner local.
 BEGIN;
+\ir helpers/po_invoice_verified.sql
 SELECT plan(37);
 
 CREATE TEMP TABLE _ids(label text PRIMARY KEY, id uuid) ON COMMIT DROP;

@@ -12,7 +12,9 @@ import { deferred, financialTestAuth, installFinancialBrowser, resetFinancialSes
 import { readFinancialSlot } from '@/lib/pendingFinancialAttempts.js';
 
 const { rpc, upload, download } = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn(), download: vi.fn() }));
-const access = vi.hoisted(() => ({ allowed: false }));
+// `replies` : réponses ponctuelles du droit de dépôt ; `reply` : réponse fixe.
+interface AccessStub { allowed: boolean; replies: Promise<unknown>[]; reply: unknown }
+const access = vi.hoisted((): AccessStub => ({ allowed: false, replies: [], reply: null }));
 vi.mock('@/lib/supabase.js', () => ({ supabase: { rpc, functions: { invoke: download }, storage: { from: () => ({ upload }) } } }));
 vi.mock('@/stores/authStore.js', async () => ({ useAuthStore: (await import('@/lib/__tests__/financialAttemptTestUtils.js')).financialTestAuth }));
 const poId = '00000000-0000-4000-8000-000000000001';
@@ -28,14 +30,24 @@ function file(content = 'invoice', type = 'application/pdf') {
 }
 async function snapshot(f: File) { return { poId, expectedPath: null, kind: 'attach' as const, mime: 'application/pdf' as const, size: f.size, sha256: await invoiceFileDigest(f) }; }
 const po = { id: poId, status: 'pending', invoice_path: 'purchase-orders/' + poId + '/invoice.pdf', invoice_exempt: false } as PurchaseOrderDetail;
+let decisiveCheck: Record<string, unknown> | null = null;
+function verificationOf(id: unknown) {
+  return { po_id: id, exempt: false, verified: false, has_invoice: true, stale: false, latest: decisiveCheck, decisive: decisiveCheck };
+}
+const uploadCalls = () => rpc.mock.calls.filter((c) => c[0] === 'can_upload_po_invoice_v3');
 describe('purchase invoice durable recovery', () => {
   beforeEach(() => {
     vi.restoreAllMocks(); installFinancialBrowser(); resetFinancialSession(); rpc.mockReset(); upload.mockReset(); download.mockReset();
-    access.allowed = false;
+    access.allowed = false; access.replies = []; access.reply = null; decisiveCheck = null;
     vi.stubGlobal('crypto', webcrypto);
-    rpc.mockImplementation((name: string, args: Record<string, unknown>) => Promise.resolve(name === 'can_upload_po_invoice_v2'
-      ? { data: access.allowed, error: null }
-      : { data: { po_id: args.p_po_id, invoice_path: args.p_storage_path ?? null, applied: true, idempotent_replay: false }, error: null }));
+    rpc.mockImplementation((name: string, args: Record<string, unknown>) => {
+      if (name === 'can_upload_po_invoice_v3') {
+        return access.replies.shift() ?? Promise.resolve(access.reply ?? { data: access.allowed, error: null });
+      }
+      // ADR-070 — la carte du contrôle lit l'état de la facture du bon affiché.
+      if (name === 'get_po_invoice_verification_v1') return Promise.resolve({ data: verificationOf(args.p_po_id), error: null });
+      return Promise.resolve({ data: { po_id: args.p_po_id, invoice_path: args.p_storage_path ?? null, applied: true, idempotent_replay: false }, error: null });
+    });
     upload.mockResolvedValue({ data: {}, error: null });
     // L'aperçu se charge au montage : par défaut, la lecture reste en vol.
     download.mockReturnValue(new Promise(() => undefined));
@@ -72,7 +84,7 @@ describe('purchase invoice durable recovery', () => {
   });
   it('keeps an existing invoice locked when the server denies replacement', async () => {
     const view = render(<PoInvoicePanel po={po} hasPayments fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('can_upload_po_invoice_v2', { p_po_id: poId }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('can_upload_po_invoice_v3', { p_po_id: poId }));
     expect(screen.queryByLabelText('Invoice file')).not.toBeInTheDocument(); expect(screen.queryByText('Remove invoice')).not.toBeInTheDocument();
     view.rerender(<PoInvoicePanel po={{ ...po, invoice_path: null }} hasPayments fullyPaid paymentsKnown onBusyChange={vi.fn()} />);
     expect(screen.queryByLabelText('Invoice file')).not.toBeInTheDocument();
@@ -82,6 +94,46 @@ describe('purchase invoice durable recovery', () => {
     render(<PoInvoicePanel po={{ ...po, invoice_path: null }} hasPayments fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
     expect(await screen.findByLabelText('Invoice file')).toBeInTheDocument(); expect(screen.queryByText('Remove invoice')).not.toBeInTheDocument();
   });
+  it('reads an invoice as soon as the server confirms it is attached (ADR-070)', async () => {
+    access.allowed = true;
+    render(<PoInvoicePanel po={{ ...po, invoice_path: null }} hasPayments={false} fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
+    fireEvent.change(await screen.findByLabelText('Invoice file'), { target: { files: [file()] } });
+    await waitFor(() => expect(download).toHaveBeenCalledWith('verify-po-invoice', {
+      body: { po_id: poId }, headers: { 'x-session-token': 'session-a-secret', 'x-idempotency-key': expect.any(String) as string } }));
+    expect(rpc).toHaveBeenCalledWith('set_po_invoice_v3', expect.objectContaining({ p_po_id: poId }));
+    expect(await screen.findByText('Verifying invoice… this can take a minute.')).toBeInTheDocument();
+  });
+  it('does not read the invoice of an exempt purchase order', async () => {
+    access.allowed = true;
+    render(<PoInvoicePanel po={{ ...po, invoice_path: null, invoice_exempt: true }} hasPayments={false} fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
+    fireEvent.change(await screen.findByLabelText('Invoice file'), { target: { files: [file()] } });
+    expect(await screen.findByText('Invoice change confirmed.')).toBeInTheDocument();
+    expect(download.mock.calls.map((c) => String(c[0]))).not.toContain('verify-po-invoice');
+  });
+  it('does not read the invoice of a purchase order from a financial import', async () => {
+    access.allowed = true;
+    render(<PoInvoicePanel po={{ ...po, invoice_path: null, financial_import_document_id: 'doc-1' }} hasPayments={false} fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
+    fireEvent.change(await screen.findByLabelText('Invoice file'), { target: { files: [file()] } });
+    expect(await screen.findByText('Invoice change confirmed.')).toBeInTheDocument();
+    expect(download.mock.calls.map((c) => String(c[0]))).not.toContain('verify-po-invoice');
+  });
+  it('offers a new upload for an illegible invoice on a paid order when the server allows it', async () => {
+    decisiveCheck = { id: 'c1', status: 'illegible', reasons: ['illegible'], message: null, created_at: '2026-12-12T02:00:00Z', findings: [] };
+    access.allowed = true;
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<PoInvoicePanel po={po} hasPayments fullyPaid paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
+    const input = await screen.findByLabelText('Invoice file');
+    fireEvent.click(await screen.findByRole('button', { name: 'Upload a new invoice' }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(click.mock.contexts[0]).toBe(input);
+  });
+  it('hides the new upload action for an illegible invoice when the server refuses it', async () => {
+    decisiveCheck = { id: 'c1', status: 'illegible', reasons: ['illegible'], message: null, created_at: '2026-12-12T02:00:00Z', findings: [] };
+    render(<PoInvoicePanel po={po} hasPayments fullyPaid paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
+    expect(await screen.findByTestId('po-invoice-check-illegible')).toBeInTheDocument();
+    await waitFor(() => expect(uploadCalls()).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'Upload a new invoice' })).not.toBeInTheDocument();
+  });
   it.each([false, true])('allows server-confirmed repair of a non-null reference after payment (fully paid: %s)', async fullyPaid => {
     access.allowed = true;
     render(<PoInvoicePanel po={po} hasPayments fullyPaid={fullyPaid} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
@@ -89,13 +141,13 @@ describe('purchase invoice durable recovery', () => {
     expect(screen.queryByText('Remove invoice')).not.toBeInTheDocument();
   });
   it.each([null, 'true', { allowed: true }])('keeps upload closed for an invalid server result %j', async data => {
-    rpc.mockResolvedValue({ data, error: null });
+    access.reply = { data, error: null };
     render(<PoInvoicePanel po={po} hasPayments fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
     expect(await screen.findByRole('alert')).toHaveTextContent('availability could not be checked');
     expect(screen.queryByLabelText('Invoice file')).not.toBeInTheDocument();
   });
   it('keeps upload closed on server error and allows a fresh check', async () => {
-    rpc.mockResolvedValueOnce({ data: null, error: { message: 'unavailable' } });
+    access.replies.push(Promise.resolve({ data: null, error: { message: 'unavailable' } }));
     access.allowed = true;
     render(<PoInvoicePanel po={po} hasPayments fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
     fireEvent.click(await screen.findByRole('button', { name: 'Check invoice upload availability' }));
@@ -106,16 +158,16 @@ describe('purchase invoice durable recovery', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><PoInvoicePanel po={po} hasPayments fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} /></QueryClientProvider>);
     expect(await screen.findByLabelText('Invoice file')).toBeEnabled();
-    rpc.mockResolvedValue({ data: null, error: { message: 'unavailable' } });
+    access.reply = { data: null, error: { message: 'unavailable' } };
     await act(async () => { await client.invalidateQueries({ queryKey: PO_INVOICE_UPLOAD_KEY }); });
     expect(await screen.findByRole('alert')).toHaveTextContent('availability could not be checked');
     expect(screen.queryByLabelText('Invoice file')).not.toBeInTheDocument();
   });
   it('discards authorization that finishes after the purchase order changes', async () => {
     const reply = deferred<{ data: boolean; error: null }>();
-    rpc.mockReturnValueOnce(reply.promise);
+    access.replies.push(reply.promise);
     const view = render(<PoInvoicePanel po={po} hasPayments fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />, { wrapper });
-    await waitFor(() => expect(rpc).toHaveBeenCalledOnce());
+    await waitFor(() => expect(uploadCalls()).toHaveLength(1));
     view.rerender(<PoInvoicePanel po={{ ...po, id: '00000000-0000-4000-8000-000000000002' }} hasPayments fullyPaid={false} paymentsKnown onBusyChange={vi.fn()} />);
     await act(async () => { reply.resolve({ data: true, error: null }); await reply.promise; });
     expect(screen.queryByLabelText('Invoice file')).not.toBeInTheDocument();

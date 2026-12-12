@@ -17,6 +17,7 @@
 -- 10000, et un `setval` n'est pas annulé par le ROLLBACK (base dev partagée).
 
 BEGIN;
+\ir helpers/po_invoice_verified.sql
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
 

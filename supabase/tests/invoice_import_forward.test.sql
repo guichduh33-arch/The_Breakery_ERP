@@ -21,6 +21,14 @@ INSERT INTO purchase_orders(id,po_number,supplier_id,status,payment_terms,subtot
  SELECT p.id,'INF-'||p.id,s.id,'received','credit',100,100,a.profile_id,d.id
  FROM inf_state p CROSS JOIN inf_state s CROSS JOIN inf_state d CROSS JOIN inf_actor a
  WHERE p.tag='imported' AND s.tag='supplier' AND d.tag='document' AND a.kind='owner';
+-- ADR-070 : l'import pose sa réception sans facture vérifiée ; le bon importé
+-- ne porte que financial_import_document_id (is_historical_import = false).
+SELECT ok((_po_invoice_verification_v1((SELECT id FROM inf_state WHERE tag='imported'))->>'exempt')::boolean,
+ 'ADR-070: imported purchase stays outside invoice verification');
+SELECT lives_ok($q$INSERT INTO goods_receipt_notes(grn_number,po_id,received_by,received_date,payment_terms,subtotal,vat_amount,total,metadata,created_at)
+ SELECT 'INFGRN'||replace(p.id::text,'-',''),p.id,a.profile_id,date '2026-10-01','credit',100,0,100,'{}',timestamptz '2026-10-01 00:00+08'
+ FROM inf_state p CROSS JOIN inf_actor a WHERE p.tag='imported' AND a.kind='owner'$q$,
+ 'ADR-070: imported purchase receipt needs no verified invoice');
 UPDATE historical_import_runs SET status='applied' WHERE id=(SELECT id FROM inf_state WHERE tag='run');
 SELECT set_config('breakery.historical_import_run','',true);
 SELECT ok(_imported_before_invoice_cutoff_v1('purchase_order',(SELECT id FROM inf_state WHERE tag='imported')),
@@ -33,9 +41,16 @@ INSERT INTO storage.objects(bucket_id,name,owner_id,metadata)
  FROM inf_state CROSS JOIN inf_actor a WHERE tag='key' AND a.kind='owner';
 DO $$ BEGIN PERFORM pg_temp.authenticate_pin((SELECT auth_id FROM inf_actor WHERE kind='owner')); END $$;
 SET LOCAL ROLE authenticated;
-SELECT ok((set_po_invoice_v2((SELECT id FROM inf_state WHERE tag='imported'),(SELECT path FROM inf_state WHERE tag='key'),
+SELECT ok((set_po_invoice_v3((SELECT id FROM inf_state WHERE tag='imported'),(SELECT path FROM inf_state WHERE tag='key'),
  NULL,(SELECT id FROM inf_state WHERE tag='key'))->>'applied')::boolean,'invoice can be associated with imported order outside import context');
 RESET ROLE;
+-- ADR-070 : la facture d'un bon importé ne se lit ni ne se débloque.
+SELECT throws_ok($q$SELECT begin_po_invoice_check_v1((current_setting('request.jwt.claims')::jsonb->>'session_id')::uuid,
+ (SELECT id FROM inf_state WHERE tag='imported'),gen_random_uuid())$q$,
+ '22023','invoice_check_not_applicable','ADR-070: invoice of an imported purchase is never read');
+SELECT throws_ok($q$SELECT override_po_invoice_check_v1((SELECT id FROM inf_state WHERE tag='imported'),
+ 'Imported order','285741',gen_random_uuid())$q$,
+ '22023','invoice_check_not_applicable','ADR-070: imported purchase has nothing to unlock');
 SELECT is((SELECT total_amount FROM purchase_orders WHERE id=(SELECT id FROM inf_state WHERE tag='imported')),100::numeric,
  'invoice repair leaves imported amount unchanged');
 SELECT throws_ok($q$UPDATE purchase_orders SET total_amount=101 WHERE id=(SELECT id FROM inf_state WHERE tag='imported')$q$,

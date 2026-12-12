@@ -34,6 +34,7 @@
 
 BEGIN;
 \ir helpers/session.sql
+\ir helpers/po_invoice_verified.sql
 \ir helpers/payment_invoice.sql
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
