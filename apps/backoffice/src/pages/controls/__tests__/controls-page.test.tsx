@@ -53,7 +53,7 @@ const DAILY = {
 function respond(daily: unknown = DAILY) {
   state.rpc.mockImplementation((fn: string, args?: unknown) => {
     // Comme la RPC, la réponse renvoie le jour demandé.
-    if (fn === 'controls_daily_v1') {
+    if (fn === 'controls_daily_v2') {
       const day = (args as { p_day?: string } | undefined)?.p_day ?? '2026-12-07';
       return Promise.resolve({ data: { ...(daily as object), day }, error: null });
     }
@@ -96,7 +96,7 @@ describe('ControlsPage — daily', () => {
   it('asks for yesterday (business day) by default', async () => {
     renderPage();
     await screen.findByTestId('controls-section-review');
-    expect(callsOf('controls_daily_v1')).toEqual([{ p_day: '2026-12-07' }]);
+    expect(callsOf('controls_daily_v2')).toEqual([{ p_day: '2026-12-07' }]);
     expect(screen.getByTestId('controls-date-daily')).toHaveValue('2026-12-07');
   });
 
@@ -154,7 +154,7 @@ describe('ControlsPage — daily', () => {
     });
     await waitFor(() => { expect(state.toastSuccess).toHaveBeenCalledWith('Alert marked as explained.'); });
     // Invalidation : la vue est relue.
-    await waitFor(() => { expect(callsOf('controls_daily_v1').length).toBeGreaterThan(1); });
+    await waitFor(() => { expect(callsOf('controls_daily_v2').length).toBeGreaterThan(1); });
   });
 
   it('omits the business day for a permanent note', async () => {

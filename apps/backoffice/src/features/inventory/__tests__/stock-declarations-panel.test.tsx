@@ -17,7 +17,7 @@ const declaration = {
   reason: 'Damaged bag', unit: 'kg', declared_by: 'cashier', declared_by_name: 'Cashier', status: 'pending',
   declared_at: '2026-11-06T18:30:33.80305+08:00', idempotency_key: 'declaration-key',
   reviewed_by: null, reviewed_by_name: null, reviewed_at: null, rejection_reason: null,
-  display_withdrawal_applied: false, waste_reason: 'damaged', self_reviewed: false,
+  display_withdrawal_applied: false, waste_reason: 'damaged', self_reviewed: false, source: 'staff',
 } satisfies DeclarationPayload;
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -99,6 +99,21 @@ it('keeps a legacy display loss distinct from a withdrawal already applied', asy
   mount();
   expect(await screen.findByText('Display withdrawal has not been applied.')).toBeInTheDocument();
   expect(screen.queryByText(/Display quantity already removed/)).not.toBeInTheDocument();
+});
+// ADR-069 — une perte automatique ne s'affiche pas comme une saisie du compteur.
+it('labels an automatic Delight expiry instead of blaming the counter', async () => {
+  mocks.rpc.mockResolvedValue({ data: [{ ...declaration, operation: 'display_waste', reason: 'expired',
+    waste_reason: 'expired', source: 'delight_reserve_expiry', display_withdrawal_applied: true }], error: null });
+  mount();
+  expect(await screen.findByTestId('waste-source-d')).toHaveTextContent('Automatic — Delight reserve expired');
+  expect(screen.getByText('Expired · triggered by the count of Cashier')).toBeInTheDocument();
+  expect(screen.queryByText('Cashier — Expired')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Approve Flour' })).toBeInTheDocument();
+});
+it('keeps a staff loss under its declarant name, without an automatic badge', async () => {
+  mount();
+  await screen.findByText('Cashier — Damaged · Damaged bag');
+  expect(screen.queryByTestId('waste-source-d')).not.toBeInTheDocument();
 });
 // S1-18 — le motif d'une perte vient de la liste fermée ; les lignes anciennes n'ont pas de code.
 it.each([

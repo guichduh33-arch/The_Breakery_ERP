@@ -456,6 +456,7 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           self_reviewed: boolean
+          source: Database["public"]["Enums"]["stock_declaration_source"]
           status: string
           waste_reason: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -475,6 +476,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           self_reviewed?: boolean
+          source?: Database["public"]["Enums"]["stock_declaration_source"]
           status?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -494,6 +496,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           self_reviewed?: boolean
+          source?: Database["public"]["Enums"]["stock_declaration_source"]
           status?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
         }
@@ -8701,7 +8704,7 @@ export type Database = {
         Returns: string
       }
       controls_conforming_v1: { Args: never; Returns: Json }
-      controls_daily_v1: { Args: { p_day?: string }; Returns: Json }
+      controls_daily_v2: { Args: { p_day?: string }; Returns: Json }
       controls_weekly_v1: { Args: { p_end?: string }; Returns: Json }
       correct_display_day_count_v2: {
         Args: {
@@ -9287,7 +9290,7 @@ export type Database = {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
-      get_wastage_report_v5: {
+      get_wastage_report_v6: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
@@ -9520,6 +9523,14 @@ export type Database = {
         Returns: Json
       }
       submit_display_day_closing_v4: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
+      submit_display_day_closing_v5: {
         Args: {
           p_business_day: string
           p_idempotency_key: string
@@ -12490,6 +12501,7 @@ export type Database = {
         | "bundle"
       shift_status: "open" | "closed"
       stock_bucket: "all" | "low" | "zero" | "negative" | "untracked"
+      stock_declaration_source: "staff" | "delight_reserve_expiry" | "closing_rule"
       variant_axis_type: "flavor" | "size" | "format"
       waste_reason:
         | "mis_baked"
@@ -12753,6 +12765,7 @@ export const Constants = {
       ],
       shift_status: ["open", "closed"],
       stock_bucket: ["all", "low", "zero", "negative", "untracked"],
+      stock_declaration_source: ["staff", "delight_reserve_expiry", "closing_rule"],
       variant_axis_type: ["flavor", "size", "format"],
       waste_reason: [
         "mis_baked",
