@@ -1,8 +1,8 @@
 // ADR-070 — frontière de l'EF verify-po-invoice et lecteur de facture, sans réseau.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleVerifyInvoice, mediaTypeOf, type VerifyDependencies } from '../../functions/verify-po-invoice/handler';
-import { buildRequest, classifyError, EXTRACTION_SCHEMA, INVOICE_MODEL, parseResponse, readInvoice,
-  READ_TIMEOUT_MS, toBase64, type MessagesClient } from '../../functions/verify-po-invoice/reader';
+import { blankToNull, buildRequest, classifyError, EXTRACTION_SCHEMA, INVOICE_MODEL, MAX_UNION_FIELDS, parseResponse,
+  readInvoice, READ_TIMEOUT_MS, toBase64, type MessagesClient } from '../../functions/verify-po-invoice/reader';
 import type { InvoiceExtraction, OrderSnapshot } from '../../functions/verify-po-invoice/evaluate';
 
 type RequestShape = Record<string, unknown> & {
@@ -200,6 +200,23 @@ describe('lecteur de facture', () => {
       expect(schema.additionalProperties).toBe(false);
       expect([...schema.required].sort()).toEqual(Object.keys(schema.properties).sort());
     }
+  });
+  it('reste sous la limite de champs union de l’API (sinon HTTP 400, aucune facture lue)', () => {
+    const lines = (EXTRACTION_SCHEMA.properties.lines as { items: typeof EXTRACTION_SCHEMA }).items;
+    const unions = [EXTRACTION_SCHEMA, lines].flatMap((schema) => Object.values(schema.properties))
+      .filter((property) => 'anyOf' in property || Array.isArray((property as { type?: unknown }).type));
+    expect(unions.length).toBeLessThanOrEqual(MAX_UNION_FIELDS);
+    expect(JSON.stringify(EXTRACTION_SCHEMA)).not.toMatch(/"type":\[/);
+  });
+  it('rend null les champs texte laissés vides par le lecteur', () => {
+    const blank = { ...extraction(), supplier_name: '', invoice_number: ' ', currency: '',
+      unreadable_details: '', invoice_date: '',
+      lines: [{ ...extraction().lines[0], unit_on_invoice: '' }] };
+    const response = { stop_reason: 'end_turn', model: 'm', content: [{ type: 'text', text: JSON.stringify(blank) }] };
+    const result = parseResponse(response);
+    expect(result).toMatchObject({ ok: true, extraction: { supplier_name: null, invoice_number: null, currency: null,
+      unreadable_details: null, invoice_date: null, lines: [{ unit_on_invoice: null, order_item_id: ITEM }] } });
+    expect(blankToNull({ ...extraction(), supplier_name: 'PT Sari' })).toMatchObject({ supplier_name: 'PT Sari' });
   });
   it('encode en base64 au-delà d’une tranche', () => {
     const bytes = new Uint8Array(70000).map((_, i) => i % 256);
