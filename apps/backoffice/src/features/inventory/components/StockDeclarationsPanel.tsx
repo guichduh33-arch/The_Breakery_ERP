@@ -7,11 +7,13 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import { formatDateTimeShortWita } from '@breakery/utils';
 import { useAuthStore } from '@/stores/authStore.js';
 import { invalidateStockQueries } from '../invalidateStockQueries.js';
+import { Badge } from '@breakery/ui';
 import { formatWasteReason } from '@/features/inventory-production/wasteReasons.js';
+import { WASTE_SOURCE_LABELS, isAutomaticWaste } from '@/features/inventory-production/wasteSource.js';
 
 type Declaration = Pick<Database['public']['Tables']['stock_declarations']['Row'],
   'id' | 'operation' | 'quantity' | 'reason' | 'declared_by' | 'status' | 'declared_at' | 'display_withdrawal_applied' | 'waste_reason'
-  | 'self_reviewed'> & {
+  | 'self_reviewed' | 'source'> & {
   product_name: string;
   product_sku: string;
   declared_by_name: string;
@@ -81,7 +83,16 @@ export function StockDeclarationsPanel() {
                 : 'Display withdrawal has not been applied.'}
             </p>
           )}
-          <p className="text-sm text-text-secondary">{row.declared_by_name} — {reasonText(row)}</p>
+          {/* ADR-069 : une perte automatique porte le nom de l'auteur du
+              comptage qui l'a déclenchée ; elle s'affiche comme automatique. */}
+          {isAutomaticWaste(row.source) ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-text-secondary">
+              <Badge variant="info" data-testid={`waste-source-${row.id}`}>{WASTE_SOURCE_LABELS[row.source]}</Badge>
+              <span>{reasonText(row)} · triggered by the count of {row.declared_by_name}</span>
+            </div>
+          ) : (
+            <p className="text-sm text-text-secondary">{row.declared_by_name} — {reasonText(row)}</p>
+          )}
           <time className="block text-xs text-text-muted" dateTime={row.declared_at}>{formatDateTimeShortWita(row.declared_at)}</time>
           {owner && row.status === 'pending' && (
             <div className="flex flex-wrap items-end gap-2">

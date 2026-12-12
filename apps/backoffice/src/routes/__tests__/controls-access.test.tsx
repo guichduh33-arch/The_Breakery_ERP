@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.hasPermission.mockReturnValue(true);
   state.rpc.mockImplementation((fn: string) => Promise.resolve({
-    data: fn === 'controls_daily_v1' ? { day: '2026-12-07', findings: [] } : null,
+    data: fn === 'controls_daily_v2' ? { day: '2026-12-07', findings: [] } : null,
     error: null,
   }));
 });

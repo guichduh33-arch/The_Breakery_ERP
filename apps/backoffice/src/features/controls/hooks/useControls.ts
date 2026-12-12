@@ -25,7 +25,7 @@ export function useControls(view: ControlsView, date: string) {
     staleTime: 0,
     queryFn: async () => {
       if (view === 'daily') {
-        const { data, error } = await supabase.rpc('controls_daily_v1', { p_day: date });
+        const { data, error } = await supabase.rpc('controls_daily_v2', { p_day: date });
         if (error !== null) throw error;
         return parseDailyPayload(data);
       }

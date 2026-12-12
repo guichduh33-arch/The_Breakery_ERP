@@ -13,7 +13,7 @@ SELECT (SELECT id FROM user_profiles WHERE auth_user_id = '00000000-0000-0000-00
        NULL::uuid AS e_day, NULL::uuid AS e_perm;
 
 -- 1-4 : droits
-SELECT ok(NOT has_function_privilege('anon', 'public.controls_daily_v1(date)', 'EXECUTE'), 'anon cannot run the daily controls');
+SELECT ok(NOT has_function_privilege('anon', 'public.controls_daily_v2(date)', 'EXECUTE'), 'anon cannot run the daily controls');
 SELECT ok(NOT has_function_privilege('anon', 'public.controls_weekly_v1(date)', 'EXECUTE'), 'anon cannot run the weekly controls');
 SELECT ok(NOT has_function_privilege('authenticated', 'public._controls_attach_explanations_v1(jsonb, date)', 'EXECUTE'),
           'internal helper is not callable by clients');
@@ -23,12 +23,12 @@ SELECT ok(NOT has_table_privilege('authenticated', 'public.control_explanations'
 -- 5 : sans authentification
 SELECT set_config('request.jwt.claims', '', true);
 SELECT set_config('request.jwt.claim.sub', '', true);
-SELECT throws_ok($$ SELECT public.controls_daily_v1(NULL) $$, 'P0003', 'unauthenticated', 'no session is refused');
+SELECT throws_ok($$ SELECT public.controls_daily_v2(NULL) $$, 'P0003', 'unauthenticated', 'no session is refused');
 
 -- 6-7 : compte non SUPER_ADMIN
 SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT other_uid FROM _c), 'role', 'authenticated')::text, true);
 SELECT set_config('request.jwt.claim.sub', (SELECT other_uid FROM _c)::text, true);
-SELECT throws_ok($$ SELECT public.controls_daily_v1(NULL) $$, 'P0003', 'super_admin_only', 'a non-owner cannot run the daily controls');
+SELECT throws_ok($$ SELECT public.controls_daily_v2(NULL) $$, 'P0003', 'super_admin_only', 'a non-owner cannot run the daily controls');
 SELECT throws_ok($$ SELECT public.control_explanation_set_v1('Q3:void:x', 'note', NULL) $$, 'P0003', 'super_admin_only',
                  'a non-owner cannot write an explanation');
 
@@ -36,8 +36,8 @@ SELECT throws_ok($$ SELECT public.control_explanation_set_v1('Q3:void:x', 'note'
 SELECT set_config('request.jwt.claims',
   json_build_object('sub','00000000-0000-0000-0000-000000000001','role','authenticated')::text, true);
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001', true);
-SELECT ok(jsonb_typeof(public.controls_daily_v1(current_date - 1)->'findings') = 'array'
-          AND (public.controls_daily_v1(current_date - 1)->>'day')::date = current_date - 1,
+SELECT ok(jsonb_typeof(public.controls_daily_v2(current_date - 1)->'findings') = 'array'
+          AND (public.controls_daily_v2(current_date - 1)->>'day')::date = current_date - 1,
           'owner gets the daily findings for the requested day');
 SELECT ok(jsonb_typeof(public.controls_weekly_v1(current_date)->'findings') = 'array'
           AND (public.controls_weekly_v1(current_date)->>'period_end')::date = current_date - 1,

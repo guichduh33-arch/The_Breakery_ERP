@@ -2,7 +2,7 @@
 //
 // ADR-060 — contrat de la page Contrôles du propriétaire.
 //
-// Les RPC `controls_daily_v1` / `controls_weekly_v1` rendent du `Json` dans les
+// Les RPC `controls_daily_v2` / `controls_weekly_v1` rendent du `Json` dans les
 // types générés : la forme est donc vérifiée ici, champ par champ, au lieu d'un
 // cast aveugle. Une alerte mal formée est écartée (et comptée) plutôt que de
 // faire tomber toute la page : une page de contrôle qui s'éteint sur une seule
@@ -125,7 +125,7 @@ function parseFindings(v: unknown): { findings: Finding[]; rejected: number } {
   return { findings, rejected };
 }
 
-/** Payload de `controls_daily_v1`. Lève si l'enveloppe elle-même est invalide. */
+/** Payload de `controls_daily_v2`. Lève si l'enveloppe elle-même est invalide. */
 export function parseDailyPayload(v: unknown): ControlsResult {
   if (!isRecord(v)) throw new Error('Unexpected response from the daily controls.');
   const day = str(v.day);

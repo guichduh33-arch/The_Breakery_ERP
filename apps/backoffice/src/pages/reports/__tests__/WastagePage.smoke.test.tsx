@@ -24,14 +24,24 @@ import { MemoryRouter } from 'react-router-dom';
 
 const mockRpc = vi.fn();
 let truncated = false;
+// Faux : la période n'a aucune perte automatique (filtre qui vide le tableau).
+let withAutomatic = true;
 
 function wastagePayload() {
+  const payload = buildPayload();
+  if (!withAutomatic) payload.lines = payload.lines.filter((l) => l.source !== 'delight_reserve_expiry');
+  return payload;
+}
+
+function buildPayload() {
   return {
     period:  { start: '2026-04-25', end: '2026-05-25' },
     summary: {
       total_value: 150000,
       total_manual_waste_value: 60000,
       total_spoilage_value: 90000,
+      total_automatic_waste_qty: 2,
+      total_automatic_waste_value: 15000,
       total_qty: 17,
       // Plus d'événements que de lignes listées : la tuile doit lire ce compte.
       line_count: 7,
@@ -70,7 +80,14 @@ function wastagePayload() {
         type: 'manual_waste', qty: 5, value: 60000,
         created_at: '2026-05-22T09:30:00Z', created_by_name: 'Ada',
         // Produit non loté, et saisie sans motif : les deux cas du tiret.
-        lot_id: null, lot_batch_number: null, reason: null,
+        lot_id: null, lot_batch_number: null, reason: null, source: 'staff',
+      },
+      {
+        // ADR-069 : perte déclarée par le comptage (réserve Delight expirée).
+        id: 'w-3', product_id: 'p-3', product_name: 'Cruffin',
+        type: 'manual_waste', qty: 2, value: 15000,
+        created_at: '2026-05-23T10:00:00Z', created_by_name: 'Ada',
+        lot_id: null, lot_batch_number: null, reason: 'expired', source: 'delight_reserve_expiry',
       },
     ],
   };
@@ -80,7 +97,7 @@ vi.mock('@/lib/supabase.js', () => ({
   supabase: {
     rpc: (fn: string, args: Record<string, unknown>) => {
       mockRpc(fn, args);
-      if (fn === 'get_wastage_report_v5') {
+      if (fn === 'get_wastage_report_v6') {
         return Promise.resolve({ data: wastagePayload(), error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -113,7 +130,7 @@ function renderPage(search = '?start=2026-04-25&end=2026-05-25') {
 
 function wastageCalls(): { p_date_start: string; p_date_end: string }[] {
   return mockRpc.mock.calls
-    .filter(([fn]) => fn === 'get_wastage_report_v5')
+    .filter(([fn]) => fn === 'get_wastage_report_v6')
     .map(([, args]) => args as { p_date_start: string; p_date_end: string });
 }
 
@@ -136,6 +153,7 @@ beforeEach(() => {
   mockRpc.mockReset();
   sessionStorage.clear();
   truncated = false;
+  withAutomatic = true;
 });
 
 describe('WastagePage (smoke)', () => {
@@ -144,7 +162,7 @@ describe('WastagePage (smoke)', () => {
     expect(screen.getByRole('heading', { name: /Wastage/i, level: 1 })).toBeInTheDocument();
   });
 
-  it('calls get_wastage_report_v5 with business-date bounds', async () => {
+  it('calls get_wastage_report_v6 with business-date bounds', async () => {
     renderPage();
     await waitFor(() => {
       expect(wastageCalls().length).toBeGreaterThan(0);
@@ -222,6 +240,45 @@ describe('WastagePage (smoke)', () => {
     renderPage();
     const banner = await screen.findByTestId('wastage-truncated-banner');
     expect(banner.textContent).toMatch(/still covers the whole period/i);
+  });
+
+  // ADR-069 : l'origine de chaque perte est visible, et filtrable.
+  it('shows the automatic waste tile and the origin of each line', async () => {
+    renderPage();
+    const table = await loadedLinesTable();
+    expect(screen.getByTestId('kpi-automatic-value')).toHaveAttribute('title', expect.stringContaining('15'));
+    const auto = within(table).getByText('Cruffin').closest('tr');
+    const staff = within(table).getByText('Baguette').closest('tr');
+    expect(auto).not.toBeNull();
+    expect(staff).not.toBeNull();
+    expect(within(auto as HTMLElement).getByText('Automatic')).toBeInTheDocument();
+    expect(within(staff as HTMLElement).getByText('Staff')).toBeInTheDocument();
+    const lot = within(table).getAllByText('Croissant').map((el) => el.closest('tr')).find(Boolean);
+    expect(within(lot as HTMLElement).getByText('Batch expiry')).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Origin' })).toBeInTheDocument();
+  });
+
+  it('filters the lines to automatic waste only', async () => {
+    renderPage();
+    const table = await loadedLinesTable();
+    fireEvent.change(screen.getByTestId('wastage-origin-filter'), { target: { value: 'automatic' } });
+    await waitFor(() => {
+      expect(within(table).queryByText('Baguette')).toBeNull();
+    });
+    expect(within(table).getByText('Cruffin')).toBeInTheDocument();
+    expect(within(table).getByText(/Total of the listed lines/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('wastage-lines-empty')).toBeNull();
+  });
+
+  it('says so when the origin filter leaves no line', async () => {
+    withAutomatic = false;
+    renderPage();
+    const table = await loadedLinesTable();
+    fireEvent.change(screen.getByTestId('wastage-origin-filter'), { target: { value: 'automatic' } });
+    await waitFor(() => {
+      expect(within(table).getByTestId('wastage-lines-empty')).toHaveTextContent('No automatic wastage in this period.');
+    });
+    expect(within(table).queryByText(/Total of the listed lines/i)).toBeNull();
   });
 
   it('offers CSV and PDF once data is available', async () => {

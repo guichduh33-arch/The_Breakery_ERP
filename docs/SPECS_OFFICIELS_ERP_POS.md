@@ -582,6 +582,15 @@ Delight non vendue le lendemain reste déclarée en perte par le comptage
 décision de Mamat du 2026-12-11).
 **À LIVRER** — La règle ci-dessus.
 
+**RÈGLE** — Chaque perte dit son origine : saisie par le personnel, ou
+automatique (réserve Delight expirée au comptage). La revue des déclarations, le
+rapport des pertes et la page Contrôles montrent cette origine ; une perte
+automatique n'est pas attribuée à l'employé qui a fait le comptage. Elle attend
+la revue du propriétaire comme toute autre perte
+([ADR-069](adr/069-origine-des-pertes-automatique-ou-personnel.md), décision de
+Mamat du 2026-12-12).
+**À LIVRER** — La règle ci-dessus.
+
 **RÈGLE** — Le Croffle n'est pas un produit de vitrine. Chaque Croffle vendu,
 seul ou dans un Morning Delight, retire un Croissant de la vitrine. Les ventes
 de Croissant salés en retirent un aussi ; celles de Croissant Almond n'en

@@ -7,9 +7,12 @@
 // Audit des rapports, lot C (2026-12-05) — repointed v4 → v5 : `by_reason`
 // ventile TOUTE la période côté serveur (l'écran la recalculait sur les 500
 // lignes servies), et `line_count` compte tous les événements.
+// ADR-069 (2026-12-12) — repointed v5 → v6 : chaque ligne porte la `source`
+// de sa déclaration, et le résumé isole la part des pertes automatiques.
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
+import { isWasteSource, type WasteSource } from '@/features/inventory-production/wasteSource.js';
 
 export interface WastageReportLine {
   id:           string;
@@ -25,6 +28,8 @@ export interface WastageReportLine {
   lot_id:           string | null;
   lot_batch_number: string | null;
   reason:           string | null;
+  /** ADR-069 : origine de la déclaration ; null hors déclaration (annulation). */
+  source:           WasteSource | null;
 }
 
 // Audit R-09 — la RPC calcule déjà cette ventilation (manuel vs péremption, en
@@ -59,6 +64,9 @@ export interface WastageSummary {
   total_manual_waste_value: number;
   total_spoilage_qty:       number;
   total_spoilage_value:     number;
+  /** ADR-069 : pertes que le système a déclarées seul. */
+  total_automatic_waste_qty:   number;
+  total_automatic_waste_value: number;
   total_qty:                number;
   total_value:              number;
   line_count:               number;
@@ -104,7 +112,7 @@ export function useWastageReport(params: UseWastageReportParams) {
     queryFn:  async () => {
       // v2 est dans les types générés : plus besoin du `(supabase as any)` qui
       // traînait depuis S30 et qui empilait 13 erreurs no-unsafe-* sur ce hook.
-      const { data, error } = await supabase.rpc('get_wastage_report_v5', {
+      const { data, error } = await supabase.rpc('get_wastage_report_v6', {
         p_date_start: params.start,
         p_date_end:   params.end,
       });
@@ -148,6 +156,8 @@ export function useWastageReport(params: UseWastageReportParams) {
           total_manual_waste_value: toNum(summary.total_manual_waste_value),
           total_spoilage_qty:       toNum(summary.total_spoilage_qty),
           total_spoilage_value:     toNum(summary.total_spoilage_value),
+          total_automatic_waste_qty:   toNum(summary.total_automatic_waste_qty),
+          total_automatic_waste_value: toNum(summary.total_automatic_waste_value),
           total_qty:                toNum(summary.total_qty),
           total_value:              toNum(summary.total_value),
           line_count:               toNum(summary.line_count),
@@ -173,6 +183,7 @@ export function useWastageReport(params: UseWastageReportParams) {
             lot_id:           typeof l.lot_id === 'string' ? l.lot_id : null,
             lot_batch_number: typeof l.lot_batch_number === 'string' ? l.lot_batch_number : null,
             reason:           typeof l.reason === 'string' ? l.reason : null,
+            source:           isWasteSource(l.source) ? l.source : null,
           };
         }),
         total_value: toNum(summary.total_value),

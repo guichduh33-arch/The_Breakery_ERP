@@ -197,6 +197,8 @@ SELECT is((SELECT quantity_expired FROM display_delight_reserve WHERE business_d
   0::numeric, 'C30 réserve du lendemain : intacte');
 SELECT is((SELECT count(*) FROM stock_declarations WHERE product_id=(SELECT pr FROM _p) AND operation='display_waste'
    AND waste_reason='expired' AND display_withdrawal_applied), 2::bigint, 'C31 deux déclarations d''expiration, sans retrait de vitrine');
+SELECT ok((SELECT bool_and(source='delight_reserve_expiry') FROM stock_declarations WHERE product_id=(SELECT pr FROM _p)
+   AND operation='display_waste' AND waste_reason='expired'), 'C31b ADR-069 : l''expiration Delight porte sa source automatique');
 SELECT is((SELECT sum(quantity) FROM display_movements WHERE product_id=(SELECT pr FROM _p) AND reference_type='delight_reserve'
    AND movement_type='waste'), -6::numeric, 'C32 expiration tracée sur la réserve');
 
@@ -229,6 +231,8 @@ SELECT throws_ok(format('SELECT submit_display_count_remarks_v1(current_date,%L:
   '23505','remark_already_recorded','C38 une seule remarque par produit');
 SELECT ok((SELECT count(*)=1 AND bool_and(quantity=5 AND waste_reason='damaged' AND display_withdrawal_applied) FROM stock_declarations
    WHERE product_id=(SELECT pk FROM _p) AND reason='Dropped on the floor'), 'C39 remarque : déclaration du manquant, retrait déjà appliqué');
+SELECT ok((SELECT bool_and(source='staff') FROM stock_declarations WHERE product_id=(SELECT pk FROM _p)
+   AND reason='Dropped on the floor'), 'C39b ADR-069 : la remarque du personnel reste source staff');
 SELECT is(pg_temp.ds(pk), 5::numeric, 'C40 la remarque ne retire rien de la vitrine') FROM _p;
 SELECT is(jsonb_array_length(get_display_day_closing_v3(current_date)->'remarks_due'), 1, 'C41 reste due : Delight seulement');
 
@@ -328,6 +332,7 @@ SELECT ok(pg_temp.ds(pd)=4 AND NOT EXISTS(SELECT 1 FROM display_movements m JOIN
 
 -- ── Droits ─────────────────────────────────────────────────────────────────
 SELECT ok(NOT has_function_privilege('anon','public.submit_display_day_closing_v4(date,jsonb,uuid)','EXECUTE')
+  AND NOT has_function_privilege('anon','public.submit_display_day_closing_v5(date,jsonb,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.correct_display_day_count_v4(uuid,jsonb,text,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.submit_display_day_closing_v3(date,jsonb,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.submit_display_count_remarks_v1(date,jsonb,uuid)','EXECUTE')
@@ -335,6 +340,7 @@ SELECT ok(NOT has_function_privilege('anon','public.submit_display_day_closing_v
   AND NOT has_function_privilege('anon','public.correct_display_day_count_v3(uuid,jsonb,text,uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public.get_operational_products_v4()','EXECUTE'), 'C55 anon n''exécute aucune RPC neuve');
 SELECT ok(has_function_privilege('authenticated','public.submit_display_day_closing_v4(date,jsonb,uuid)','EXECUTE')
+  AND has_function_privilege('authenticated','public.submit_display_day_closing_v5(date,jsonb,uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.correct_display_day_count_v4(uuid,jsonb,text,uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.submit_display_day_closing_v3(date,jsonb,uuid)','EXECUTE')
   AND has_function_privilege('authenticated','public.submit_display_count_remarks_v1(date,jsonb,uuid)','EXECUTE')
