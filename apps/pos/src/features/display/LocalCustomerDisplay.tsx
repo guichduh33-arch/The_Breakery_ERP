@@ -28,7 +28,7 @@ export function LocalCustomerDisplay({ source }: { source: string }) {
   if (message?.type === 'cart_update' && message.cart.items.length) {
     // ADR-064 — la saisie du téléphone n'existe que sur l'écran local (même poste que la caisse).
     return <CustomerDisplayView orderLabel={message.customer?.name ?? null} totals={message.totals}
-      loyaltySlot={<DisplayPhoneEntry customer={message.customer}
+      loyaltySlot={<DisplayPhoneEntry customer={message.customer} program={message.program}
         phoneStatus={phoneStatus} submitPhone={submitPhone} />}
       items={(message.cart.items as CartItem[]).map((item) => ({ ...item,
         line_total: Math.max(0, lineTotalOf(item) - (item.discount?.amount ?? 0)),
