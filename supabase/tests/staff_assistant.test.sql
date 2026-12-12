@@ -5,6 +5,7 @@
 -- Les appels EF tournent sous postgres ; les droits sont testés à part.
 -- Comptes, bons, dépenses et échanges disparaissent au ROLLBACK.
 BEGIN;
+\ir helpers/expense_terms.sql
 \ir helpers/pin_session.sql
 SELECT plan(46);
 
@@ -23,7 +24,8 @@ DECLARE
   ba uuid := gen_random_uuid(); bp uuid := gen_random_uuid();   -- acheteur : lit bons et dépenses
   ca uuid := gen_random_uuid(); cp uuid := gen_random_uuid();   -- caissier : ne lit ni bons ni dépenses
   cat uuid := gen_random_uuid(); s uuid := gen_random_uuid(); p uuid := gen_random_uuid();
-  po uuid; v_ecat uuid; e_own uuid := gen_random_uuid(); e_other uuid := gen_random_uuid();
+  po uuid; v_acct uuid; v_ecat uuid; v_term uuid;
+  e_own uuid := gen_random_uuid(); e_other uuid := gen_random_uuid();
 BEGIN
   INSERT INTO auth.users(id) VALUES (oa), (ba), (ca);
   INSERT INTO user_profiles(id, auth_user_id, role_code, full_name, employee_code, is_active, pin_hash) VALUES
@@ -54,10 +56,15 @@ BEGIN
     p_items := jsonb_build_array(jsonb_build_object('product_id', p, 'quantity', 10, 'unit', 'pcs', 'unit_cost', 1000)),
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
 
-  SELECT id INTO STRICT v_ecat FROM expense_categories WHERE is_active ORDER BY created_at LIMIT 1;
-  INSERT INTO expenses(id, expense_number, category_id, amount, payment_method, description, created_by) VALUES
-    (e_own,   'SAT-E-'||left(e_own::text,8),   v_ecat, 50000, 'cash', 'SAT own',   cp),
-    (e_other, 'SAT-E-'||left(e_other::text,8), v_ecat, 70000, 'cash', 'SAT other', bp);
+  INSERT INTO accounts(code, name, account_class, account_type, balance_type)
+    VALUES ('SAT-'||gen_random_uuid(), 'SAT fixture', 6, 'expense', 'debit') RETURNING id INTO v_acct;
+  INSERT INTO expense_categories(code, name, account_id)
+    VALUES ('SAT-'||gen_random_uuid(), 'SAT fixture', v_acct) RETURNING id INTO v_ecat;
+  v_term := pg_temp.expense_term_fixture(v_ecat, 'SAT fixture');
+  INSERT INTO expenses(id, expense_number, category_id, amount, payment_method, description,
+    expense_date, created_by, expense_term_id) VALUES
+    (e_own,   'SAT-E-'||left(e_own::text,8),   v_ecat, 50000, 'cash', 'SAT own',   CURRENT_DATE, cp, v_term),
+    (e_other, 'SAT-E-'||left(e_other::text,8), v_ecat, 70000, 'cash', 'SAT other', CURRENT_DATE, bp, v_term);
 
   INSERT INTO sat VALUES ('op', op), ('bp', bp), ('cp', cp), ('oa', oa), ('ca', ca), ('po', po),
     ('e_own', e_own), ('e_other', e_other),
