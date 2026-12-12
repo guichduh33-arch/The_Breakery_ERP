@@ -3,7 +3,7 @@ import { usePaymentStore } from '@/stores/paymentStore';
 import { useEffect, useRef } from 'react';
 import { useCartStore } from '@/stores/cartStore';
 import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
-import { calculateTotals, DEFAULT_TAX_RATE, type LoyaltyConfig } from '@breakery/domain';
+import { calculateTotals, DEFAULT_TAX_RATE } from '@breakery/domain';
 import { firstNameOf } from '../phoneEntry';
 export const CART_CHANNEL = 'breakery-cart';
 
@@ -22,10 +22,6 @@ export interface CartUpdateMessage {
   /** ADR-064 — prénom seul (jamais le nom complet ni le téléphone) et, pour
    *  un client du programme, la prévision de fidélité calculée par la caisse. */
   customer: { name: string; loyalty: DisplayLoyalty | null } | null;
-  /** Règles du programme (réglages ADR-064) pour l'invitation à devenir
-   *  membre. Optionnel : un émetteur plus ancien ne l'envoie pas, l'écran
-   *  retombe alors sur les valeurs de l'ADR. */
-  program?: LoyaltyConfig;
 }
 
 /** ADR-064 — prévision affichée au client ; le serveur fait foi au paiement. */
@@ -105,8 +101,7 @@ export function useCartBroadcast(
       // items → promo → redemption → remise → taxe (split PB1 unique), miroir
       // de usePaymentFlowLogic, source of truth for what the customer owes.
       // ADR-064 — valeur du bon lue dans le cache des réglages fidélité.
-      const loyaltyConfig = readLoyaltyConfig();
-      const baseTotals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
+      const baseTotals = calculateTotals(cart, taxRate, taxInclusive, readLoyaltyConfig());
       const { tax_amount, total } = baseTotals;
       const msg: CartBroadcastMessage = {
         type: 'cart_update',
@@ -121,7 +116,6 @@ export function useCartBroadcast(
         customer: attachedCustomer
           ? { name: firstNameOf(attachedCustomer.name) ?? '', loyalty: loyaltyRef.current }
           : null,
-        program: { ...loyaltyConfig },
       };
       publishedLoyaltyRef.current = loyaltyKey(loyaltyRef.current);
       bc.postMessage(msg);
