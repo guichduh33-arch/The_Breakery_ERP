@@ -846,12 +846,17 @@ et vérifiée, à crédit, au comptant ou en achat direct. Seul le super admin
 débloque la réception d'un bon non vérifié, sous son PIN avec motif ; une
 facture illisible ne se débloque pas, elle se redépose. Les imports historiques
 et les bons exemptés de facture restent hors contrôle (ADR-070).
+**RÈGLE** — Une facture lue illisible se redépose, même sur un bon déjà payé ;
+l'ancien fichier est conservé et le remplacement est tracé. Hors ce cas, la
+facture d'un bon payé reste verrouillée (ADR-037, ADR-070).
 **FAIT** — Développé en dev le 2026-12-12 (ADR-070) : Edge Function
 `verify-po-invoice`, déblocage par la famille `override_po_invoice_check`, refus
 serveur `invoice_verification_required` de toute réception d'un bon non
 vérifié. Une correction ne s'applique qu'à un bon en attente sans réception ni
-paiement ; sinon le bon est signalé à revoir. La clé du service de lecture n'est
-pas posée en dev. La production attend la publication.
+paiement ; sinon le bon est signalé à revoir. Le redépôt d'une facture
+illisible sur un bon payé passe par les familles `set_po_invoice` et
+`can_upload_po_invoice`. La clé du service de lecture n'est pas posée en dev.
+La production attend la publication.
 
 ---
 

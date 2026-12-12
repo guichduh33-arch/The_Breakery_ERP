@@ -125,6 +125,48 @@ describe('verify-po-invoice — frontière', () => {
     expect(record.mock.calls[1][0]).toMatchObject({ ...ids, p_status: 'needs_review', p_reasons: ['order_locked'],
       p_corrections: null });
   });
+  it('repasse en revue toute correction refusée par une règle du bon', async () => {
+    const cases: [{ code: string; message: string }, string][] = [
+      [{ code: '22003', message: 'numeric field overflow' }, 'analysis_failed'],
+      [{ code: '23514', message: 'purchase_order_items_quantity_check' }, 'analysis_failed'],
+      [{ code: '42501', message: 'permission_denied: purchasing.po.edit' }, 'edit_permission_required']];
+    for (const [error, reason] of cases) {
+      record.mockReset();
+      record.mockResolvedValueOnce({ data: null, error })
+        .mockResolvedValueOnce({ data: { check_id: 'c2', status: 'needs_review' }, error: null });
+      expect(await call()).toEqual({ status: 200, body: { check_id: 'c2', status: 'needs_review' } });
+      expect(record.mock.calls[1][0]).toMatchObject({ p_status: 'needs_review', p_reasons: [reason], p_corrections: null });
+    }
+  });
+  it('ne conclut rien sur une erreur transitoire, une session expirée ou un autre refus de droit', async () => {
+    const cases: [{ code?: string; message: string }, number, string][] = [
+      [{ code: '08006', message: 'connection failure' }, 503, 'verification_unavailable'],
+      [{ code: '40001', message: 'could not serialize access' }, 503, 'verification_unavailable'],
+      [{ message: 'fetch failed' }, 503, 'verification_unavailable'],
+      [{ code: 'PT401', message: 'session_expired' }, 401, 'session_expired'],
+      [{ code: '42501', message: 'permission_denied: purchasing.po.verify_invoice' }, 403, 'permission_denied']];
+    for (const [error, status, body] of cases) {
+      record.mockReset();
+      record.mockResolvedValueOnce({ data: null, error });
+      expect(await call()).toEqual({ status, body: { error: body } });
+      expect(record).toHaveBeenCalledTimes(1);
+    }
+  });
+  it('ne déclasse pas un bon déjà vérifié', async () => {
+    begin.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'invoice_already_verified' } });
+    expect(await call()).toEqual({ status: 409, body: { error: 'invoice_already_verified' } });
+    expect(read).not.toHaveBeenCalled();
+    record.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'invoice_already_verified' } });
+    expect(await call()).toEqual({ status: 409, body: { error: 'invoice_already_verified' } });
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+  it('plafonne les écarts transmis à la base', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }));
+    begin.mockResolvedValueOnce({ data: { replay: null, snapshot: { ...snapshot, editable: false,
+      items: many.map(({ id }) => ({ ...snapshot.items[0], item_id: id })) } }, error: null });
+    await call();
+    expect(record.mock.calls[0][0].p_findings).toHaveLength(200);
+  });
   it('signale un bon ou une facture changés pendant la lecture', async () => {
     record.mockResolvedValueOnce({ data: null, error: { code: 'PT409', message: 'po_changed' } });
     expect(await call()).toEqual({ status: 409, body: { error: 'po_changed' } });
@@ -178,6 +220,14 @@ describe('lecteur de facture', () => {
     expect(classifyError(http(413)).failure).toBe('document_rejected');
     expect(classifyError(http(400, 'The PDF specified was not valid')).failure).toBe('document_rejected');
     expect(classifyError(http(400, 'max_tokens: invalid')).failure).toBe('analysis_failed');
+    expect(classifyError(http(400, 'image exceeds 5 MB maximum: 7340032 bytes > 5242880 bytes')).failure)
+      .toBe('document_rejected');
+    expect(classifyError(http(400, 'A maximum of 100 PDF pages may be provided: too many pages')).failure)
+      .toBe('document_rejected');
+    // Une requête mal formée qui cite le PDF n'accuse pas le fichier.
+    expect(classifyError(http(400, "messages.0.content.0.document.source.media_type: Input should be 'application/pdf'"))
+      .failure).toBe('analysis_failed');
+    expect(classifyError(http(400, 'thinking: budget_tokens is not supported')).failure).toBe('analysis_failed');
     expect(classifyError(http(429)).failure).toBe('service_unavailable');
     expect(classifyError(http(529)).failure).toBe('service_unavailable');
     expect(classifyError(http(401)).failure).toBe('service_unavailable');

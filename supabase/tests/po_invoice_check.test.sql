@@ -1,13 +1,14 @@
 -- ADR-070 — Contrôle de la facture d'un bon et réception conditionnée.
 --   purchase_order_invoice_checks, begin/record_po_invoice_check_v1 (EF),
 --   override_po_invoice_check_v1 (super admin), get_po_invoice_verification_v1,
---   update_purchase_order_v4 (taux de PPN), déclencheur invoice_verified_before_receipt.
+--   update_purchase_order_v4 (taux de PPN), déclencheur invoice_verified_before_receipt,
+--   set_po_invoice_v3 / can_upload_po_invoice_v3 (bon payé dont la facture est illisible).
 -- N'inclut PAS helpers/po_invoice_verified.sql : la vraie garde est testée ici.
 -- Les appels EF (service_role) tournent sous postgres ; les droits sont testés à part.
 -- Comptes, bons, contrôles et réceptions disparaissent au ROLLBACK.
 BEGIN;
 \ir helpers/pin_session.sql
-SELECT plan(59);
+SELECT plan(72);
 
 CREATE TEMP TABLE pic(k text PRIMARY KEY, id uuid);
 CREATE FUNCTION pg_temp.v(p_key text) RETURNS uuid LANGUAGE sql AS $$ SELECT id FROM pic WHERE k = p_key $$;
@@ -74,7 +75,7 @@ BEGIN
   UPDATE purchase_orders SET is_historical_import = true WHERE id = (SELECT id FROM pic WHERE k = 'H');
 
   INSERT INTO pic VALUES ('oa', oa), ('ba', ba), ('op', op),
-    ('kA', gen_random_uuid()), ('kB', gen_random_uuid()), ('kE', gen_random_uuid());
+    ('kA', gen_random_uuid()), ('kB', gen_random_uuid()), ('kE', gen_random_uuid()), ('kD', gen_random_uuid());
 END
 $fixture$;
 
@@ -106,7 +107,31 @@ SELECT ok(NOT has_function_privilege('authenticated', 'public._apply_po_patch_v1
   AND NOT has_function_privilege('authenticated', 'public._po_content_fingerprint_v1(uuid)', 'EXECUTE')
   AND NOT has_function_privilege('authenticated', 'public._po_invoice_check_actor_v1(uuid)', 'EXECUTE'),
   'les helpers restent internes');
-SELECT ok(to_regprocedure('public.update_purchase_order_v3(uuid,jsonb)') IS NULL, 'update v3 supprimée');
+SELECT ok(NOT has_function_privilege('service_role', 'public._apply_po_patch_v1(uuid,jsonb,uuid,text,jsonb)', 'EXECUTE')
+  AND NOT has_function_privilege('service_role', 'public._po_invoice_verification_v1(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('service_role', 'public._po_content_fingerprint_v1(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('service_role', 'public._po_invoice_check_actor_v1(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('service_role', 'public._po_invoice_check_result_v1(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('service_role', 'public._po_invoice_illegible_v1(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public._po_invoice_illegible_v1(uuid)', 'EXECUTE'),
+  'les helpers restent internes, même pour service_role');
+SELECT ok(has_function_privilege('authenticated', 'public.can_upload_po_invoice_v3(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.can_upload_po_invoice_v3(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('public', 'public.can_upload_po_invoice_v3(uuid)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.set_po_invoice_v3(uuid,text,text,uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.set_po_invoice_v3(uuid,text,text,uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('public', 'public.set_po_invoice_v3(uuid,text,text,uuid)', 'EXECUTE'),
+  'dépôt de facture v3 : authenticated seulement');
+SELECT ok(to_regprocedure('public.update_purchase_order_v3(uuid,jsonb)') IS NULL
+  AND to_regprocedure('public.set_po_invoice_v2(uuid,text,text,uuid)') IS NULL
+  AND to_regprocedure('public.can_upload_po_invoice_v2(uuid)') IS NULL
+  AND to_regprocedure('public._guard_invoice_fields_v2()') IS NULL, 'update v3 et dépôt v2 supprimés');
+SELECT ok((SELECT bool_and(tgfoid = 'public._guard_invoice_fields_v3()'::regprocedure) AND count(*) = 2
+    FROM pg_trigger WHERE tgname = 'invoice_fields_guard'
+      AND tgrelid IN ('public.purchase_orders'::regclass, 'public.expenses'::regclass))
+  AND (SELECT pg_get_expr(polwithcheck, polrelid) LIKE '%can_upload_po_invoice_v3%'
+    FROM pg_policy WHERE polname = 'purchase_invoices_insert' AND polrelid = 'storage.objects'::regclass),
+  'garde des factures et dépôt Storage sur la v3');
 SELECT has_trigger('public', 'goods_receipt_notes', 'invoice_verified_before_receipt', 'garde de réception posée');
 
 -- ─── Garde de réception ─────────────────────────────────────────────────────
@@ -160,6 +185,10 @@ SELECT is((SELECT count(*)::int FROM purchase_order_invoice_checks WHERE po_id =
   'record : le rejeu n''ajoute aucune ligne');
 SELECT ok((begin_po_invoice_check_v1(pg_temp.v('s_owner'), pg_temp.v('A'), pg_temp.v('kA')))->'replay'->>'status' = 'verified',
   'begin : une clé déjà enregistrée rend le résultat');
+SELECT throws_ok($q$SELECT begin_po_invoice_check_v1(pg_temp.v('s_owner'), pg_temp.v('A'), gen_random_uuid())$q$,
+  '22023', 'invoice_already_verified', 'begin : un bon vérifié ne se relit pas');
+SELECT throws_ok($q$SELECT pg_temp.rec(pg_temp.v('A'), gen_random_uuid(), 'needs_review', ARRAY['line_missing_on_invoice'])$q$,
+  '22023', 'invoice_already_verified', 'record : une lecture concurrente ne déclasse pas un bon vérifié');
 SELECT throws_ok($q$SELECT pg_temp.rec(pg_temp.v('E'), pg_temp.v('kA'), 'verified')$q$,
   '22023', 'invoice_check_key_conflict', 'record : une clé réutilisée sur un autre bon est refusée');
 SELECT lives_ok($q$SELECT pg_temp.receive(pg_temp.v('A'))$q$, 'A : réception acceptée après vérification');
@@ -203,6 +232,8 @@ SELECT ok((pg_temp.st('F')->>'stale')::boolean AND NOT (pg_temp.st('F')->>'verif
   'F : la modification périme la vérification');
 SELECT throws_ok($q$SELECT pg_temp.receive(pg_temp.v('F'))$q$, '22023', 'invoice_verification_required',
   'F : réception refusée tant que le bon n''est pas revérifié');
+SELECT lives_ok($q$SELECT begin_po_invoice_check_v1(pg_temp.v('s_owner'), pg_temp.v('F'), gen_random_uuid())$q$,
+  'F : un bon modifié après vérification se relit');
 
 -- ─── Déblocage par le super admin ───────────────────────────────────────────
 SELECT lives_ok($q$SELECT pg_temp.rec(pg_temp.v('E'), gen_random_uuid(), 'needs_review', ARRAY['line_missing_on_invoice'])$q$,
@@ -232,6 +263,34 @@ SELECT is((override_po_invoice_check_v1(pg_temp.v('E'), 'Checked by phone', '246
   'déblocage : rejeu de la même clé');
 SELECT throws_ok($q$SELECT override_po_invoice_check_v1(pg_temp.v('E'), 'Again', '246810', gen_random_uuid())$q$,
   '22023', 'invoice_already_verified', 'déblocage : inutile sur un bon vérifié');
+
+-- ─── Bon payé dont la facture est illisible (ADR-070, décision 5) ───────────
+-- B (vérifié) et D (illisible) sont payés. Paiement posé en direct : seule
+-- compte ici l'existence d'un règlement, pas son circuit.
+INSERT INTO purchase_payments(purchase_order_id, amount, method, idempotency_key)
+  SELECT pg_temp.v(k), 100, 'cash', gen_random_uuid() FROM unnest(ARRAY['B', 'D']) k;
+SELECT ok(can_upload_po_invoice_v3(pg_temp.v('D')) AND NOT can_upload_po_invoice_v3(pg_temp.v('B')),
+  'payé : un nouveau dépôt n''est permis que sur une facture illisible');
+SELECT throws_ok($q$UPDATE purchase_orders SET invoice_path = 'purchase-orders/' || pg_temp.v('B') || '/x.pdf'
+    WHERE id = pg_temp.v('B')$q$,
+  '22023', 'invoice_locked_after_payment', 'B payé et lisible : la facture reste verrouillée');
+SELECT is((set_po_invoice_v3(pg_temp.v('D'), NULL,
+    (SELECT invoice_path FROM purchase_orders WHERE id = pg_temp.v('D')), gen_random_uuid()))->>'reason',
+  'invoice_requires_unpaid_order', 'D payé : la facture illisible ne se retire pas');
+INSERT INTO storage.objects(bucket_id, name, owner_id, metadata)
+  VALUES ('purchase-invoices', 'purchase-orders/' || pg_temp.v('D') || '/' || pg_temp.v('kD') || '.pdf',
+    pg_temp.v('oa')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 7));
+SELECT is((set_po_invoice_v3(pg_temp.v('D'), 'purchase-orders/' || pg_temp.v('D') || '/' || pg_temp.v('kD') || '.pdf',
+    (SELECT invoice_path FROM purchase_orders WHERE id = pg_temp.v('D')), pg_temp.v('kD')))->>'applied',
+  'true', 'D payé : la facture illisible se remplace');
+SELECT ok(EXISTS (SELECT 1 FROM audit_logs WHERE action = 'po.invoice_updated' AND entity_id = pg_temp.v('D')
+  AND actor_id = pg_temp.v('op') AND (metadata->>'replaced_illegible')::boolean
+  AND payload->'invoice_path'->>'to' LIKE '%' || pg_temp.v('kD') || '.pdf'), 'D : remplacement tracé');
+SELECT is((SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'purchase-invoices'
+    AND name LIKE 'purchase-orders/' || pg_temp.v('D') || '/%'), 2, 'D : l''ancien fichier est conservé');
+SELECT ok(NOT (pg_temp.st('D')->>'verified')::boolean AND pg_temp.st('D')->'decisive' = 'null'::jsonb
+  AND NOT can_upload_po_invoice_v3(pg_temp.v('D')),
+  'D : la nouvelle facture attend son contrôle et se verrouille à nouveau');
 
 -- ─── Nouvelle facture et lecture côté back-office ───────────────────────────
 SELECT pg_temp.attach_invoice(pg_temp.v('E'));

@@ -4,10 +4,11 @@ Date : 2026-12-12
 
 Statut : décisions de Mamat du 2026-12-12, prises en conversation.
 **Remplace une phrase de l'[ADR-037](037-justificatifs-achats-depenses.md)** :
-« Un achat à crédit peut être réceptionné avant le dépôt de sa facture. » Le
-reste de l'ADR-037 demeure : facture JPEG ou PDF avant tout paiement,
-exemption des imports antérieurs au 31 octobre 2026, conservation et
-verrouillage des pièces.
+« Un achat à crédit peut être réceptionné avant le dépôt de sa facture. »
+**Ajoute une exception** au verrouillage de la pièce d'un achat après son
+premier paiement : une facture lue illisible se redépose (décision 5). Le reste
+de l'ADR-037 demeure : facture JPEG ou PDF avant tout paiement, exemption des
+imports antérieurs au 31 octobre 2026, conservation et verrouillage des pièces.
 
 ## Contexte
 
@@ -30,6 +31,11 @@ verrouillage des pièces.
   remplacé ce choix : « Non réserve le privilège de débloquer seulement au super
   admin ». La question précisait qu'une photo illisible demande toujours un
   nouveau dépôt.
+- Une facture lue illisible sur un bon déjà payé ne pouvait pas se redéposer :
+  l'ADR-037 verrouille la pièce d'un achat après son premier paiement, et un
+  achat comptant est payé dès sa réception. À la question « redépôt permis,
+  l'ancien fichier conservé et le remplacement tracé, ou verrou maintenu »,
+  Mamat a choisi « Redépôt permis (Recommandé) ».
 
 ## Décision
 
@@ -44,6 +50,9 @@ verrouillage des pièces.
 4. **Seul le super admin peut débloquer la réception** d'un bon dont la facture
    n'est pas vérifiée, sous son PIN et avec un motif. Aucune permission nouvelle
    n'est créée. Une facture illisible ne se débloque pas : elle se redépose.
+5. **Une facture lue illisible se redépose, même sur un bon déjà payé.**
+   L'ancien fichier est conservé et le remplacement est tracé. Hors ce cas, la
+   facture d'un bon payé reste verrouillée (ADR-037).
 
 ## Choix de méthode
 
@@ -79,6 +88,9 @@ La comparaison est un code pur, testé hors réseau.
     ligne ;
   - remise de ligne, remise globale et port : au-delà d'un rupiah ;
   - taux de PPN : au-delà de 0,05 point.
+- **Taux de PPN irrégulier.** Une taxe imprimée qui ne retombe ni sur le taux
+  imprimé ni sur un taux entier rend la facture incohérente : le bon est à
+  revoir, sans correction.
 - **Prix TTC.** Une facture à prix taxe comprise est ramenée hors taxe avant
   comparaison.
 - **Unités.** Une quantité ou un prix facturé plus de dix fois supérieur ou
@@ -108,6 +120,16 @@ La comparaison est un code pur, testé hors réseau.
   - Une réception ne change pas ce contenu : les réceptions partielles
     successives restent permises.
 - Un échec technique est enregistré et ne retire pas une vérification acquise.
+- Une facture vérifiée ne se relit pas : tant que ni la facture ni le bon n'ont
+  changé, un nouveau contrôle est refusé (`invoice_already_verified`). Une
+  relecture moins favorable rebloquerait sinon un bon déjà accepté.
+- Un contrôle enregistre au plus 200 écarts.
+- Le redépôt sur un bon payé (décision 5) passe par les familles
+  `set_po_invoice` et `can_upload_po_invoice` en v3, et par la garde des pièces
+  (famille `_guard_invoice_fields`) en v3. Le remplacement n'est permis que si
+  le dernier contrôle concluant du bon est « illisible ». Retirer la facture
+  d'un bon payé reste interdit. L'ancien fichier reste au stockage. L'audit
+  `po.invoice_updated` porte la marque `replaced_illegible`.
 - Chaque contrôle et chaque déblocage est conservé sans modification possible,
   dans la table `purchase_order_invoice_checks`. Ils sont tracés au journal
   d'audit (`po.invoice_checked`, `po.invoice_corrected`,
@@ -126,6 +148,8 @@ désormais la facture dans son formulaire.
   quantité éventuellement corrigée.
 - Une facture non vérifiée arrête l'enchaînement. Le bon reste en attente avec
   sa facture, à résoudre depuis sa fiche.
+- Un achat saisi comme payé en entier paie le total du bon après correction ;
+  un acompte reste l'acompte saisi, borné à ce total.
 
 ## Conséquences acceptées
 
@@ -137,6 +161,14 @@ désormais la facture dans son formulaire.
 - Chaque lecture est facturée par l'API. La fréquence est limitée à dix contrôles
   par minute et par session.
 - Le fichier déposé est envoyé à un service externe pour sa lecture.
+- L'identité de la facture n'est pas comparée au bon : fournisseur, numéro et
+  date sont lus et conservés, sans bloquer. Une facture d'un autre bon aux
+  mêmes lignes et aux mêmes montants serait vérifiée.
+- Un prix TTC ramené hors taxe peut donner un prix unitaire, une remise ou une
+  PPN avec des centimes. La décision 1 de l'ADR-051 (rupiah entières) n'est pas
+  livrée à cette date ; la correction n'arrondit pas.
+- Une facture vérifiée ne se relit pas, même si elle a été mal lue : il faut
+  modifier le bon ou redéposer la facture pour relancer un contrôle.
 
 ## Réversibilité
 
@@ -147,7 +179,10 @@ back-office :
    redevient libre côté serveur ;
 2. retirer du back-office le blocage de la réception et l'étape de contrôle de
    l'achat direct ;
-3. garder la table des contrôles comme historique.
+3. garder la table des contrôles comme historique ;
+4. pour retirer seulement le redépôt sur un bon payé : nouvelles versions des
+   familles `_guard_invoice_fields`, `set_po_invoice` et `can_upload_po_invoice`
+   sans le cas « illisible », et publication du back-office qui les appelle.
 
 La famille `update_purchase_order` reste en v4, qui fait tout ce que faisait la
 v3. Les corrections déjà appliquées ne sont pas défaites : le journal d'audit
@@ -159,4 +194,9 @@ garde l'avant et l'après de chacune.
   `20261212000004_adr070_po_invoice_verification.sql` appliquée, Edge Function
   `verify-po-invoice` déployée. La clé du service de lecture n'y est pas encore
   posée.
+- 2026-12-12, dev V3 : migration `20261212000005_adr070_review_fixes.sql`
+  appliquée (décision 5, refus de relire une facture vérifiée, droits des
+  fonctions internes). Elle supprime les v2 des familles `set_po_invoice`,
+  `can_upload_po_invoice` et `_guard_invoice_fields` : le back-office qui les
+  appelle doit être publié avec elle.
 - La production attend la publication.

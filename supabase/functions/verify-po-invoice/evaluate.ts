@@ -228,20 +228,33 @@ function addReason(reasons: string[], reason: string): void {
   if (!reasons.includes(reason)) reasons.push(reason);
 }
 
-// Taux de PPN de la facture, en fraction à 4 décimales. Un taux imprimé proche
-// du taux déduit l'emporte : 1 056 / 9 600 donne exactement 0,11.
-function invoiceVatRate(inv: InvoiceExtraction, net: number, orderRate: number): number | null {
+// Taux de PPN de la facture, en fraction. Un taux imprimé proche du taux déduit
+// l'emporte : 1 056 / 9 600 donne exactement 0,11. Sinon, le taux déduit du
+// montant de taxe ne vaut que s'il tombe sur un pourcentage entier (PPN 12 %
+// sur une base de 11/12 donne 11 %) ; un taux irrégulier trahit une taxe
+// calculée sur une autre base que le bon (port taxé, taxe avant remise) et
+// renvoie le bon en revue au lieu de le corriger.
+interface VatRate { rate: number | null; irregular: boolean }
+
+function invoiceVatRate(inv: InvoiceExtraction, net: number, orderRate: number): VatRate {
   const printed = inv.tax_rate_percent !== null ? inv.tax_rate_percent / 100 : null;
   let derived: number | null = null;
-  if (inv.tax_mode === 'none') return 0;
+  if (inv.tax_mode === 'none') return { rate: 0, irregular: false };
   if (inv.tax_mode === 'added' && inv.tax_amount !== null && net > 0) derived = inv.tax_amount / net;
   if (inv.tax_mode === 'included' && inv.tax_amount !== null && net - inv.tax_amount > 0) {
     derived = inv.tax_amount / (net - inv.tax_amount);
   }
-  if (printed !== null && (derived === null || Math.abs(printed - derived) <= 0.0005)) return round(printed, 4);
-  if (derived !== null) return round(derived, 4);
+  if (printed !== null && (derived === null || Math.abs(printed - derived) <= 0.0005)) {
+    return { rate: round(printed, 4), irregular: false };
+  }
+  if (derived !== null) {
+    const whole = Math.round(derived * 100) / 100;
+    return Math.abs(derived - whole) <= 0.0005
+      ? { rate: whole, irregular: false }
+      : { rate: round(derived, 4), irregular: true };
+  }
   // Prix TTC sans taux ni montant de taxe lisible : le taux du bon reste.
-  return inv.tax_mode === 'included' ? orderRate : null;
+  return { rate: inv.tax_mode === 'included' ? orderRate : null, irregular: false };
 }
 
 export function evaluateInvoice(order: OrderSnapshot, inv: InvoiceExtraction): Evaluation {
@@ -256,12 +269,15 @@ export function evaluateInvoice(order: OrderSnapshot, inv: InvoiceExtraction): E
   }
   if (inv.total_status === 'unreadable') addReason(unreadable, 'illegible');
   const net = inv.lines.reduce((sum, l) => sum + (lineNet(l) ?? 0), 0) - (inv.invoice_discount ?? 0);
-  const rate = inv.tax_mode === 'unreadable' ? null : invoiceVatRate(inv, net, order.vat_rate);
+  const vat = inv.tax_mode === 'unreadable' ? { rate: null, irregular: false } : invoiceVatRate(inv, net, order.vat_rate);
+  const rate = vat.rate;
   if (rate === null || rate < 0 || rate > 1) addReason(unreadable, 'tax_unreadable');
   if (unreadable.length > 0 || rate === null) return illegible(unreadable, inv.unreadable_details);
 
   const reasons: string[] = [];
   const findings: Finding[] = [];
+  // L'écart de taux, s'il y en a un, figure plus bas parmi les écarts.
+  if (vat.irregular) addReason(reasons, 'totals_inconsistent');
 
   // 2. Cohérence interne de la facture : ses lignes doivent faire son total.
   for (const line of inv.lines) {

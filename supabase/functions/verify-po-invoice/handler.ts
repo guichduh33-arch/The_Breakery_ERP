@@ -24,7 +24,38 @@ export interface VerifyDependencies {
 
 // Messages renvoyés tels quels au back-office : états métier connus.
 const KNOWN_STATES = new Set(['po_not_found', 'invoice_not_found', 'invoice_check_not_applicable',
-  'po_cancelled', 'invoice_check_key_conflict', 'po_changed', 'invoice_changed']);
+  'po_cancelled', 'invoice_check_key_conflict', 'po_changed', 'invoice_changed',
+  'invoice_already_verified']);
+
+// La base refuse au-delà de 200 écarts : les premiers suffisent à la revue.
+const MAX_FINDINGS = 200;
+
+// Erreur transitoire (connexion, ressources, délai, sérialisation) : rien
+// n'est conclu sur le bon, le client réessaie.
+function transient(code: string | undefined): boolean {
+  return !code || /^(08|40|53|57)/.test(code);
+}
+
+const REVIEW_TEXT = {
+  order_locked: 'Review needed. The invoice differs from the order, which can no longer be edited (goods received or payment recorded).',
+  edit_permission_required: 'Review needed. The invoice differs from the order, and you are not allowed to edit orders.',
+  analysis_failed: 'Review needed. The corrections read from the invoice could not be applied; check the order against the invoice.',
+} as const;
+
+// Une correction refusée par une règle du bon (verrou, droit retiré entre-temps,
+// montant hors bornes) laisse la transaction annulée et la même clé libre : le
+// contrôle s'enregistre alors à revoir. Un état connu, une session expirée ou
+// une erreur transitoire remontent tels quels.
+function correctionFallback(error: { code?: string; message?: string }): keyof typeof REVIEW_TEXT | null {
+  const message = error.message ?? '';
+  if (transient(error.code) || error.code === 'PT401' || error.code === 'PT409' || KNOWN_STATES.has(message)) {
+    return null;
+  }
+  if (error.code === '42501') {
+    return message.startsWith('permission_denied: purchasing.po.edit') ? 'edit_permission_required' : null;
+  }
+  return message.startsWith('po_locked') ? 'order_locked' : 'analysis_failed';
+}
 
 function rpcError(deps: VerifyDependencies, error: { code?: string; message?: string }): Response {
   const message = error.message ?? '';
@@ -92,21 +123,16 @@ export async function handleVerifyInvoice(req: Request, deps: VerifyDependencies
 
   const recordArgs = (result: Evaluation) => ({ ...ids, p_invoice_path: order.invoice_path,
     p_fingerprint: order.fingerprint, p_status: result.status, p_reasons: result.reasons,
-    p_message: result.message, p_findings: result.findings, p_corrections: result.corrections,
+    p_message: result.message, p_findings: result.findings.slice(0, MAX_FINDINGS),
+    p_corrections: result.corrections,
     p_extraction: read.ok ? read.extraction : null, p_model: read.ok ? read.model : null });
 
   let saved = await deps.record(recordArgs(evaluation));
-  // La correction peut échouer sur une règle du bon (verrou, montant hors bornes) :
-  // la transaction est annulée, la même clé reste libre, le contrôle passe en revue.
-  if (saved.error && evaluation.status === 'corrected'
-    && (saved.error.code === 'P0001' || saved.error.code === 'P0002')) {
+  const fallback = saved.error && evaluation.status === 'corrected' ? correctionFallback(saved.error) : null;
+  if (saved.error && fallback) {
     console.error('[verify-po-invoice] correction rejected', saved.error.code);
-    const locked = (saved.error.message ?? '').startsWith('po_locked');
-    const reason = locked ? 'order_locked' : 'analysis_failed';
-    saved = await deps.record(recordArgs({ ...evaluation, status: 'needs_review', reasons: [reason],
-      corrections: null, message: locked
-        ? 'Review needed. The invoice differs from the order, which can no longer be edited (goods received or payment recorded).'
-        : 'Review needed. The corrections read from the invoice could not be applied; check the order against the invoice.' }));
+    saved = await deps.record(recordArgs({ ...evaluation, status: 'needs_review', reasons: [fallback],
+      corrections: null, message: REVIEW_TEXT[fallback] }));
   }
   if (saved.error) return rpcError(deps, saved.error);
   return deps.json(saved.data);

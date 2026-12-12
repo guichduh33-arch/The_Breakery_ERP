@@ -6,13 +6,18 @@
 // stock analytics AND the accounting ledger (Inventory / Payable / Cash|Bank).
 //
 // Fields: product (searchable, raw materials only) · purchase unit · quantity ·
-// price/unit · computed total · supplier (required) · purchase date · payment
-// method (cash/transfer/unpaid) · amount · payment date.
+// price/unit · computed total · supplier (required) · purchase date · supplier
+// invoice (required) · payment method (cash/transfer/unpaid) · amount · payment date.
 //
 // ADR-027 — le sélecteur « Receive into » a disparu : le stock est global, une
 // réception ne demande plus aucun choix d'emplacement.
+//
+// ADR-070 — la facture est obligatoire : elle est lue et comparée avant la
+// réception. Un contrôle non concluant arrête l'achat ; le bon reste à
+// recevoir avec sa facture et se règle depuis sa fiche (lien affiché).
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import { Link } from 'react-router-dom';
 import { Input, Select } from '@breakery/ui';
 import { Button } from '@/components/BackofficeUi.js';
 import { formatCurrency, formatQuantity } from '@breakery/utils';
@@ -22,12 +27,17 @@ import { useAllProductsForPO, type PoProductRow } from '@/features/purchasing/ho
 import { useInventoryReferenceData } from '../hooks/useInventoryReferenceData.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
+import { INVOICE_ACCEPT, validateInvoiceFile } from '@/lib/invoiceFiles.js';
+import { INVOICE_VERIFYING_MESSAGE } from '@/features/purchasing/poInvoiceCheck.js';
 import {
   useRecordDirectPurchase,
   DirectPurchaseError,
   type DirectPurchasePaymentMethod,
   type DirectPurchaseArgs,
 } from '../hooks/useRecordDirectPurchase.js';
+
+/** Achat arrêté au contrôle de la facture : le bon est gardé, à régler sur sa fiche. */
+interface StoppedPurchase { poId: string; poNumber: string; message: string }
 
 type PayChoice = 'cash' | 'transfer' | 'unpaid';
 
@@ -53,6 +63,11 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
   const [pay,          setPay         ] = useState<PayChoice>('cash');
   const [payAmount,    setPayAmount   ] = useState<string>('');
   const [payDate,      setPayDate     ] = useState<string>(() => toLocalDateStr(new Date()));
+  const [invoice,      setInvoice     ] = useState<File | null>(null);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
+  // Remonte le champ fichier pour le vider à la remise à zéro.
+  const [invoiceField, setInvoiceField] = useState(0);
+  const [stopped,      setStopped     ] = useState<StoppedPurchase | null>(null);
   const [formError,    setFormError   ] = useState<string | null>(null);
   const [successMsg,   setSuccessMsg  ] = useState<string | null>(null);
   const [idemKey,      setIdemKey     ] = useState<string>(() => crypto.randomUUID());
@@ -92,7 +107,9 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
     isPriceValid &&
     supplierId !== '' &&
     purchaseDate !== '' &&
+    invoice !== null &&
     isPayValid &&
+    stopped === null &&
     !purchase.isPending;
 
   function selectProduct(p: PoProductRow): void {
@@ -118,15 +135,37 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
     setQty('');
     setPrice('');
     setPayAmount('');
+    setInvoice(null);
+    setInvoiceError(null);
+    setInvoiceField((n) => n + 1);
+    setStopped(null);
     setFormError(null);
     setIdemKey(crypto.randomUUID());
     submitted.current = null;
     setFormLocked(false);
   }
 
+  function selectInvoice(file: File | undefined): void {
+    if (file === undefined) { setInvoice(null); setInvoiceError(null); return; }
+    try {
+      validateInvoiceFile(file);
+      setInvoice(file);
+      setInvoiceError(null);
+    } catch (err) {
+      setInvoice(null);
+      setInvoiceError((err as Error).message);
+    }
+  }
+
+  /** Le bon arrêté reste sur sa fiche ; le formulaire repart à zéro. */
+  function startNewPurchase(): void {
+    purchase.discard();
+    resetForm();
+  }
+
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
-    if (!canSubmit || product === null) return;
+    if (!canSubmit || product === null || invoice === null) return;
     setFormError(null);
     const method: DirectPurchasePaymentMethod | null = pay === 'unpaid' ? null : pay;
     try {
@@ -141,20 +180,31 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
         paymentMethod:    method,
         paymentAmount:    pay === 'unpaid' ? 0 : numPayAmount,
         paymentDate:      payDate,
+        invoice,
         idempotencyKey:   idemKey,
       };
       setFormLocked(true);
       setPickerOpen(false);
       const res = await purchase.mutateAsync(submitted.current);
       resetForm();
-      setSuccessMsg(`Purchase ${res.poNumber} recorded (${res.grnNumber}). Stock + accounting updated.`);
+      const invoiceNote = res.checkStatus === 'corrected'
+        ? 'Invoice verified; the order was corrected from the invoice.'
+        : res.checkStatus === 'overridden' ? 'Receipt unlocked by the super admin.' : 'Invoice verified.';
+      setSuccessMsg(`Purchase ${res.poNumber} recorded (${res.grnNumber}). ${invoiceNote} Stock + accounting updated.`);
       if (successTimer.current !== null) clearTimeout(successTimer.current);
       successTimer.current = setTimeout(() => setSuccessMsg(null), 5000);
       onSuccess?.();
     } catch (err) {
+      if (err instanceof DirectPurchaseError && err.stoppedOrder !== null) {
+        // Contrôle non concluant : rejouer l'achat rejouerait le même contrôle.
+        setStopped({ ...err.stoppedOrder, message: err.message });
+        return;
+      }
       if (err instanceof DirectPurchaseError) {
+        // Messages déjà rédigés pour l'utilisateur (dépôt et lecture de la facture).
         const hint =
-          err.message.includes('payer_is_po_creator') ? 'The purchase is recorded but unpaid: only the business owner can pay a purchase they created. Ask a colleague to pay it from the purchase order.'
+          err.step === 'verify' || err.step === 'invoice' ? err.message
+          : err.message.includes('payer_is_po_creator') ? 'The purchase is recorded but unpaid: only the business owner can pay a purchase they created. Ask a colleague to pay it from the purchase order.'
           : err.message.includes('product_not_raw_material') ? 'This product is not a purchasable raw material.'
           : err.message.includes('permission') || err.message.includes('forbidden') ? 'You lack the purchasing permission for this action.'
           : err.message.includes('supplier') ? 'Supplier is invalid or inactive.'
@@ -202,7 +252,23 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
       {successMsg !== null && (
         <div role="status" className="rounded-md border border-success bg-success-soft p-2 text-xs text-success">{successMsg}</div>
       )}
-      {formLocked && (
+      {stopped !== null && (
+        <div role="alert" className="space-y-1 rounded-md border border-warning bg-warning-soft p-3 text-sm text-text-primary" data-testid="direct-purchase-stopped">
+          <p className="font-medium">The invoice was not verified, so the goods were not received.</p>
+          <p>{stopped.message}</p>
+          <p>
+            Purchase order {stopped.poNumber} is kept with its invoice.{' '}
+            <Link to={`/backoffice/purchasing/purchase-orders/${stopped.poId}`} className={`font-medium underline ${FOCUS_RING}`}>
+              Open {stopped.poNumber}
+            </Link>{' '}
+            to check the invoice and receive the goods there.
+          </p>
+        </div>
+      )}
+      {purchase.isPending && purchase.progress.stage === 'verify' && (
+        <p role="status" className="text-sm text-text-secondary">{INVOICE_VERIFYING_MESSAGE}</p>
+      )}
+      {formLocked && stopped === null && (
         <div role="status" className="text-sm text-text-secondary">
           <p>Purchase details are locked. Retry resumes this same purchase.</p>
           {purchase.progress?.poId && <p>Order confirmed: {purchase.progress.poNumber} ({purchase.progress.poId})</p>}
@@ -308,6 +374,18 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
         <Input id={`${rid}-date`} type="date" lang="id-ID" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} disabled={purchase.isPending} />
       </div>
 
+      {/* Supplier invoice (required, ADR-070) */}
+      <div className="space-y-1">
+        <label htmlFor={`${rid}-invoice`} className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">Supplier invoice</label>
+        <input key={invoiceField} id={`${rid}-invoice`} type="file" accept={INVOICE_ACCEPT} required
+          onChange={(e) => { selectInvoice(e.target.files?.[0]); }} disabled={purchase.isPending}
+          aria-invalid={invoiceError !== null} aria-describedby={`${rid}-invoice-hint`}
+          className={`block w-full text-sm text-text-secondary ${FOCUS_RING}`} />
+        <p id={`${rid}-invoice-hint`} className={`text-xs ${invoiceError !== null ? 'text-danger-as-text' : 'text-text-secondary'}`}>
+          {invoiceError ?? 'Required. JPEG or PDF, max 5 MB. It is checked against this purchase before the goods are received.'}
+        </p>
+      </div>
+
       {/* Payment block */}
       <fieldset className="space-y-3 rounded-md border border-border-subtle p-3">
         <legend className="font-data font-semibold px-1 text-xs uppercase tracking-widest text-text-secondary">Payment</legend>
@@ -342,9 +420,13 @@ export default function DirectPurchaseForm({ onSuccess }: DirectPurchaseFormProp
 
       </fieldset>
       <div className="flex justify-end pt-2">
-        <Button type="submit" variant="ink" disabled={!canSubmit}>
-          {purchase.isPending ? 'Recording…' : formLocked ? 'Retry purchase' : 'Record purchase'}
-        </Button>
+        {stopped !== null ? (
+          <Button type="button" variant="ink" onClick={startNewPurchase}>Start a new purchase</Button>
+        ) : (
+          <Button type="submit" variant="ink" disabled={!canSubmit}>
+            {purchase.isPending ? 'Recording…' : formLocked ? 'Retry purchase' : 'Record purchase'}
+          </Button>
+        )}
       </div>
     </form>
   );

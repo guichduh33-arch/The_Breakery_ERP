@@ -130,6 +130,14 @@ describe('verdict — revue sans correction', () => {
       invoice({ tax_amount: 95700, tax_rate_percent: 12, total: 965700 }));
     expect(result).toMatchObject({ status: 'corrected', corrections: { lines: [], vat_rate: 0.11 } });
   });
+  it('renvoie en revue une PPN qui ne tombe sur aucun pourcentage entier', () => {
+    // 98 658 / 870 000 = 11,34 % : taxe calculée sur une autre base que le bon.
+    const result = evaluateInvoice(order(), invoice({ tax_amount: 98658, tax_rate_percent: 11, total: 968658 }));
+    expect(result).toMatchObject({ status: 'needs_review', corrections: null });
+    expect(result.reasons).toEqual(['totals_inconsistent']);
+    expect(result.findings).toContainEqual({ kind: 'vat_rate', label: 'VAT rate', item_id: null,
+      order_value: 0.11, invoice_value: 0.1134 });
+  });
   it('refuse un bon dont le total ne retombe pas sur le total facturé', () => {
     // Lignes et taux identiques, mais une PPN saisie à la main gonfle le total du bon.
     const result = evaluateInvoice(order({ total_amount: 970000 }), invoice());

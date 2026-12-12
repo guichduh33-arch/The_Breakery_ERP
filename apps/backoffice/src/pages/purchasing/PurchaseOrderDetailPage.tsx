@@ -42,6 +42,8 @@ import { PoPaymentsCard } from '@/features/purchasing/components/PoPaymentsCard.
 import { PoActivityCard } from '@/features/purchasing/components/PoActivityCard.js';
 import type { PoPaymentMethod } from '@/features/purchasing/hooks/useRecordPoPayment.js';
 import { PoInvoicePanel } from '@/features/purchasing/components/PoInvoicePanel.js';
+import { usePoInvoiceVerification } from '@/features/purchasing/hooks/usePoInvoiceCheck.js';
+import { receiptBlockReason } from '@/features/purchasing/poInvoiceCheck.js';
 import { useHasPendingFinancial } from '@/lib/useFinancialAttempt.js';
 import { INVOICE_PAYMENT_MESSAGE, isInvoicePath } from '@/lib/invoiceFiles.js';
 import {
@@ -120,6 +122,7 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
   const [showCorrect, setShowCorrect] = useState(false);
 
   const detail   = usePurchaseOrderDetail(id);
+  const invoiceCheck = usePoInvoiceVerification(id);
   const receive  = useReceivePurchaseOrder();
   const cancel   = useCancelPurchaseOrder();
   const payments = usePoPayments(id);
@@ -198,9 +201,10 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
   const payBlockedByCancel = status === 'cancelled';
   const missingInvoice = !po.invoice_exempt && !isInvoicePath(po.invoice_path, 'purchase-orders/' + po.id + '/');
   const invoiceBlocked = missingInvoice || invoiceBusy || pendingInvoice;
-  const receiveInvoiceBlocked = po.payment_terms === 'cash' && invoiceBlocked;
+  // ADR-070 — réception refusée sans facture vérifiée (le serveur la refuse aussi).
+  const receiveBlock = receiptBlockReason(po, invoiceCheck.data, invoiceBlocked);
 
-  // Les mêmes règles que le serveur (`update_purchase_order` v3) : une réception
+  // Les mêmes règles que le serveur (famille `update_purchase_order`) : une réception
   // annulée et un paiement contre-passé ne verrouillent plus le bon — c'est ce
   // qui rend l'édition possible après une correction guidée (ADR-050).
   const hasGrn        = (po.goods_receipt_notes ?? []).some((g) => g.cancelled_at === null);
@@ -221,7 +225,7 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
     items: { poItemId: string; receivedQuantity: number }[];
     idempotencyKey: string;
   }): Promise<void> {
-    if (receiveInvoiceBlocked) { setReceiveError(INVOICE_PAYMENT_MESSAGE); return; }
+    if (receiveBlock !== null) { setReceiveError(receiveBlock); return; }
     setReceiveError(undefined);
     try {
       await receive.mutateAsync({
@@ -279,6 +283,7 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
         notes:          editValue.notes,
         discountAmount: editValue.discountAmount,
         deliveryFee:    editValue.deliveryFee,
+        vatRate:        editValue.vatRate,
         items:          toUpdatePOItems(editValue),
       });
       setShowEdit(false);
@@ -359,8 +364,8 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
             <Printer className={TOOLBAR_ICON} aria-hidden /> Print
           </button>
           {canRcv && (
-            <button type="button" className={TOOLBAR_BTN_PRIMARY} disabled={receiveInvoiceBlocked}
-              title={receiveInvoiceBlocked ? INVOICE_PAYMENT_MESSAGE : undefined} onClick={() => setShowReceive(true)}>
+            <button type="button" className={TOOLBAR_BTN_PRIMARY} disabled={receiveBlock !== null}
+              title={receiveBlock ?? undefined} onClick={() => setShowReceive(true)}>
               <Truck className="h-3.5 w-3.5" aria-hidden /> Receive
             </button>
           )}
@@ -372,8 +377,8 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
               <XCircle className="h-3.5 w-3.5" aria-hidden /> Cancel
             </button>
           )}
-          {/* Session 46 — Edit is wired to update_purchase_order_v3, gated by
-              purchasing.po.edit and locked once received or paid (D6). */}
+          {/* Session 46 — Edit is wired to the update_purchase_order family, gated
+              by purchasing.po.edit and locked once received or paid (D6). */}
           {canEdit && (
             <button
               type="button"
@@ -393,7 +398,7 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
           )}
         </div>
       </header>
-      {canRcv && receiveInvoiceBlocked && <p role="status" className="text-sm text-text-secondary">{INVOICE_PAYMENT_MESSAGE} Cash reception records payment automatically.</p>}
+      {canRcv && receiveBlock !== null && <p role="status" className="text-sm text-text-secondary" data-testid="po-receive-blocked">{receiveBlock}</p>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-6">
@@ -446,7 +451,7 @@ export default function PurchaseOrderDetailPage(): JSX.Element {
           onCancel={() => setShowReceive(false)}
           onConfirm={handleReceive}
           submitting={receive.isPending}
-          invoiceBlocked={receiveInvoiceBlocked}
+          blockedReason={receiveBlock}
           {...(receiveError !== undefined ? { error: receiveError } : {})}
         />
       )}

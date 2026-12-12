@@ -33,7 +33,7 @@ INSERT INTO storage.objects(bucket_id,name,owner_id,metadata)
  FROM inf_state CROSS JOIN inf_actor a WHERE tag='key' AND a.kind='owner';
 DO $$ BEGIN PERFORM pg_temp.authenticate_pin((SELECT auth_id FROM inf_actor WHERE kind='owner')); END $$;
 SET LOCAL ROLE authenticated;
-SELECT ok((set_po_invoice_v2((SELECT id FROM inf_state WHERE tag='imported'),(SELECT path FROM inf_state WHERE tag='key'),
+SELECT ok((set_po_invoice_v3((SELECT id FROM inf_state WHERE tag='imported'),(SELECT path FROM inf_state WHERE tag='key'),
  NULL,(SELECT id FROM inf_state WHERE tag='key'))->>'applied')::boolean,'invoice can be associated with imported order outside import context');
 RESET ROLE;
 SELECT is((SELECT total_amount FROM purchase_orders WHERE id=(SELECT id FROM inf_state WHERE tag='imported')),100::numeric,

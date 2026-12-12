@@ -5,7 +5,9 @@ Date : 2026-11-03
 Statut : accepté par Mamat le 2026-11-03. La phrase « Un achat à crédit peut
 être réceptionné avant le dépôt de sa facture » est remplacée par
 l'[ADR-070](070-facture-fournisseur-controlee-avant-reception.md) : aucune
-réception sans facture vérifiée.
+réception sans facture vérifiée. Le même ADR ajoute une exception au
+verrouillage de la pièce après le premier paiement : une facture lue illisible
+se redépose, l'ancien fichier conservé.
 
 ## Décision
 

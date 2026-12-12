@@ -113,12 +113,20 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// Le fichier lui-même est en cause (taille, dimensions, fichier corrompu ou
+// protégé) : un nouveau dépôt y répond. Le message doit nommer le fichier ET
+// son défaut. Un défaut de notre requête (paramètre, en-tête, forme du corps)
+// reste un échec technique : le classer illisible bloquerait toute réception
+// sans déblocage possible.
+const DOCUMENT_SUBJECT = /\b(pdf|image)\b/i;
+const DOCUMENT_DEFECT = /exceeds|too large|too many pages|dimensions|could not (be )?(processed|process|read|decoded|decode)|corrupt|encrypted|password|unable to (read|process|parse|decode)|(is|was) not (a )?valid|invalid base64/i;
+
 // Classement des erreurs du SDK par statut HTTP, sans importer ses classes.
 export function classifyError(error: unknown): { failure: ReadFailure; detail: string } {
   const status = record(error) && typeof error.status === 'number' ? error.status : undefined;
   const message = error instanceof Error ? error.message : '';
   if (status === 413) return { failure: 'document_rejected', detail: 'content_too_large' };
-  if (status === 400 && /pdf|image|document|page/i.test(message)) {
+  if (status === 400 && DOCUMENT_SUBJECT.test(message) && DOCUMENT_DEFECT.test(message)) {
     return { failure: 'document_rejected', detail: 'document_invalid' };
   }
   if (status === undefined || status === 401 || status === 403 || status === 408

@@ -8727,7 +8727,7 @@ export type Database = {
         Args: { p_expense_id: string }
         Returns: boolean
       }
-      can_upload_po_invoice_v2: { Args: { p_po_id: string }; Returns: boolean }
+      can_upload_po_invoice_v3: { Args: { p_po_id: string }; Returns: boolean }
       can_view_business_day_v2: { Args: { p_day: string }; Returns: boolean }
       can_view_financial_entry_v2: {
         Args: { p_detail?: boolean; p_entry_id: string }
@@ -9966,6 +9966,7 @@ export type Database = {
         Args: { p_check_id: string }
         Returns: Json
       }
+      _po_invoice_illegible_v1: { Args: { p_po_id: string }; Returns: boolean }
       _po_invoice_verification_v1: { Args: { p_po_id: string }; Returns: Json }
       _pos_order_snapshot_data_v1: {
         Args: { p_order_id: string }
@@ -12073,7 +12074,7 @@ export type Database = {
         }
         Returns: Json
       }
-      set_po_invoice_v2: {
+      set_po_invoice_v3: {
         Args: {
           p_expected_path?: string
           p_idempotency_key?: string

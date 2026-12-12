@@ -7,8 +7,10 @@ import { supabase } from '@/lib/supabase.js';
 import { PURCHASE_ORDERS_QUERY_KEY } from './usePurchaseOrdersList.js';
 import { PURCHASE_ORDER_DETAIL_QUERY_KEY } from './usePurchaseOrderDetail.js';
 import { invoiceErrorMessage } from '@/lib/invoiceFiles.js';
+import { INVOICE_VERIFICATION_MESSAGE, PO_INVOICE_VERIFICATION_KEY } from '../poInvoiceCheck.js';
 
 export type ReceivePOErrorCode =
+  | 'invoice_verification_required'
   | 'forbidden'
   | 'po_id_required'
   | 'po_not_found'
@@ -53,6 +55,8 @@ export interface ReceivePOResult {
 }
 
 function classify(message: string): ReceivePOErrorCode {
+  // ADR-070 — le déclencheur de réception exige une facture vérifiée.
+  if (message.includes('invoice_verification_required')) return 'invoice_verification_required';
   if (message.includes('invoice_required_before_payment')) return 'invoice_required_before_payment';
   if (message.includes('forbidden'))                  return 'forbidden';
   if (message.includes('po_id_required'))             return 'po_id_required';
@@ -93,9 +97,19 @@ export function useReceivePurchaseOrder() {
         rpcArgs,
       );
 
-      if (error !== null) throw new ReceivePOError(classify(error.message), invoiceErrorMessage(error.message));
+      if (error !== null) {
+        const code = classify(error.message);
+        throw new ReceivePOError(code, code === 'invoice_verification_required'
+          ? INVOICE_VERIFICATION_MESSAGE : invoiceErrorMessage(error.message));
+      }
       if (data === null)  throw new ReceivePOError('unknown', 'Empty RPC response');
       return data as ReceivePOResult;
+    },
+    // L'état de vérification affiché était périmé : il se relit.
+    onError: async (error, vars) => {
+      if (error.code === 'invoice_verification_required') {
+        await qc.invalidateQueries({ queryKey: [...PO_INVOICE_VERIFICATION_KEY, vars.poId] });
+      }
     },
     onSuccess: async (_data, vars) => {
       await Promise.all([
