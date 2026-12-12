@@ -17,7 +17,7 @@ describe('DisplayPhoneEntry', () => {
   it('opens a keypad; Submit stays disabled under 8 digits; Backspace and Clear edit the number', () => {
     const submitPhone = vi.fn().mockReturnValue('r1');
     render(<DisplayPhoneEntry customer={null} phoneStatus={null} submitPhone={submitPhone} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Join now — enter your phone number' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter your phone number' }));
     expect(screen.getByTestId('display-phone-overlay')).toBeInTheDocument();
     typeDigits('0812345');
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
@@ -108,23 +108,12 @@ describe('DisplayPhoneEntry', () => {
     expect(screen.getByTestId('display-loyalty-next')).toHaveTextContent(/Rp 15[.,]000 more for your next point/);
   });
 
-  it('invites a customer with no member attached to join, with the programme rules and a stamp card', () => {
+  it('invites a customer with no member attached to join, with the message only', () => {
     render(<DisplayPhoneEntry customer={null} phoneStatus={null} submitPhone={vi.fn()} />);
     const invite = screen.getByTestId('display-join-invite');
-    expect(invite).toHaveTextContent('Not a member yet? Join for free');
-    expect(screen.getByTestId('display-join-rules')).toHaveTextContent(/1 point every Rp 50[.,]000\. 10 points = a Rp 30[.,]000 voucher\./);
-    expect(screen.getByTestId('display-join-stamps').children).toHaveLength(10);
-    expect(invite).toHaveTextContent('Already a member? Enter your number to earn points.');
-  });
-
-  it('follows the programme settings sent by the till, and drops the drawn card when too long', () => {
-    const { rerender } = render(<DisplayPhoneEntry customer={null} phoneStatus={null} submitPhone={vi.fn()}
-      program={{ trancheAmount: 40000, pointsPerVoucher: 8, voucherValue: 25000 }} />);
-    expect(screen.getByTestId('display-join-rules')).toHaveTextContent(/1 point every Rp 40[.,]000\. 8 points = a Rp 25[.,]000 voucher\./);
-    expect(screen.getByTestId('display-join-stamps').children).toHaveLength(8);
-    rerender(<DisplayPhoneEntry customer={null} phoneStatus={null} submitPhone={vi.fn()}
-      program={{ trancheAmount: 40000, pointsPerVoucher: 20, voucherValue: 25000 }} />);
-    expect(screen.queryByTestId('display-join-stamps')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Not a member yet? Join now and enjoy your favourite pastries for free' }))
+      .toBeInTheDocument();
+    expect(invite).not.toHaveTextContent(/point|voucher/i);
     expect(screen.getByTestId('display-phone-cta')).toBeInTheDocument();
   });
 
