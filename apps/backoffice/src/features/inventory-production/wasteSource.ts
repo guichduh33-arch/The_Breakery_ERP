@@ -25,9 +25,9 @@ export function isAutomaticWaste(source: WasteSource | null | undefined): boolea
   return source != null && source !== 'staff';
 }
 
-/** Libellé court d'une ligne de rapport. Sans déclaration (annulation de
- *  commande), la perte n'a pas d'origine humaine ou automatique à montrer. */
-export function wasteOriginLabel(source: WasteSource | null | undefined): string {
-  if (source == null) return 'Other';
+/** Libellé court d'une ligne de rapport. Sans déclaration, la ligne est une
+ *  péremption de lot (`type` = 'spoilage') ou une annulation de commande. */
+export function wasteOriginLabel(source: WasteSource | null | undefined, type?: string): string {
+  if (source == null) return type === 'spoilage' ? 'Batch expiry' : 'Other';
   return isAutomaticWaste(source) ? 'Automatic' : 'Staff';
 }

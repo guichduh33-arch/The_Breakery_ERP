@@ -3,7 +3,7 @@
 --
 -- Famille `controls_daily` (v2). La v2 est construite DANS la base depuis le
 -- corps LIVE de la v1 (pg_get_functiondef, md5 identique en dev et en prod V3
--- le 2026-12-12), par quatre remplacements textuels exacts. Chaque morceau
+-- le 2026-12-12), par cinq remplacements textuels exacts. Chaque morceau
 -- remplacé doit apparaître UNE seule fois, sinon la migration échoue : le
 -- corps obtenu est donc entièrement déterminé par la garde md5 et ce fichier.
 -- Changements, tous dans la section Q2 (pertes) :
@@ -13,8 +13,11 @@
 --      pertes automatiques du jour (réserve Delight expirée au comptage) ;
 --   3. `waste_no_reason` et `waste_vague_reason` ne visent que le personnel :
 --      une perte automatique porte toujours le motif `expired`.
--- `pending_declarations` reste inchangée : une perte automatique attend la
--- revue du propriétaire comme les autres (décision du 2026-12-12, option A).
+--   4. `pending_declarations` (attente par déclarant) ne compte que le
+--      personnel ; une ligne `pending_automatic` regroupe les pertes
+--      automatiques en attente. Elles attendent toujours la revue du
+--      propriétaire (décision du 2026-12-12, option A) : seule l'imputation
+--      change.
 -- Aucune fonction SQL n'appelle la v1 (relevé pg_proc, 2026-12-12) : seul le
 -- back-office l'appelle, et il passe à la v2. La v1 est supprimée.
 
@@ -58,7 +61,21 @@ BEGIN
     (4,
      E'     AND sd.waste_reason::text IN (''other'',''tasting'',''cosmetic'')\n',
      E'     AND sd.waste_reason::text IN (''other'',''tasting'',''cosmetic'')\n'
-     || E'     AND sd.source = ''staff''\n')
+     || E'     AND sd.source = ''staff''\n'),
+    (5,
+     E'   FROM stock_declarations sd LEFT JOIN names n ON n.id = sd.declared_by WHERE sd.status = ''pending''\n'
+     || E'   GROUP BY n.n, sd.declared_by\n',
+     E'   FROM stock_declarations sd LEFT JOIN names n ON n.id = sd.declared_by WHERE sd.status = ''pending''\n'
+     || E'     AND sd.source = ''staff''\n'
+     || E'   GROUP BY n.n, sd.declared_by\n'
+     || E'   UNION ALL\n'
+     || E'   -- ADR-069 : pertes automatiques en attente, sans déclarant.\n'
+     || E'   SELECT ''Q2'', CASE WHEN min(sd.declared_at) < now() - interval ''7 days'' THEN ''red'' ELSE ''orange'' END, ''pending_automatic'',\n'
+     || E'     ''Automatic (display count)'',\n'
+     || E'     count(*) || '' automatic waste declarations awaiting approval (oldest '' || min(sd.declared_at)::date || '')'', NULL,\n'
+     || E'     ''Q2:pending_automatic''\n'
+     || E'   FROM stock_declarations sd WHERE sd.status = ''pending'' AND sd.source <> ''staff''\n'
+     || E'   HAVING count(*) > 0\n')
   ) AS t(n, old_text, new_text) ORDER BY n LOOP
     IF (length(v_body) - length(replace(v_body, r.old_text, ''))) / length(r.old_text) <> 1 THEN
       RAISE EXCEPTION 'adr069: controls_daily_v1 replacement % must match exactly once', r.n;

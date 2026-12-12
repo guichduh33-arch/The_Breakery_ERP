@@ -59,8 +59,12 @@ décisions de Mamat.
   chaque ligne et le total des pertes automatiques. La v5 est supprimée.
 - Page Contrôles du propriétaire : famille `controls_daily`, v2. La ligne des
   pertes par employé ne compte que les saisies du personnel ; une ligne distincte
-  regroupe les pertes automatiques du jour. Les alertes « sans motif » et
+  regroupe les pertes automatiques du jour. De même, les déclarations en
+  attente par employé ne comptent que le personnel, et une ligne distincte
+  regroupe les pertes automatiques en attente. Les alertes « sans motif » et
   « motif vague » ne visent que le personnel. La v1 est supprimée.
+- Rapport des pertes : une ligne sans déclaration montre « Batch expiry » pour
+  une péremption de lot, « Other » pour une annulation de commande.
 - La revue des déclarations lit déjà toutes les colonnes de la déclaration :
   sa RPC n'a pas changé.
 

@@ -244,6 +244,8 @@ describe('WastagePage (smoke)', () => {
     expect(staff).not.toBeNull();
     expect(within(auto as HTMLElement).getByText('Automatic')).toBeInTheDocument();
     expect(within(staff as HTMLElement).getByText('Staff')).toBeInTheDocument();
+    const lot = within(table).getAllByText('Croissant').map((el) => el.closest('tr')).find(Boolean);
+    expect(within(lot as HTMLElement).getByText('Batch expiry')).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: 'Origin' })).toBeInTheDocument();
   });
 

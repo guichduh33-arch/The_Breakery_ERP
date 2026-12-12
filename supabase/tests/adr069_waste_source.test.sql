@@ -8,7 +8,7 @@ BEGIN;
 \ir helpers/released_report_days.sql
 SELECT pg_temp.fixture_released_days(current_date,current_date);
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(11);
+SELECT plan(12);
 
 -- ── Colonne ────────────────────────────────────────────────────────────────
 SELECT has_column('public','stock_declarations','source','W1 colonne source présente');
@@ -84,6 +84,14 @@ SELECT ok((SELECT count(*)=1 FROM _c, jsonb_array_elements(v->'findings') f
 SELECT ok(NOT EXISTS(SELECT 1 FROM _c, jsonb_array_elements(v->'findings') f
    WHERE f->>'kind'='waste' AND f->>'detail' LIKE '%' || (SELECT name FROM products WHERE id=(SELECT prod FROM _w)) || ' x4.0%'),
   'W11 contrôles : la perte automatique n''est pas imputée à l''employé du comptage');
+SELECT ok((SELECT count(*)=1 FROM _c, jsonb_array_elements(v->'findings') f
+   WHERE f->>'kind'='pending_automatic' AND f->>'subject'='Automatic (display count)')
+  AND NOT EXISTS(SELECT 1 FROM _c, jsonb_array_elements(v->'findings') f
+   WHERE f->>'kind'='pending_declarations' AND f->>'key' = 'Q2:pending_declarations:' ||
+     (SELECT id FROM user_profiles WHERE role_code<>'SUPER_ADMIN' AND is_active AND deleted_at IS NULL ORDER BY id LIMIT 1)::text
+     AND NOT EXISTS(SELECT 1 FROM stock_declarations d WHERE d.status='pending' AND d.source='staff'
+       AND d.declared_by=(SELECT id FROM user_profiles WHERE role_code<>'SUPER_ADMIN' AND is_active AND deleted_at IS NULL ORDER BY id LIMIT 1))),
+  'W12 contrôles : une perte automatique en attente a sa propre ligne, hors de l''attente de l''employé');
 
 SELECT * FROM finish();
 ROLLBACK;

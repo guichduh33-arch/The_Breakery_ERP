@@ -80,7 +80,7 @@ const PARETO_BARS = 8;
 
 const csvColumns: CsvColumn<WastageReportLine>[] = [
   { header: 'Product',    accessor: (r) => r.product_name, format: 'text' },
-  { header: 'Origin',     accessor: (r) => wasteOriginLabel(r.source), format: 'text' },
+  { header: 'Origin',     accessor: (r) => wasteOriginLabel(r.source, r.type), format: 'text' },
   { header: 'Qty',        accessor: (r) => r.qty,          format: 'number' },
   { header: 'Value (IDR)', accessor: (r) => r.value,       format: 'idr-round100' },
   { header: 'Date',       accessor: (r) => r.created_at,   format: 'datetime' },
@@ -364,7 +364,7 @@ export default function WastagePage(): JSX.Element {
                   <td className="py-2 font-medium">
                     <DrilldownLink entity="product" id={r.product_id} label={r.product_name} icon={false} />
                   </td>
-                  <td className="py-2 text-text-secondary">{wasteOriginLabel(r.source)}</td>
+                  <td className="py-2 text-text-secondary">{wasteOriginLabel(r.source, r.type)}</td>
                   <td
                     className="max-w-[18rem] truncate py-2 text-xs text-text-secondary"
                     title={typeof r.reason === 'string' ? r.reason : undefined}

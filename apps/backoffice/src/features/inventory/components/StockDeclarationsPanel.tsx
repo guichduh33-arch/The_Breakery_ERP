@@ -86,10 +86,10 @@ export function StockDeclarationsPanel() {
           {/* ADR-069 : une perte automatique porte le nom de l'auteur du
               comptage qui l'a déclenchée ; elle s'affiche comme automatique. */}
           {isAutomaticWaste(row.source) ? (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-text-secondary">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-text-secondary">
               <Badge variant="info" data-testid={`waste-source-${row.id}`}>{WASTE_SOURCE_LABELS[row.source]}</Badge>
               <span>{reasonText(row)} · triggered by the count of {row.declared_by_name}</span>
-            </p>
+            </div>
           ) : (
             <p className="text-sm text-text-secondary">{row.declared_by_name} — {reasonText(row)}</p>
           )}
