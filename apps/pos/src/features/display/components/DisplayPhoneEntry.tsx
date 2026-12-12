@@ -1,8 +1,8 @@
 // apps/pos/src/features/display/components/DisplayPhoneEntry.tsx
 //
 // ADR-064 décision 6 — côté ÉCRAN CLIENT LOCAL. Deux états :
-//   * aucun client rattaché : une carte d'invitation à devenir membre (règles
-//     du programme, carte à points) et sa grande cible ouvrent un pavé
+//   * aucun client rattaché : une carte d'invitation à devenir membre (un seul
+//     message, sans règle des points) et sa grande cible ouvrent un pavé
 //     numérique plein écran ; le numéro part à la caisse, qui répond par des
 //     statuts (looking_up, see_cashier, attached, cancelled). Trouvé ou non,
 //     l'écran affiche la même réponse neutre (see_cashier) : seule la caisse sait ;
@@ -16,7 +16,6 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react';
 import { Currency, FullScreenModal, Numpad, cn } from '@breakery/ui';
-import { DEFAULT_LOYALTY_CONFIG, type LoyaltyConfig } from '@breakery/domain';
 import type { DisplayLoyalty } from '../hooks/useCartBroadcast';
 import { DisplayJoinInvite } from './DisplayJoinInvite';
 import { PHONE_INPUT_MAX_DIGITS, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, phoneInputProblem, type CustomerPhoneStatusMessage } from '../phoneEntry';
@@ -34,8 +33,6 @@ export interface DisplayPhoneEntryProps {
   customer: { name: string; loyalty: DisplayLoyalty | null } | null;
   phoneStatus: CustomerPhoneStatusMessage | null;
   submitPhone: (phone: string) => string | null;
-  /** Règles du programme diffusées par la caisse ; à défaut, celles de l'ADR. */
-  program?: LoyaltyConfig | undefined;
 }
 
 const BUTTON = cn(
@@ -164,9 +161,7 @@ function PhoneKeypadOverlay({ phoneStatus, submitPhone, onClose }: {
   );
 }
 
-export function DisplayPhoneEntry({
-  customer, phoneStatus, submitPhone, program = DEFAULT_LOYALTY_CONFIG,
-}: DisplayPhoneEntryProps): JSX.Element {
+export function DisplayPhoneEntry({ customer, phoneStatus, submitPhone }: DisplayPhoneEntryProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const attached = customer !== null;
   // Client rattaché (par l'écran ou par le caissier) : le pavé n'a plus lieu d'être,
@@ -182,7 +177,7 @@ export function DisplayPhoneEntry({
       {customer ? (
         <LoyaltyGreeting name={customer.name} loyalty={customer.loyalty} />
       ) : (
-        <DisplayJoinInvite program={program} onJoin={openKeypad} buttonClassName={PRIMARY} />
+        <DisplayJoinInvite onJoin={openKeypad} buttonClassName={PRIMARY} />
       )}
       {open && <PhoneKeypadOverlay phoneStatus={phoneStatus} submitPhone={submitPhone} onClose={close} />}
     </>
