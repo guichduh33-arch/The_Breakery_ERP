@@ -39,6 +39,7 @@ import { ChevronDown, LogOut, Search, Settings } from 'lucide-react';
 import { cn } from '@breakery/ui';
 import { useAuthStore } from '@/stores/authStore.js';
 import { roleLabel } from '@/lib/roleLabels.js';
+import { AssistantButton } from '@/features/assistant/components/AssistantButton.js';
 import { DomainPanel } from './DomainPanel.js';
 import { MobileNavDrawer } from './MobileNavDrawer.js';
 import { NAV_DOMAINS, activeDomainId, visibleDomains, type NavDomain } from './nav.js';
@@ -338,6 +339,9 @@ export function TopBar({ onOpenSearch }: TopBarProps) {
             <span className="hidden text-sm lg:inline">Search</span>
             <kbd className="hidden font-data text-xs tracking-wide lg:inline">{SEARCH_KBD}</kbd>
           </button>
+
+          {/* ADR-071 — l'assistant d'aide, pour tout employé connecté. */}
+          <AssistantButton />
 
           <UserChip />
         </div>

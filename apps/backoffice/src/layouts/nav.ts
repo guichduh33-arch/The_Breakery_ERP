@@ -309,6 +309,7 @@ export const NAV_DOMAINS: NavDomain[] = [
         links: [
           // ADR-060 — page du propriétaire seul : même rôle que sa garde de route.
           { to: '/backoffice/controls', label: 'Owner controls', roles: ['SUPER_ADMIN'], keywords: ['controls', 'alerts', 'fraud'] },
+          { to: '/backoffice/assistant-history', label: 'Assistant history', roles: ['SUPER_ADMIN'], keywords: ['assistant', 'help', 'questions'] },
           { to: '/backoffice/reports/audit', label: 'Activity & control log', permission: 'reports.audit.read' },
           { to: '/backoffice/reports/price-changes', label: 'Price changes', permission: 'reports.financial.read' },
           { to: '/backoffice/reports/permission-changes', label: 'Permission change log', permission: 'reports.audit.read' },

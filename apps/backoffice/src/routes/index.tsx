@@ -52,6 +52,7 @@ const UserDetailPage = lazy(() => import('@/pages/users/UserDetailPage.js'));
 const RolesPage = lazy(() => import('@/pages/settings/roles/RolesPage.js'));
 const RoleDetailPage = lazy(() => import('@/pages/settings/roles/RoleDetailPage.js'));
 const ControlsPage = lazy(() => import('@/pages/controls/ControlsPage.js'));
+const AssistantHistoryPage = lazy(() => import('@/pages/assistant/AssistantHistoryPage.js'));
 const ReportsIndexPage = lazy(() => import('@/pages/reports/ReportsIndexPage.js'));
 const SalesByHourPage = lazy(() => import('@/pages/reports/SalesByHourPage.js'));
 const SalesByCategoryPage = lazy(() => import('@/pages/reports/SalesByCategoryPage.js'));
@@ -824,6 +825,11 @@ export function AppRoutes() {
               <ControlsPage />
             </SuperAdminGate>
           }
+        />
+        {/* ADR-071 — l'historique de l'assistant : super admin seul (les RPC refusent pareil). */}
+        <Route
+          path="assistant-history"
+          element={<SuperAdminGate><AssistantHistoryPage /></SuperAdminGate>}
         />
         <Route
           path="reports/off-hours-sales"
