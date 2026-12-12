@@ -24,8 +24,16 @@ import { MemoryRouter } from 'react-router-dom';
 
 const mockRpc = vi.fn();
 let truncated = false;
+// Faux : la période n'a aucune perte automatique (filtre qui vide le tableau).
+let withAutomatic = true;
 
 function wastagePayload() {
+  const payload = buildPayload();
+  if (!withAutomatic) payload.lines = payload.lines.filter((l) => l.source !== 'delight_reserve_expiry');
+  return payload;
+}
+
+function buildPayload() {
   return {
     period:  { start: '2026-04-25', end: '2026-05-25' },
     summary: {
@@ -145,6 +153,7 @@ beforeEach(() => {
   mockRpc.mockReset();
   sessionStorage.clear();
   truncated = false;
+  withAutomatic = true;
 });
 
 describe('WastagePage (smoke)', () => {
@@ -258,6 +267,18 @@ describe('WastagePage (smoke)', () => {
     });
     expect(within(table).getByText('Cruffin')).toBeInTheDocument();
     expect(within(table).getByText(/Total of the listed lines/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('wastage-lines-empty')).toBeNull();
+  });
+
+  it('says so when the origin filter leaves no line', async () => {
+    withAutomatic = false;
+    renderPage();
+    const table = await loadedLinesTable();
+    fireEvent.change(screen.getByTestId('wastage-origin-filter'), { target: { value: 'automatic' } });
+    await waitFor(() => {
+      expect(within(table).getByTestId('wastage-lines-empty')).toHaveTextContent('No automatic wastage in this period.');
+    });
+    expect(within(table).queryByText(/Total of the listed lines/i)).toBeNull();
   });
 
   it('offers CSV and PDF once data is available', async () => {

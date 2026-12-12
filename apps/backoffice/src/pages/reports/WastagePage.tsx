@@ -376,6 +376,19 @@ export default function WastagePage(): JSX.Element {
                   <td className="py-2 font-data text-xs text-text-secondary">{r.created_at.slice(0, 10)}</td>
                 </tr>
               ))}
+              {/* Le filtre d'origine peut vider un tableau dont la période a
+                  des pertes : on le dit, au lieu d'un en-tête seul. */}
+              {shownLines.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-4 text-center text-xs text-text-secondary" data-testid="wastage-lines-empty">
+                    {origin === 'staff'
+                      ? 'No staff wastage in this period.'
+                      : origin === 'automatic'
+                        ? 'No automatic wastage in this period.'
+                        : 'No wastage in this period.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
             {shownLines.length > 0 && (
               <tfoot>
