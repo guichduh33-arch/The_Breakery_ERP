@@ -6,6 +6,7 @@
 //
 // Coverage:
 //   - Manager creates a PO → status='pending'.
+//   - Receipt refused until the invoice is uploaded and verified (ADR-070).
 //   - Manager partially receives → status='partial', balanced JE posted,
 //     stock incremented, GRN row written.
 //   - Manager fully receives remainder → status='received', second GRN +
@@ -68,6 +69,34 @@ async function ensureSupplier(admin: ReturnType<typeof createClient>, code: stri
   return data as { id: string };
 }
 
+// ADR-070 : la réception exige une facture déposée et vérifiée. Le test dépose
+// un PDF minimal et enregistre un contrôle « vérifié » par les RPC de l'EF
+// verify-po-invoice (service_role), au nom de la session du gérant : aucune
+// lecture réelle de la facture.
+async function markInvoiceVerified(
+  admin: ReturnType<typeof createClient>,
+  token: string,
+  poId: string,
+): Promise<void> {
+  const path = `purchase-orders/${poId}/${crypto.randomUUID()}.pdf`;
+  const upload = await admin.storage.from('purchase-invoices')
+    .upload(path, new Blob(['%PDF-1.4\n%%EOF\n'], { type: 'application/pdf' }), { contentType: 'application/pdf' });
+  if (upload.error) throw upload.error;
+  const attach = await admin.from('purchase_orders').update({ invoice_path: path }).eq('id', poId);
+  if (attach.error) throw attach.error;
+  const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as { session_id: string };
+  const key = crypto.randomUUID();
+  const ids = { p_session_id: claims.session_id, p_po_id: poId, p_idempotency_key: key };
+  const begun = await admin.rpc('begin_po_invoice_check_v1', ids);
+  if (begun.error) throw begun.error;
+  const { snapshot } = begun.data as { snapshot: { fingerprint: string } };
+  const recorded = await admin.rpc('record_po_invoice_check_v1', { ...ids, p_invoice_path: path,
+    p_fingerprint: snapshot.fingerprint, p_status: 'verified', p_reasons: [],
+    p_message: 'Vitest: the invoice matches the order.', p_findings: [], p_corrections: null,
+    p_extraction: null, p_model: null });
+  if (recorded.error) throw recorded.error;
+}
+
 describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('purchasing PO full cycle — integration', () => {
   let managerToken: string;
   let cashierToken: string;
@@ -114,6 +143,15 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('purchasing PO full cycl
       .eq('po_id', po.po_id);
     const itemA = (items as { id: string; product_id: string }[]).find(it => it.product_id === prodA.id)!;
     const itemB = (items as { id: string; product_id: string }[]).find(it => it.product_id === prodB.id)!;
+
+    // Sans facture vérifiée, la réception est refusée (ADR-070).
+    const { error: blockedErr } = await sb.rpc('receive_purchase_order_v9', {
+      p_po_id:          po.po_id,
+      p_received_items: [{ po_item_id: itemA.id, received_quantity: 5 }],
+      p_idempotency_key: crypto.randomUUID(),
+    });
+    expect(blockedErr?.message ?? '').toMatch(/invoice_verification_required/);
+    await markInvoiceVerified(admin, managerToken, po.po_id);
 
     const { data: rcv1, error: rcv1Err } = await sb.rpc('receive_purchase_order_v9', {
       p_po_id:          po.po_id,

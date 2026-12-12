@@ -5,6 +5,7 @@ import type { PoInvoiceSnapshot } from '@/lib/pendingFinancialAttemptSchema.js';
 import { captureFinancialSession, useFinancialAttempt } from '@/lib/useFinancialAttempt.js';
 import { invoiceFileDigest } from '@/lib/invoiceFiles.js';
 import { PURCHASE_ORDER_DETAIL_QUERY_KEY } from './usePurchaseOrderDetail.js';
+import { PO_INVOICE_VERIFICATION_KEY } from '../poInvoiceCheck.js';
 
 export const PO_INVOICE_UPLOAD_KEY = ['po-invoice-upload'] as const;
 
@@ -31,7 +32,7 @@ export function usePoInvoice(poId: string) {
       }
       const path = snapshot.kind === 'attach'
         ? 'purchase-orders/' + snapshot.poId + '/' + key + (snapshot.mime === 'image/jpeg' ? '.jpg' : '.pdf') : null;
-      const apply = () => supabase.rpc('set_po_invoice_v2', {
+      const apply = () => supabase.rpc('set_po_invoice_v3', {
         p_po_id: snapshot.poId, p_idempotency_key: key,
         ...(path !== null ? { p_storage_path: path } : {}),
         ...(snapshot.expectedPath !== null ? { p_expected_path: snapshot.expectedPath } : {}),
@@ -58,6 +59,8 @@ export function usePoInvoice(poId: string) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: [...PURCHASE_ORDER_DETAIL_QUERY_KEY, poId] }),
         qc.invalidateQueries({ queryKey: PO_INVOICE_UPLOAD_KEY }),
+        // ADR-070 — une nouvelle facture n'a encore aucun contrôle.
+        qc.invalidateQueries({ queryKey: [...PO_INVOICE_VERIFICATION_KEY, poId] }),
       ]);
       assertSession();
       return result as PoInvoiceResult;

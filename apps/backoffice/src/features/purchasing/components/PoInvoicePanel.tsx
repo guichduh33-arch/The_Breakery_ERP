@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/authStore.js';
 import { captureFinancialSession } from '@/lib/useFinancialAttempt.js';
@@ -8,7 +8,9 @@ import { SectionLabel } from '@/components/SectionLabel.js';
 import { INVOICE_PAYMENT_MESSAGE, invoicePreviewType } from '@/lib/invoiceFiles.js';
 import type { PurchaseOrderDetail } from '../hooks/usePurchaseOrderDetail.js';
 import { PoInvoiceUploader } from './PoInvoiceUploader.js';
+import { PoInvoiceCheckCard } from './PoInvoiceCheckCard.js';
 import { PO_INVOICE_UPLOAD_KEY } from '../hooks/usePoInvoice.js';
+import { useVerifyPoInvoice } from '../hooks/usePoInvoiceCheck.js';
 
 export function PoInvoicePanel({ po, hasPayments, fullyPaid, paymentsKnown, onBusyChange }: {
   po: PurchaseOrderDetail; hasPayments: boolean; fullyPaid: boolean; paymentsKnown: boolean; onBusyChange: (busy: boolean) => void;
@@ -33,7 +35,7 @@ export function PoInvoicePanel({ po, hasPayments, fullyPaid, paymentsKnown, onBu
       const allowed = () => session.current() && (useAuthStore.getState().hasPermission('purchasing.po.create')
         || useAuthStore.getState().hasPermission('purchasing.po.pay'));
       if (!allowed()) throw new Error('Your session or permissions changed. Reopen this purchase order.');
-      const { data, error: accessError } = await supabase.rpc('can_upload_po_invoice_v2', { p_po_id: po.id });
+      const { data, error: accessError } = await supabase.rpc('can_upload_po_invoice_v3', { p_po_id: po.id });
       if (!allowed()) throw new Error('Your session or permissions changed. Reopen this purchase order.');
       if (accessError || typeof data !== 'boolean') throw new Error('Invoice upload availability could not be checked.');
       return data;
@@ -42,6 +44,15 @@ export function PoInvoicePanel({ po, hasPayments, fullyPaid, paymentsKnown, onBu
   // Le serveur vérifie l'objet réel et verrouille les pièces valides, même après paiement.
   const canEdit = canManage && paymentsKnown && uploadAccess.isSuccess && !uploadAccess.isFetching && uploadAccess.data === true;
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  // Stable : le dépôt le relance à chaque changement de son état occupé.
+  const reportBusy = useCallback((next: boolean) => { setUploading(next); onBusyChange(next); }, [onBusyChange]);
+  // ADR-070 — une facture jointe est lue aussitôt ; jamais à la simple ouverture,
+  // ni sur un bon exempté du contrôle (import historique ou financier compris).
+  const check = useVerifyPoInvoice(po.id);
+  const autoVerify = !po.invoice_exempt && !po.is_historical_import && !po.financial_import_document_id
+    && po.status !== 'cancelled';
+  const fileInputId = useId();
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; type: string; path: string } | null>(null);
   const identity = JSON.stringify([po.id, po.invoice_path, profile, token]);
@@ -106,6 +117,10 @@ export function PoInvoicePanel({ po, hasPayments, fullyPaid, paymentsKnown, onBu
       <p>Invoice upload availability could not be checked.</p>
       <Button size="sm" variant="ghost" disabled={uploadAccess.isFetching} onClick={() => { void uploadAccess.refetch(); }}>Check invoice upload availability</Button>
     </div>}
-    <PoInvoiceUploader poId={po.id} value={po.invoice_path ?? null} editable={canEdit} removable={canEdit && !hasPayments} onBusyChange={onBusyChange} />
+    <PoInvoiceUploader poId={po.id} value={po.invoice_path ?? null} editable={canEdit} removable={canEdit && !hasPayments}
+      onBusyChange={reportBusy} inputId={fileInputId} {...(autoVerify ? { onAttached: () => { void check.verify({ fresh: true }); } } : {})} />
+    {/* Le dépôt suit `can_upload_po_invoice` : une facture lue illisible se
+        remplace même après paiement (décision du 2026-12-12). */}
+    <PoInvoiceCheckCard po={po} check={check} uploading={uploading} uploadInputId={canEdit ? fileInputId : null} />
   </Card>;
 }

@@ -21,6 +21,7 @@
 -- Run via MCP execute_sql inside BEGIN ... ROLLBACK.
 
 BEGIN;
+\ir helpers/po_invoice_verified.sql
 \ir helpers/payment_invoice.sql
 
 CREATE EXTENSION IF NOT EXISTS pgtap;

@@ -41,4 +41,19 @@ describe('purchase receipt RPC contract', () => {
     });
     expect(rpc).toHaveBeenCalledTimes(1);
   });
+
+  // ADR-070 — le déclencheur refuse une réception sans facture vérifiée (22023).
+  it('maps invoice_verification_required to the verification message and re-reads the check', async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: '22023', message: 'invoice_verification_required' } });
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const { result } = renderHook(() => useReceivePurchaseOrder(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(input)).rejects.toMatchObject({
+        name: 'ReceivePOError', code: 'invoice_verification_required',
+        message: 'Verify the supplier invoice before receiving goods.',
+      });
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey)).toContainEqual(['po-invoice-verification', 'po']);
+  });
 });

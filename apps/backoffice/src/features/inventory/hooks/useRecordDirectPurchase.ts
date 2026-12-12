@@ -6,13 +6,22 @@
 // through the battle-tested Purchasing money-path so the purchase is fully
 // integrated:
 //   1. create_purchase_order_v4  → a 1-line PO (payment_terms='credit')
-//   2. receive_purchase_order → GRN ⇒ DR Inventory / CR Purchase Payable JE
+//   2. set_po_invoice             → the supplier invoice is attached (required)
+//   3. verify-po-invoice (EF)     → the invoice is read and compared (ADR-070) ;
+//                                   a `corrected` check has changed the PO
+//   4. re-read the PO line and total (the correction replaces the line)
+//   5. receive_purchase_order → GRN ⇒ DR Inventory / CR Purchase Payable JE
 //                                  + movement_type='purchase' (WAC + price trend)
-//   3. record_po_payment (v3)    → DR Payable / CR Cash|Bank JE (only when paid),
+//   6. record_po_payment          → DR Payable / CR Cash|Bank JE (only when paid),
 //                                  dated on the payment date (ADR-048)
 //
+// ADR-070 : sans facture vérifiée, le serveur refuse la réception. Un contrôle
+// non concluant arrête l'achat à l'étape 3 : le bon reste « à recevoir » avec
+// sa facture, et se règle depuis sa fiche (nouvelle lecture, correction ou
+// déblocage du super admin). Rejouer l'achat rejouerait le même contrôle.
+//
 // Each step is idempotent (deterministic sub-keys derived from one base key) so
-// a retry after a partial failure re-uses the same PO/GRN/payment.
+// a retry after a partial failure re-uses the same PO/invoice/check/GRN/payment.
 //
 // Accounting note: receive_purchase_order hardcodes received_date=current_date,
 // so the reception JE lands on TODAY. The user's chosen purchase date is stored
@@ -22,8 +31,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase.js';
+import { invoiceFileDigest } from '@/lib/invoiceFiles.js';
 import { invalidateStockQueries } from '../invalidateStockQueries.js';
 import { PURCHASE_ORDERS_QUERY_KEY } from '@/features/purchasing/hooks/usePurchaseOrdersList.js';
+import { PoInvoiceCheckError, requestPoInvoiceVerification } from '@/features/purchasing/hooks/usePoInvoiceCheck.js';
+import {
+  PO_INVOICE_VERIFICATION_KEY,
+  parseVerification,
+  type InvoiceCheckStatus,
+  type PoInvoiceVerification,
+} from '@/features/purchasing/poInvoiceCheck.js';
 
 export type DirectPurchasePaymentMethod = 'cash' | 'transfer';
 
@@ -46,6 +63,8 @@ export interface DirectPurchaseArgs {
   paymentAmount:     number;
   /** Payment date (YYYY-MM-DD) — echoed in the payment reference. */
   paymentDate:       string;
+  /** ADR-070 — supplier invoice (JPEG or PDF), required to receive. */
+  invoice:           File;
   notes?:            string;
   /** Base idempotency key — rotate per submit, reused on retry. */
   idempotencyKey:    string;
@@ -56,15 +75,32 @@ export interface DirectPurchaseResult {
   poNumber:    string;
   grnId:       string;
   grnNumber:   string;
+  /** Total of the PO when received — after an invoice correction, if any. */
   total:       number;
   paymentId:   string | null;
+  checkStatus: InvoiceCheckStatus;
+}
+
+export type DirectPurchaseStep = 'create' | 'invoice' | 'verify' | 'lookup' | 'receive' | 'payment';
+
+export interface DirectPurchaseProgress extends Partial<DirectPurchaseResult> {
+  /** Étape en cours ou dernière tentée. */
+  stage?: DirectPurchaseStep;
 }
 
 export class DirectPurchaseError extends Error {
-  constructor(public step: 'create' | 'lookup' | 'receive' | 'payment', message: string) {
+  constructor(
+    public step: DirectPurchaseStep,
+    message: string,
+    /** L'achat s'arrête ici : ce bon est gardé et se règle depuis sa fiche. */
+    public readonly stoppedOrder: { poId: string; poNumber: string } | null = null,
+  ) {
     super(message);
     this.name = 'DirectPurchaseError';
   }
+
+  /** Rejouer l'achat rejouerait le même résultat : il ne se reprend pas. */
+  get final(): boolean { return this.stoppedOrder !== null; }
 }
 
 /** FNV-1a 32-bit — deterministic, dependency-free, well-spread over short tags. */
@@ -100,26 +136,101 @@ function subKey(base: string, tag: string): string {
   ].join('-');
 }
 
-type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
+
+const INVOICE_UNCONFIRMED = 'The invoice could not be attached. Retry the purchase.';
+
+/**
+ * Même logique que `usePoInvoice` : la RPC d'abord ; si l'objet manque, dépôt
+ * sans écrasement au chemin dérivé de la clé, puis la RPC à nouveau. Une
+ * reprise ne redépose rien quand la RPC rejoue la pièce déjà jointe.
+ */
+async function attachInvoice(rpc: Rpc, poId: string, file: File, key: string, sha256: string): Promise<void> {
+  const digest = await invoiceFileDigest(file);
+  if (digest !== sha256) throw new DirectPurchaseError('invoice', 'The invoice file changed. Start a new purchase.');
+  const mime = file.type === 'image/jpeg' ? 'image/jpeg' : 'application/pdf';
+  const path = `purchase-orders/${poId}/${key}${mime === 'image/jpeg' ? '.jpg' : '.pdf'}`;
+  const apply = () => rpc('set_po_invoice_v3', { p_po_id: poId, p_idempotency_key: key, p_storage_path: path });
+  let response = await apply();
+  if (response.error?.code === 'P0002' && response.error.message === 'invoice_object_not_found') {
+    const uploaded = await supabase.storage.from('purchase-invoices').upload(path, file, { upsert: false, contentType: mime });
+    response = await apply();
+    if (uploaded.error && response.error) throw new DirectPurchaseError('invoice', uploaded.error.message);
+  }
+  if (response.error !== null) throw new DirectPurchaseError('invoice', response.error.message);
+  const r = response.data as Record<string, unknown> | null;
+  if (r === null || typeof r !== 'object' || r.po_id !== poId || r.applied !== true || r.invoice_path !== path) {
+    throw new DirectPurchaseError('invoice', INVOICE_UNCONFIRMED);
+  }
+}
+
+/**
+ * Lecture de la facture par l'EF. Un 409 `invoice_already_verified` (contrôle
+ * concurrent déjà concluant) n'est pas un échec : l'état courant du bon décide,
+ * relu par la RPC d'état. La réception reste gardée par le serveur.
+ */
+async function verifyInvoice(poId: string, key: string): Promise<{ status: InvoiceCheckStatus; verified: boolean; message: string | null }> {
+  try {
+    const result = await requestPoInvoiceVerification(poId, key);
+    return { status: result.status, verified: result.verification.verified, message: result.message };
+  } catch (e) {
+    if (!(e instanceof PoInvoiceCheckError && e.code === 'invoice_already_verified')) {
+      throw new DirectPurchaseError('verify', e instanceof Error ? e.message : 'The invoice could not be verified.');
+    }
+  }
+  const { data, error } = await supabase.rpc('get_po_invoice_verification_v1', { p_po_id: poId });
+  let state: PoInvoiceVerification;
+  try {
+    if (error !== null) throw new Error(error.message);
+    state = parseVerification(data, poId);
+  } catch {
+    throw new DirectPurchaseError('verify', 'The invoice verification status could not be read. Retry the purchase.');
+  }
+  return { status: state.decisive?.status ?? 'verified', verified: state.verified, message: state.decisive?.message ?? null };
+}
+
+/** Ligne et total COURANTS du bon : une correction remplace la ligne (nouvel id). */
+async function readOrder(poId: string): Promise<{ lineId: string; quantity: number; total: number }> {
+  const { data, error } = await supabase
+    .from('purchase_orders')
+    .select('total_amount, purchase_order_items(id, quantity)')
+    .eq('id', poId)
+    .maybeSingle();
+  if (error !== null) throw new DirectPurchaseError('lookup', error.message);
+  const lines = data?.purchase_order_items ?? [];
+  const line = lines.length === 1 ? lines[0] : undefined;
+  const quantity = Number(line?.quantity);
+  const total = Number(data?.total_amount);
+  if (line === undefined || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(total)) {
+    throw new DirectPurchaseError('lookup', 'PO line not found after create');
+  }
+  return { lineId: line.id, quantity, total };
+}
 
 export function useRecordDirectPurchase() {
   const qc = useQueryClient();
-  const frozen = useRef<Readonly<DirectPurchaseArgs> | null>(null);
-  const [progress, setProgress] = useState<Partial<DirectPurchaseResult>>({});
+  const frozen = useRef<Readonly<DirectPurchaseArgs & { invoiceSha256: string }> | null>(null);
+  const [progress, setProgress] = useState<DirectPurchaseProgress>({});
   const mutation = useMutation<DirectPurchaseResult, DirectPurchaseError, DirectPurchaseArgs>({
     mutationFn: async (input) => {
       if (frozen.current && frozen.current.idempotencyKey !== input.idempotencyKey) {
         throw new DirectPurchaseError('create', 'Resume the pending purchase before starting another.');
       }
-      // Le même identifiant rejoue toujours les paramètres du premier essai.
+      // Le même identifiant rejoue toujours les paramètres du premier essai,
+      // facture comprise (son empreinte est figée avec eux).
       if (!frozen.current) {
-        frozen.current = Object.freeze({ ...input });
+        let invoiceSha256: string;
+        try { invoiceSha256 = await invoiceFileDigest(input.invoice); }
+        catch (e) { throw new DirectPurchaseError('invoice', (e as Error).message); }
+        frozen.current = Object.freeze({ ...input, invoiceSha256 });
         setProgress({});
       }
       const args = frozen.current;
       const rpc = (supabase as unknown as { rpc: Rpc }).rpc.bind(supabase);
+      const stage = (step: DirectPurchaseStep) => setProgress((current) => ({ ...current, stage: step }));
 
       // ── 1. Create the 1-line PO (credit terms → we control the payment) ──────
+      stage('create');
       const createRes = await rpc('create_purchase_order_v4', {
         p_supplier_id: args.supplierId,
         p_items: [{
@@ -139,32 +250,45 @@ export function useRecordDirectPurchase() {
       const po = createRes.data as { po_id: string; po_number: string; total_amount: number };
       setProgress((current) => ({ ...current, poId: po.po_id, poNumber: po.po_number }));
 
-      // ── 2. Look up the PO line id (needed by receive) ────────────────────────
-      const { data: lineRows, error: lineErr } = await supabase
-        .from('purchase_order_items')
-        .select('id')
-        .eq('po_id', po.po_id)
-        .limit(1);
-      if (lineErr !== null) throw new DirectPurchaseError('lookup', lineErr.message);
-      const poItemId = lineRows?.[0]?.id;
-      if (poItemId === undefined) throw new DirectPurchaseError('lookup', 'PO line not found after create');
+      // ── 2. Attach the supplier invoice ───────────────────────────────────────
+      stage('invoice');
+      await attachInvoice(rpc, po.po_id, args.invoice, subKey(args.idempotencyKey, 'invoice'), args.invoiceSha256);
 
-      // ── 3. Receive → GRN (DR Inventory / CR Payable JE) + purchase movement ──
+      // ── 3. Verify it (ADR-070) — a lost response replays the same check ──────
+      stage('verify');
+      const check = await verifyInvoice(po.po_id, subKey(args.idempotencyKey, 'verify'));
+      setProgress((current) => ({ ...current, checkStatus: check.status }));
+      if (!check.verified) {
+        throw new DirectPurchaseError('verify', check.message ?? 'The invoice could not be verified.',
+          { poId: po.po_id, poNumber: po.po_number });
+      }
+
+      // ── 4. Re-read the PO line and total: a `corrected` check changed them ───
+      stage('lookup');
+      const order = await readOrder(po.po_id);
+
+      // ── 5. Receive → GRN (DR Inventory / CR Payable JE) + purchase movement ──
+      stage('receive');
       const recvRes = await rpc('receive_purchase_order_v9', {
         p_po_id:       po.po_id,
-        p_received_items: [{ po_item_id: poItemId, received_quantity: args.quantity }],
+        p_received_items: [{ po_item_id: order.lineId, received_quantity: order.quantity }],
         p_idempotency_key: subKey(args.idempotencyKey, 'receive'),
       });
       if (recvRes.error !== null) throw new DirectPurchaseError('receive', recvRes.error.message);
       const grn = recvRes.data as { grn_id: string; grn_number: string };
       setProgress((current) => ({ ...current, grnId: grn.grn_id, grnNumber: grn.grn_number }));
 
-      // ── 4. Record the payment (only when paid now) ───────────────────────────
+      // ── 6. Record the payment (only when paid now) ───────────────────────────
+      // Payé en entier à la saisie = le total COURANT du bon, corrigé ou non ;
+      // un acompte reste l'acompte saisi, borné au total courant.
+      const paidInFull = args.paymentAmount + 0.005 >= args.quantity * args.pricePerUnit;
+      const amount = paidInFull ? order.total : Math.min(args.paymentAmount, order.total);
       let paymentId: string | null = null;
-      if (args.paymentMethod !== null && args.paymentAmount > 0) {
+      if (args.paymentMethod !== null && args.paymentAmount > 0 && amount > 0) {
+        stage('payment');
         const payRes = await rpc('record_po_payment_v4', {
           p_po_id:           po.po_id,
-          p_amount:          args.paymentAmount,
+          p_amount:          amount,
           p_method:          args.paymentMethod,
           // ADR-048 : le paiement et son écriture portent le jour saisi.
           p_paid_at:         args.paymentDate,
@@ -178,12 +302,13 @@ export function useRecordDirectPurchase() {
 
       frozen.current = null;
       return {
-        poId:      po.po_id,
-        poNumber:  po.po_number,
-        grnId:     grn.grn_id,
-        grnNumber: grn.grn_number,
-        total:     Number(po.total_amount),
+        poId:        po.po_id,
+        poNumber:    po.po_number,
+        grnId:       grn.grn_id,
+        grnNumber:   grn.grn_number,
+        total:       order.total,
         paymentId,
+        checkStatus: check.status,
       };
     },
     // La réception peut avoir réussi même si le paiement a échoué.
@@ -194,8 +319,18 @@ export function useRecordDirectPurchase() {
         // (`purchase-orders-bo`) : l'ancienne clé `purchase-orders` n'existait
         // nulle part, et la liste restait périmée après un achat direct.
         qc.invalidateQueries({ queryKey: PURCHASE_ORDERS_QUERY_KEY }),
+        qc.invalidateQueries({ queryKey: PO_INVOICE_VERIFICATION_KEY }),
       ]);
     },
   });
-  return { ...mutation, progress };
+  /**
+   * Abandonne un achat arrêté au contrôle de sa facture : le bon reste tel
+   * quel (« à recevoir », facture jointe) et un nouvel achat peut commencer.
+   */
+  function discard(): void {
+    frozen.current = null;
+    setProgress({});
+    mutation.reset();
+  }
+  return { ...mutation, progress, discard };
 }

@@ -449,3 +449,6 @@ verify_jwt = false
 
 [functions.download-po-invoice]
 verify_jwt = false
+
+[functions.verify-po-invoice]
+verify_jwt = false

@@ -13,6 +13,7 @@
 
 import type { Json } from '@breakery/supabase';
 import { formatCurrency, formatDateShortWita } from '@breakery/utils';
+import { INVOICE_CHECK_STATUS_LABEL, invoiceReasonLabel } from './poInvoiceCheck.js';
 
 export interface PoAuditRow {
   id:         number;
@@ -41,6 +42,10 @@ const ACTION_LABEL: Record<string, string> = {
   'po.payment_reversed':     'Payment reversed',
   'purchase_order.cancel':   'Order cancelled',
   'po.correction_started':   'Order correction (super admin)',
+  // ADR-070 — contrôle de la facture : lecture, correction du bon, déblocage.
+  'po.invoice_checked':           'Supplier invoice checked',
+  'po.invoice_corrected':         'Order corrected from the invoice',
+  'po.invoice_check_overridden':  'Receipt unlocked without a verified invoice',
 };
 
 const METHOD_LABEL: Record<string, string> = {
@@ -83,6 +88,17 @@ function method(v: Json | undefined): string | null {
   return m === null ? null : (METHOD_LABEL[m] ?? m);
 }
 
+function checkStatus(v: Json | undefined): string | null {
+  const s = str(v);
+  const labels: Partial<Record<string, string>> = INVOICE_CHECK_STATUS_LABEL;
+  return s === null ? null : (labels[s] ?? invoiceReasonLabel(s));
+}
+
+function reasons(v: Json | undefined): string | null {
+  const list = Array.isArray(v) ? v.filter((r): r is string => typeof r === 'string') : [];
+  return list.length === 0 ? null : list.map(invoiceReasonLabel).join(', ');
+}
+
 function auditDetail(row: PoAuditRow): string | undefined {
   const m = obj(row.metadata);
   const p = obj(row.payload);
@@ -121,6 +137,20 @@ function auditDetail(row: PoAuditRow): string | undefined {
         str(m.reason) !== null ? `Reason: ${str(m.reason)}` : null,
       ]);
     }
+    case 'po.invoice_checked':
+      return join([checkStatus(m.status), reasons(m.reasons)]);
+    case 'po.invoice_corrected': {
+      // Écrit par la correction automatique : avant/après dans le payload.
+      const before = money(obj(p.before).total_amount);
+      const after = money(obj(p.after).total_amount);
+      return join([
+        before !== null && after !== null ? `Total ${before} → ${after}` : after !== null ? `Total ${after}` : null,
+        num(m.item_count) !== null ? `${String(num(m.item_count))} line(s)` : null,
+      ]);
+    }
+    case 'po.invoice_check_overridden':
+      return join([str(m.reason) !== null ? `Reason: ${str(m.reason)}` : null,
+        checkStatus(m.previous_status) !== null ? `Previous check: ${checkStatus(m.previous_status)}` : null]);
     case 'po.invoice_updated': {
       const path = obj(p.invoice_path);
       if (str(path.to) !== null && str(path.from) === null) return 'Invoice attached';

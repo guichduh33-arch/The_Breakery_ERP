@@ -20,7 +20,6 @@ import { formatCurrency } from '@breakery/utils';
 import { Button, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/BackofficeUi.js';
 import type { PurchaseOrderDetail } from '../hooks/usePurchaseOrderDetail.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
-import { INVOICE_PAYMENT_MESSAGE } from '@/lib/invoiceFiles.js';
 
 export interface ReceiveDialogProps {
   po:        PurchaseOrderDetail;
@@ -31,13 +30,15 @@ export interface ReceiveDialogProps {
   }) => Promise<void>;
   submitting?: boolean;
   error?:    string;
-  invoiceBlocked?: boolean;
+  /** Raison du refus de réception (facture non vérifiée, ADR-070 ; facture manquante d'un bon comptant). */
+  blockedReason?: string | null;
 }
 
 export function ReceiveDialog({
   po, onCancel, onConfirm,
-  submitting = false, error, invoiceBlocked = false,
+  submitting = false, error, blockedReason = null,
 }: ReceiveDialogProps): JSX.Element {
+  const invoiceBlocked = blockedReason !== null;
   // Stable idempotency key for this dialog session (survives retries / re-renders).
   // A lost response + re-click replays the same GRN server-side instead of doubling it.
   const idempotencyKey = useRef<string>(crypto.randomUUID());
@@ -112,7 +113,7 @@ export function ReceiveDialog({
           <DialogTitle>Receive goods</DialogTitle>
           <DialogDescription>PO {po.po_number}</DialogDescription>
         </DialogHeader>
-        {invoiceBlocked && <p role="alert" className="text-sm text-danger">{INVOICE_PAYMENT_MESSAGE} Cash reception records payment automatically.</p>}
+        {invoiceBlocked && <p role="alert" className="text-sm text-danger-as-text">{blockedReason}</p>}
 
         <div className="space-y-3 max-h-[60vh] overflow-y-auto">
           <div className="overflow-x-auto border border-border-subtle rounded-md">

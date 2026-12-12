@@ -43,7 +43,7 @@ INSERT INTO storage.objects(bucket_id,name,owner_id,metadata)
  FROM inf_state CROSS JOIN inf_actor a WHERE tag='invoice_key' AND a.kind='owner';
 DO $$ BEGIN PERFORM pg_temp.authenticate_pin((SELECT auth_id FROM inf_actor WHERE kind='owner')); END $$;
 SET LOCAL ROLE authenticated;
-SELECT set_po_invoice_v2((SELECT id FROM inf_state WHERE tag='po'),(SELECT path FROM inf_state WHERE tag='invoice_key'),
+SELECT set_po_invoice_v3((SELECT id FROM inf_state WHERE tag='po'),(SELECT path FROM inf_state WHERE tag='invoice_key'),
  NULL,(SELECT id FROM inf_state WHERE tag='invoice_key'));
 RESET ROLE;
 
