@@ -21,6 +21,14 @@ INSERT INTO purchase_orders(id,po_number,supplier_id,status,payment_terms,subtot
  SELECT p.id,'INF-'||p.id,s.id,'received','credit',100,100,a.profile_id,d.id
  FROM inf_state p CROSS JOIN inf_state s CROSS JOIN inf_state d CROSS JOIN inf_actor a
  WHERE p.tag='imported' AND s.tag='supplier' AND d.tag='document' AND a.kind='owner';
+-- ADR-070 : l'import pose sa réception sans facture vérifiée ; le bon importé
+-- ne porte que financial_import_document_id (is_historical_import = false).
+SELECT ok((_po_invoice_verification_v1((SELECT id FROM inf_state WHERE tag='imported'))->>'exempt')::boolean,
+ 'ADR-070: imported purchase stays outside invoice verification');
+SELECT lives_ok($q$INSERT INTO goods_receipt_notes(grn_number,po_id,received_by,received_date,payment_terms,subtotal,vat_amount,total,metadata,created_at)
+ SELECT 'INFGRN'||replace(p.id::text,'-',''),p.id,a.profile_id,date '2026-10-01','credit',100,0,100,'{}',timestamptz '2026-10-01 00:00+08'
+ FROM inf_state p CROSS JOIN inf_actor a WHERE p.tag='imported' AND a.kind='owner'$q$,
+ 'ADR-070: imported purchase receipt needs no verified invoice');
 UPDATE historical_import_runs SET status='applied' WHERE id=(SELECT id FROM inf_state WHERE tag='run');
 SELECT set_config('breakery.historical_import_run','',true);
 SELECT ok(_imported_before_invoice_cutoff_v1('purchase_order',(SELECT id FROM inf_state WHERE tag='imported')),

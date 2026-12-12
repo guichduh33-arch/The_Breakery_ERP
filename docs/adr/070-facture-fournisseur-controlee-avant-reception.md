@@ -62,8 +62,7 @@ décisions de Mamat.
 ### Lecture
 
 - La lecture se fait dans l'Edge Function `verify-po-invoice`, par un modèle
-  Claude de la famille Opus fixé dans son code, avec une sortie JSON contrainte
-  par schéma. Si le modèle principal refuse le document, l'API le confie à un
+  Claude fixé dans son code, avec une sortie JSON contrainte par schéma. Si le modèle principal refuse le document, l'API le confie à un
   modèle de repli choisi côté serveur.
 - Le lecteur reçoit le document et les lignes du bon **sans leurs quantités ni
   leurs prix** : identifiant de ligne, produit, référence et unité. Il lit ce
@@ -137,7 +136,9 @@ La comparaison est un code pur, testé hors réseau.
 - Le refus est serveur : un déclencheur sur les réceptions lève
   `invoice_verification_required`. Le contrôle de l'interface ne suffit pas.
 - Les imports historiques et les bons exemptés de facture par l'ADR-037 restent
-  hors contrôle.
+  hors contrôle. Sont reconnus comme imports les bons marqués historiques et
+  ceux du circuit d'import financier (`financial_import_document_id`, posé par
+  ce seul circuit et jamais retiré) : l'import pose leur réception lui-même.
 
 ### Achat direct
 
@@ -169,6 +170,11 @@ désormais la facture dans son formulaire.
   livrée à cette date ; la correction n'arrondit pas.
 - Une facture vérifiée ne se relit pas, même si elle a été mal lue : il faut
   modifier le bon ou redéposer la facture pour relancer un contrôle.
+- Le redépôt sur un bon payé (décision 5) dépend du verdict « illisible » de la
+  lecture, qui n'est pas déterministe. Un bon payé avant la mise en production
+  n'a aucun contrôle : tant que sa facture n'est pas vérifiée, elle peut être
+  relue jusqu'à dix fois par minute, et un verdict « illisible » ouvre son
+  remplacement. L'ancien fichier reste conservé et le remplacement est tracé.
 
 ## Réversibilité
 
@@ -199,4 +205,9 @@ garde l'avant et l'après de chacune.
   fonctions internes). Elle supprime les v2 des familles `set_po_invoice`,
   `can_upload_po_invoice` et `_guard_invoice_fields` : le back-office qui les
   appelle doit être publié avec elle.
+- 2026-12-12, dev V3 : migration `20261212000006_adr070_import_exempt.sql`
+  appliquée. Avant elle, la réception posée par l'import d'achats était refusée
+  (`invoice_verification_required`, reproduit sur dev dans une transaction
+  annulée) ; après elle, la réception importée passe et celle d'un bon ordinaire
+  non vérifié reste refusée.
 - La production attend la publication.

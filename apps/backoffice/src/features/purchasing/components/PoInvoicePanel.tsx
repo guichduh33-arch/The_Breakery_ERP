@@ -116,7 +116,7 @@ export function PoInvoicePanel({ po, hasPayments, fullyPaid, paymentsKnown, onBu
       <Button size="sm" variant="ghost" disabled={uploadAccess.isFetching} onClick={() => { void uploadAccess.refetch(); }}>Check invoice upload availability</Button>
     </div>}
     <PoInvoiceUploader poId={po.id} value={po.invoice_path ?? null} editable={canEdit} removable={canEdit && !hasPayments}
-      onBusyChange={reportBusy} inputId={fileInputId} {...(autoVerify ? { onAttached: () => { void check.verify(); } } : {})} />
+      onBusyChange={reportBusy} inputId={fileInputId} {...(autoVerify ? { onAttached: () => { void check.verify({ fresh: true }); } } : {})} />
     {/* Le dépôt suit `can_upload_po_invoice` : une facture lue illisible se
         remplace même après paiement (décision du 2026-12-12). */}
     <PoInvoiceCheckCard po={po} check={check} uploading={uploading} uploadInputId={canEdit ? fileInputId : null} />

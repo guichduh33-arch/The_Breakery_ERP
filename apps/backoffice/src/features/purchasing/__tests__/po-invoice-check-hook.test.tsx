@@ -104,6 +104,18 @@ describe('lecture de la facture (EF)', () => {
     expect(keys[2]).not.toBe(keys[1]);
     expect(keys[3]).not.toBe(keys[2]);
   });
+  it('ne rejoue pas la clé d\'une réponse perdue pour une nouvelle facture (fresh)', async () => {
+    invoke
+      .mockResolvedValueOnce({ data: null, error: { context: new TypeError('Failed to fetch') } })
+      .mockResolvedValue({ data: result('verified'), error: null });
+    const { result: view } = renderHook(() => useVerifyPoInvoice(poId), { wrapper });
+    await act(async () => { await view.current.verify(); });
+    await act(async () => { await view.current.verify({ fresh: true }); });
+    const keys = invoke.mock.calls.map((c) => (c[1] as { headers: Record<string, string> }).headers['x-idempotency-key']);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toMatch(UUID);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
   it('rafraîchit la fiche, la liste, les paiements et l\'historique après une correction', async () => {
     invoke.mockResolvedValue({ data: result('corrected'), error: null });
     const spy = vi.spyOn(client, 'invalidateQueries');

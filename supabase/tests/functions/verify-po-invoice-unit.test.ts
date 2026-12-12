@@ -51,7 +51,7 @@ beforeEach(() => {
   rateLimit.mockResolvedValue(null);
   begin.mockResolvedValue({ data: { replay: null, snapshot }, error: null });
   download.mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
-  read.mockResolvedValue({ ok: true, extraction: extraction(12), model: 'claude-opus-5-5' });
+  read.mockResolvedValue({ ok: true, extraction: extraction(12), model: 'invoice-reader-model' });
   record.mockResolvedValue({ data: { check_id: 'c1', status: 'corrected', idempotent_replay: false }, error: null });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -67,7 +67,7 @@ describe('verify-po-invoice — frontière', () => {
       p_status: 'corrected', p_reasons: [], p_message: 'Order updated from the invoice: 1 change.',
       p_findings: [{ kind: 'quantity', label: 'Flour', item_id: ITEM, order_value: 10, invoice_value: 12 }],
       p_corrections: { lines: [{ item_id: ITEM, quantity: 12, unit_cost: 12000, discount_amount: 0 }] },
-      p_extraction: extraction(12), p_model: 'claude-opus-5-5' });
+      p_extraction: extraction(12), p_model: 'invoice-reader-model' });
   });
   it('refuse sans clé d’idempotence, avec un corps élargi ou une méthode autre que POST', async () => {
     expect((await call(request({ po_id: PO }, {}))).status).toBe(400);
@@ -206,9 +206,9 @@ describe('lecteur de facture', () => {
     expect(toBase64(bytes)).toBe(Buffer.from(bytes).toString('base64'));
   });
   it('vérifie la raison d’arrêt avant de lire le contenu', () => {
-    const ok = { stop_reason: 'end_turn', model: 'claude-opus-5', content: [{ type: 'thinking', thinking: '' },
+    const ok = { stop_reason: 'end_turn', model: 'fallback-reader-model', content: [{ type: 'thinking', thinking: '' },
       { type: 'text', text: JSON.stringify(extraction()) }] };
-    expect(parseResponse(ok)).toEqual({ ok: true, extraction: extraction(), model: 'claude-opus-5' });
+    expect(parseResponse(ok)).toEqual({ ok: true, extraction: extraction(), model: 'fallback-reader-model' });
     expect(parseResponse({ ...ok, stop_reason: 'refusal' })).toMatchObject({ ok: false, failure: 'analysis_failed', detail: 'refusal' });
     expect(parseResponse({ ...ok, stop_reason: 'max_tokens' })).toMatchObject({ ok: false, detail: 'max_tokens' });
     expect(parseResponse({ ...ok, stop_reason: 'model_context_window_exceeded' })).toMatchObject({ failure: 'document_rejected' });

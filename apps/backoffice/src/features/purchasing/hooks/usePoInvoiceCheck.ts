@@ -139,11 +139,15 @@ export function useVerifyPoInvoice(poId: string) {
     },
   });
 
-  /** Résout le résultat, ou `null` en cas d'échec (l'erreur reste sur la mutation). */
-  async function verify(): Promise<PoInvoiceCheckResult | null> {
+  /**
+   * Résout le résultat, ou `null` en cas d'échec (l'erreur reste sur la mutation).
+   * `fresh` : nouvelle facture déposée ; la clé d'une réponse perdue visait
+   * l'ancienne et rejouerait son contrôle.
+   */
+  async function verify(options: { fresh?: boolean } = {}): Promise<PoInvoiceCheckResult | null> {
     if (running.current) return null;
     // La clé d'une réponse perdue est réutilisée pour le même bon et le même opérateur.
-    const current = key.current;
+    const current = options.fresh === true ? null : key.current;
     const reused = current?.poId === poId && current.profile === profile ? current : null;
     const attemptKey = reused ?? { poId, profile, value: crypto.randomUUID() };
     key.current = attemptKey;
