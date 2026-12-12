@@ -1,9 +1,10 @@
 -- ADR-050 — Correction guidée d'un bon reçu et payé, par le super admin.
---   start_po_correction_v1, update_purchase_order_v3, champs calculés
+--   start_po_correction_v1, update_purchase_order_v4, champs calculés
 --   po_paid_amount / po_payment_status.
 -- Comptes, bons, réceptions, paiements et écritures disparaissent au ROLLBACK.
 BEGIN;
 \ir helpers/pin_session.sql
+\ir helpers/po_invoice_verified.sql
 \ir helpers/payment_invoice.sql
 SELECT plan(37);
 
@@ -74,10 +75,11 @@ SELECT ok(NOT has_function_privilege('anon', 'public.start_po_correction_v1(uuid
   AND NOT has_function_privilege('public', 'public.start_po_correction_v1(uuid,text,text,uuid)', 'EXECUTE')
   AND has_function_privilege('authenticated', 'public.start_po_correction_v1(uuid,text,text,uuid)', 'EXECUTE'),
   'correction : authenticated seulement, ni anon ni PUBLIC');
-SELECT ok(NOT has_function_privilege('anon', 'public.update_purchase_order_v3(uuid,jsonb)', 'EXECUTE')
-  AND has_function_privilege('authenticated', 'public.update_purchase_order_v3(uuid,jsonb)', 'EXECUTE'),
-  'update v3 : authenticated seulement');
-SELECT ok(to_regprocedure('public.update_purchase_order_v2(uuid,jsonb)') IS NULL, 'update v2 supprimée');
+SELECT ok(NOT has_function_privilege('anon', 'public.update_purchase_order_v4(uuid,jsonb)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.update_purchase_order_v4(uuid,jsonb)', 'EXECUTE'),
+  'update v4 : authenticated seulement');
+SELECT ok(to_regprocedure('public.update_purchase_order_v2(uuid,jsonb)') IS NULL
+  AND to_regprocedure('public.update_purchase_order_v3(uuid,jsonb)') IS NULL, 'update v2 et v3 supprimées');
 SELECT ok(NOT has_function_privilege('anon', 'public.po_payment_status(public.purchase_orders)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.po_paid_amount(public.purchase_orders)', 'EXECUTE'),
   'champs calculés : fermés à anon');
@@ -101,10 +103,10 @@ SELECT is((start_po_correction_v1(pg_temp.v('A'), 'wrong price', '000000', gen_r
   'un PIN faux est retourné, pas levé');
 SELECT throws_ok($q$SELECT start_po_correction_v1(pg_temp.v('A'), '  ', '246810', gen_random_uuid())$q$,
   '22023', 'reason_required', 'un motif vide est refusé');
-SELECT throws_like($q$SELECT update_purchase_order_v3(pg_temp.v('A'), '{"notes":"x"}'::jsonb)$q$,
-  'po_locked: status=received%', 'v3 : un bon reçu reste verrouillé');
-SELECT throws_like($q$SELECT update_purchase_order_v3(pg_temp.v('B'), '{"notes":"x"}'::jsonb)$q$,
-  'po_locked: payment_exists%', 'v3 : un paiement vivant verrouille encore');
+SELECT throws_like($q$SELECT update_purchase_order_v4(pg_temp.v('A'), '{"notes":"x"}'::jsonb)$q$,
+  'po_locked: status=received%', 'update v4 : un bon reçu reste verrouillé');
+SELECT throws_like($q$SELECT update_purchase_order_v4(pg_temp.v('B'), '{"notes":"x"}'::jsonb)$q$,
+  'po_locked: payment_exists%', 'update v4 : un paiement vivant verrouille encore');
 SELECT throws_ok($q$SELECT start_po_correction_v1(pg_temp.v('C'), 'nothing here', '246810', gen_random_uuid())$q$,
   'P0001', 'po_correction_nothing_to_correct', 'C : rien à corriger');
 SELECT throws_like($q$SELECT start_po_correction_v1(pg_temp.v('D'), 'cancelled one', '246810', gen_random_uuid())$q$,
@@ -138,9 +140,9 @@ SELECT ok((SELECT (r2->>'replayed')::boolean AND r2->'reversed_payment_ids' = (S
 SELECT is((SELECT count(*)::int FROM purchase_payments WHERE purchase_order_id = pg_temp.v('A')), 2,
   'rejeu : aucune ligne ajoutée');
 
-SELECT is((update_purchase_order_v3(pg_temp.v('A'), jsonb_build_object('items', jsonb_build_array(jsonb_build_object(
+SELECT is((update_purchase_order_v4(pg_temp.v('A'), jsonb_build_object('items', jsonb_build_array(jsonb_build_object(
   'product_id', pg_temp.v('p'), 'quantity', 1, 'unit', 'box', 'unit_factor_to_base', 10, 'unit_cost', 1800)))))->>'total_amount',
-  '1800.00', 'v3 : après correction, A s''édite');
+  '1800.00', 'update v4 : après correction, A s''édite');
 
 -- ─── Correction de B (paiement seul) ─────────────────────────────────────────
 SELECT ok((SELECT (r->>'ok')::boolean AND jsonb_array_length(r->'reversed_payment_ids') = 1

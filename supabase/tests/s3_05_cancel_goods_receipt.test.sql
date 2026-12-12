@@ -5,6 +5,7 @@
 -- sans droit ; rejeu idempotent.
 BEGIN;
 \ir helpers/pin_session.sql
+\ir helpers/po_invoice_verified.sql
 \ir helpers/payment_invoice.sql
 SELECT plan(41);
 

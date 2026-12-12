@@ -10,6 +10,7 @@
 -- aucune écriture conservée.
 
 BEGIN;
+\ir helpers/po_invoice_verified.sql
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
 SELECT plan(20);
