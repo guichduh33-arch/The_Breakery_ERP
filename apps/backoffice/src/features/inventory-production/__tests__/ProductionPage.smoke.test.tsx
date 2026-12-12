@@ -139,6 +139,16 @@ describe('ProductionPage smoke', () => {
     expect(await screen.findByTestId('today-production-empty')).toBeInTheDocument();
   });
 
+  // Une perte de stock existant (périmé, abîmé) n'est pas un raté de
+  // production : saisie ici, elle consomme la recette au lieu de retirer le
+  // produit (PROD-20261207-1884). La carte renvoie vers l'outil de perte.
+  it('explains that waste is a failed batch and links to the inventory waste tool', async () => {
+    renderPage();
+    const note = await screen.findByTestId('production-waste-help');
+    expect(note).toHaveTextContent(/failed during this production/i);
+    expect(screen.getByRole('link', { name: /Inventory/i })).toHaveAttribute('href', '/backoffice/inventory');
+  });
+
   it('day navigator shows Today and steps backward', async () => {
     renderPage();
     await waitFor(() => {

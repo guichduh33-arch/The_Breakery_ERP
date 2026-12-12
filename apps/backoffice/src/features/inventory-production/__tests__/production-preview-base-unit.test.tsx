@@ -12,6 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { ProductionEntryCard } from '../components/ProductionEntryCard.js';
 
 vi.mock('@/stores/authStore.js', () => ({
@@ -64,6 +65,7 @@ function renderCard() {
     <QueryClientProvider client={qc}>
       <ProductionEntryCard sectionId="st-1" sectionName="Pastry" selectedDate={new Date('2026-08-10T08:00:00Z')} />
     </QueryClientProvider>,
+    { wrapper: MemoryRouter },
   );
 }
 
