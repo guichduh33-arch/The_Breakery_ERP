@@ -26,6 +26,27 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 13 décembre 2026, 11 h 09 — assistant du back-office (ADR-071, PR #866) en production côté base, Edge Function et back-office `371168fa`
+
+Relevé du 13 décembre 2026, UTC+8. Base de production, Edge Function
+`staff-assistant` et back-office ; aucun paquet caisse, aucune APK. Observé
+directement, sauf les lignes rapportées par GitHub et la preuve indirecte de la
+clé.
+
+Motif : Mamat a demandé un assistant qui répond au personnel, en indonésien,
+sur l'utilisation du back-office et les erreurs, sans rien modifier ni révéler
+de secret. Mise en production demandée par Mamat le 13 décembre.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves sur la PR #866 | `ci.yml` et `pgtap-pr.yml` verts au SHA `921c63b9` (`staff_assistant.test.sql` : 50 assertions, 0 échec), fusion `371168fa` | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Preuves sur master | Au SHA `371168fa` : `ci.yml` déclenché par le push vert (run 49055839853), `pgtap-pr.yml` lancé à la main vert (run 49057210450, dont `pgtap-exclusive`, `pgtap` et `db-gate`) | Rapporté par GitHub |
+| Base de production, avant écriture | Table et fonctions de l'assistant absentes. Les cinq fonctions dont dépend la migration ont un `md5` de corps identique à dev ; les colonnes des treize tables lues par ses fonctions sont identiques (178 colonnes) | Une session de caisse était ouverte : délai d'attente de verrou de 5 s posé avant la migration |
+| Migration | Texte du fichier `20261212000009_adr071_staff_assistant`, appliqué à 10 h 29 sous le nom `adr071_staff_assistant`. Après : `md5` des six corps identiques au fichier et à dev ; droits identiques à dev, rien à `anon` ; table en ajout seul, RLS active avec une seule policy restrictive ; 0 ligne | Aucun échange encore enregistré en production |
+| Edge Function `staff-assistant` | Version 1, déployée à 10 h 35. Les 21 fichiers téléchargés sont identiques à `371168fa`. Appel sans session : 401 `session_token_required` ; jeton inventé : 401 `session_not_found` ; réponses `no-store` | Aucune question réelle posée : il faut une session PIN, et chaque question est facturée |
+| Clé de l'API Claude | Les contrôles de factures de l'ADR-070, qui lisent le même secret du projet, ont obtenu une réponse du modèle entre le 12 décembre à 23 h 42 et le 13 décembre à 10 h 14 | Preuve indirecte : l'outil ne lit pas les secrets |
+| Back-office | `production-backoffice.yml` (run 49059742432), approuvé dans l'environnement `Production`, publié à 11 h 09 sur `backoffice.the-breakery.com`. Le site sert `index-YLNR6peC.js` ; ses 379 scripts contiennent la page « Assistant history », l'appel à `staff-assistant` et les deux lectures de l'historique ; seule la référence Supabase de production y figure | Les onglets déjà ouverts gardent l'ancien code jusqu'au rechargement |
+
 ## Complément du 11 décembre 2026, 10 h 47 — comptage sans perte automatique sauf réserve Delight (ADR-068, PR #856) en production côté base
 
 Relevé du 11 décembre 2026, UTC+8. Base de production seulement ; aucune Edge
