@@ -70,13 +70,17 @@ export function AssistantPanel({ chat }: AssistantPanelProps): JSX.Element {
           <p role="alert" className="text-sm text-danger-as-text" data-testid="assistant-error">{chat.error}</p>
         )}
         <label htmlFor="assistant-question" className="block text-sm font-medium">Your question</label>
+        {/* Les questions sont conservées et lisibles par le super admin. */}
+        <p id="assistant-question-hint" className="text-xs text-text-muted" data-testid="assistant-secret-warning">
+          Never type a PIN or password here.
+        </p>
         <textarea
           id="assistant-question"
           ref={input}
           value={chat.draft}
           maxLength={MAX_QUESTION_CHARS}
           rows={3}
-          aria-describedby="assistant-question-count"
+          aria-describedby="assistant-question-hint assistant-question-count"
           aria-keyshortcuts="Control+Enter Meta+Enter"
           onChange={(e) => { chat.setDraft(e.target.value); }}
           onKeyDown={onKeyDown}

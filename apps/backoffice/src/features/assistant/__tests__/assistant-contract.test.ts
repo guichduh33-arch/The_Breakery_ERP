@@ -14,6 +14,7 @@ import {
   buildAskBody,
   parseAssistantAnswer,
   requestAssistantAnswer,
+  shouldRetainKey,
   type AssistantScreenContext,
 } from '../assistantContract.js';
 
@@ -27,7 +28,7 @@ const screen = (over: Partial<AssistantScreenContext> = {}): AssistantScreenCont
   entity: { type: 'purchase_order', id: PO },
   ...over,
 });
-const httpError = (status: number, error: string) => ({ data: null, error: { context: Response.json({ error }, { status }) } });
+const httpError = (status: number, error: string | null) => ({ data: null, error: { context: Response.json({ error }, { status }) } });
 
 beforeEach(() => { invoke.mockReset(); resetFinancialSession(); });
 
@@ -106,20 +107,41 @@ describe('appel de l\'EF', () => {
     const error = await requestAssistantAnswer(buildAskBody(CONV, 'Why?', screen()), KEY).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AssistantRequestError);
     expect((error as AssistantRequestError).message).toBe('Your session expired. Sign in again.');
-    expect((error as AssistantRequestError).responseLost).toBe(false);
+    expect((error as AssistantRequestError).retainKey).toBe(false);
     expect(invoke).not.toHaveBeenCalled();
   });
 
   it.each([
     ['un refus HTTP', () => Promise.resolve(httpError(429, 'rate_limited')), 'rate_limited', false],
+    ['une limite du jour', () => Promise.resolve(httpError(429, 'daily_limit_reached')), 'daily_limit_reached', false],
+    ['une session expirée', () => Promise.resolve(httpError(401, 'session_expired')), 'session_expired', false],
+    ['un tour encore en cours', () => Promise.resolve(httpError(409, 'assistant_busy')), 'assistant_busy', true],
+    ['une panne serveur', () => Promise.resolve(httpError(503, 'assistant_unavailable')), 'assistant_unavailable', true],
+    ['une erreur 500 sans corps lisible', () => Promise.resolve(httpError(500, null)), 'unknown', true],
     ['une coupure réseau', () => Promise.reject(new TypeError('Failed to fetch')), 'network', true],
     ['une erreur sans réponse', () => Promise.resolve({ data: null, error: { context: new Error('relay') } }), 'network', true],
     ['une réponse illisible', () => Promise.resolve({ data: { ok: true }, error: null }), 'invalid_response', true],
-  ])('classe %s (réponse perdue ou non)', async (_label, outcome, code, lost) => {
+  ])('classe %s (clé gardée ou non)', async (_label, outcome, code, retain) => {
     invoke.mockImplementation(outcome);
     const error = await requestAssistantAnswer(buildAskBody(CONV, 'Why?', screen()), KEY).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AssistantRequestError);
     expect((error as AssistantRequestError).code).toBe(code);
-    expect((error as AssistantRequestError).responseLost).toBe(lost);
+    expect((error as AssistantRequestError).retainKey).toBe(retain);
+  });
+});
+
+describe('rétention de la clé', () => {
+  it.each([
+    ['network', null, true],
+    ['assistant_unavailable', 503, true],
+    ['unknown', 502, true],
+    ['assistant_busy', 409, true],
+    ['assistant_key_conflict', 409, false],
+    ['conversation_too_long', 409, false],
+    ['rate_limited', 429, false],
+    ['session_expired', 401, false],
+    ['invalid_body', 400, false],
+  ])('%s (%s) → %s', (code, status, retain) => {
+    expect(shouldRetainKey(code, status)).toBe(retain);
   });
 });

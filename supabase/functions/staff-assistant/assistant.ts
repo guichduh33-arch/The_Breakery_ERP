@@ -4,6 +4,7 @@
 // Le modèle ne reçoit que les règles, le guide, l'historique relu par la base et
 // le contexte calculé par le serveur. Il n'a aucun outil : il ne peut rien modifier.
 import { STAFF_GUIDE } from './guide/index.ts';
+import { maskSecrets, stripControls } from './redact.ts';
 
 export const ASSISTANT_MODEL = 'claude-opus-5-5';
 const MAX_TOKENS = 8000;
@@ -88,17 +89,9 @@ export function buildRequest(input: AskInput): Record<string, unknown> {
 }
 
 // Filet de sortie : le modèle ne détient aucun secret, mais une réponse qui en
-// recopierait un (collé dans la question, par exemple) est masquée.
-const SECRET_PATTERNS = [
-  /sk-ant-[A-Za-z0-9_-]{8,}/g,
-  /\bsb_(?:secret|publishable)_[A-Za-z0-9_-]{8,}/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  /\b[0-9a-f]{32,}\b/gi,
-];
-
+// recopierait un est masquée (même masque que la question, voir redact.ts).
 export function sanitizeAnswer(text: string): string {
-  let clean = text.replace(/\r\n?/g, '\n');
-  for (const pattern of SECRET_PATTERNS) clean = clean.replace(pattern, '[hidden]');
+  let clean = maskSecrets(stripControls(text, true));
   clean = clean.replace(/\n{3,}/g, '\n\n').trim();
   return clean.length > MAX_ANSWER_CHARS ? `${clean.slice(0, MAX_ANSWER_CHARS - 1).trimEnd()}…` : clean;
 }

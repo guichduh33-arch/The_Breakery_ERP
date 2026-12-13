@@ -51,6 +51,9 @@ CREATE POLICY pin_session_required ON public.staff_assistant_messages
  WITH CHECK (public.request_has_active_pin_session_v1());
 REVOKE ALL ON public.staff_assistant_messages FROM PUBLIC, anon, authenticated;
 REVOKE UPDATE, DELETE, TRUNCATE ON public.staff_assistant_messages FROM service_role;
+COMMENT ON TABLE public.staff_assistant_messages IS
+  'ADR-071 : questions du staff à l''assistant du back-office et réponses. Ajout seul ; '
+  'écriture par l''EF staff-assistant, lecture par le super admin (RPC).';
 
 -- ─── 2. Contexte serveur, borné ─────────────────────────────────────────────
 CREATE FUNCTION public._staff_assistant_context_v1(
@@ -199,7 +202,13 @@ BEGIN
       RETURN jsonb_build_object('replay', true, 'message_id', v_prior.id,
                                 'answer', v_answer.content, 'outcome', v_answer.outcome);
     END IF;
-    -- Question déjà enregistrée, réponse perdue : on reprend avec le contexte figé alors.
+    -- Question enregistrée sans réponse. Récente, un autre appel la traite
+    -- peut-être encore (même clé envoyée deux fois) : pas de second appel au
+    -- modèle. Au-delà du délai d'un appel (60 s), la réponse est perdue : on
+    -- reprend avec le contexte figé alors.
+    IF v_prior.created_at > now() - interval '90 seconds' THEN
+      RAISE EXCEPTION 'assistant_busy' USING ERRCODE = 'P0001';
+    END IF;
     v_id := v_prior.id;
     v_ctx := v_prior.context;
   ELSE

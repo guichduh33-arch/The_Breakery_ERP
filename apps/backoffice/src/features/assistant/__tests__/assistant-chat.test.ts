@@ -1,5 +1,6 @@
 // ADR-071 — la conversation du panneau d'aide : une question à la fois, clé
-// d'idempotence gardée seulement après une réponse perdue, nouvel essai d'un
+// d'idempotence gardée seulement quand la question a pu rester enregistrée sans
+// réponse (réponse perdue, panne serveur, tour en cours), nouvel essai d'un
 // échec avec une nouvelle clé, réinitialisation au changement de profil.
 
 import { act, renderHook } from '@testing-library/react';
@@ -104,6 +105,20 @@ describe('idempotence', () => {
     invoke.mockResolvedValueOnce(answer('answered'));
     await ask(view, 'Why is it blocked?');
     expect(keyOf(2)).not.toBe(keyOf(1));
+  });
+
+  it.each([
+    ['une panne serveur', 503, 'assistant_unavailable', 'The assistant is unavailable right now. Try again in a moment.'],
+    ['un tour encore en cours', 409, 'assistant_busy', 'Your previous question is still being answered. Wait a moment.'],
+  ])('garde la clé après %s : la question a pu rester enregistrée', async (_label, status, code, message) => {
+    invoke.mockResolvedValueOnce(httpError(status, code));
+    const view = mount();
+    await ask(view, 'Why is it blocked?');
+    expect(view.result.current.error).toBe(message);
+    expect(view.result.current.draft).toBe('Why is it blocked?');
+    invoke.mockResolvedValueOnce(answer('answered'));
+    await act(async () => { await view.result.current.ask(SCREEN); });
+    expect(keyOf(1)).toBe(keyOf(0));
   });
 
   it('abandonne la clé après un refus HTTP', async () => {

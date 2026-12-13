@@ -5,9 +5,10 @@
 // (déconnexion, connexion d'un autre employé). Rien n'est persisté.
 //
 // Idempotence : une clé par question envoyée. Elle n'est gardée que si la
-// réponse HTTP est perdue (réseau, réponse illisible) : le nouvel essai de la
-// MÊME question, dans la même conversation et pour le même employé, rejoue
-// alors la réponse déjà enregistrée. Toute réponse HTTP, succès ou refus,
+// question a pu rester enregistrée sans réponse (réseau, réponse illisible,
+// panne serveur 5xx, `assistant_busy`) : le nouvel essai de la MÊME question,
+// dans la même conversation et pour le même employé, reprend ou rejoue alors ce
+// tour au lieu d'en ouvrir un autre. Tout autre refus, et tout succès,
 // l'abandonne. Une réponse `failed` est une réponse : « Try again » part donc
 // avec une nouvelle clé, comme l'exige le serveur.
 //
@@ -127,7 +128,7 @@ async function runTurn(turnId: string, question: string, screen: AssistantScreen
     set((s) => ({
       pending: false,
       error: error.message,
-      retainedKey: error.responseLost ? s.retainedKey : null,
+      retainedKey: error.retainKey ? s.retainedKey : null,
       // Une question nouvelle quitte le fil et revient dans la zone de saisie ;
       // un nouvel essai retrouve son échec précédent.
       turns: mode.kind === 'new'

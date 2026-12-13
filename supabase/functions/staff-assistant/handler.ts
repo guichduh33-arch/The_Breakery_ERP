@@ -4,6 +4,7 @@
 // Une réponse non enregistrée n'est jamais montrée : l'historique du propriétaire
 // contient tout ce que l'assistant a dit.
 import type { AskInput, AskResult, HistoryTurn } from './assistant.ts';
+import { maskSecrets, stripControls } from './redact.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BODY_KEYS = new Set(['conversation_id', 'question', 'route', 'page_title', 'errors', 'entity']);
@@ -15,6 +16,8 @@ export const MAX_ERRORS = 6;
 export const MAX_ERROR_CHARS = 240;
 const MAX_ROUTE_CHARS = 200;
 const MAX_TITLE_CHARS = 200;
+// Corps complet : large au-dessus d'un corps légitime (environ 3000 caractères).
+export const MAX_BODY_CHARS = 16_000;
 
 export interface RpcResult {
   data: unknown;
@@ -40,23 +43,33 @@ export interface AssistantBody {
   entity: { type: string; id: string } | null;
 }
 
+// Un texte masqué peut s'allonger (« [hidden] ») : il est recoupé à sa borne,
+// que la base vérifie de nouveau.
+function masked(text: string, max: number): string {
+  return maskSecrets(text).slice(0, max).trim();
+}
+
 function optionalText(value: unknown, max: number): string | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string') return undefined;
-  const text = value.trim();
+  const text = stripControls(value, false).trim();
   if (text.length > max) return undefined;
   return text || null;
 }
 
 // Corps strict : clés connues, tailles bornées. `undefined` = refus.
+// Texte libre : caractères de contrôle retirés ; question et messages d'erreur
+// masqués (PIN, mot de passe, jeton), car ils sont conservés et relus.
 export function parseBody(body: unknown): AssistantBody | undefined {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const value = body as Record<string, unknown>;
   if (Object.keys(value).some((key) => !BODY_KEYS.has(key))) return undefined;
   if (typeof value.conversation_id !== 'string' || !UUID.test(value.conversation_id)) return undefined;
   if (typeof value.question !== 'string') return undefined;
-  const question = value.question.trim();
-  if (!question || question.length > MAX_QUESTION_CHARS) return undefined;
+  const typed = stripControls(value.question, true).trim();
+  if (typed.length > MAX_QUESTION_CHARS) return undefined;
+  const question = masked(typed, MAX_QUESTION_CHARS);
+  if (!question) return undefined;
   const route = optionalText(value.route, MAX_ROUTE_CHARS);
   const pageTitle = optionalText(value.page_title, MAX_TITLE_CHARS);
   if (route === undefined || pageTitle === undefined) return undefined;
@@ -64,7 +77,8 @@ export function parseBody(body: unknown): AssistantBody | undefined {
   if (value.errors !== undefined && value.errors !== null) {
     if (!Array.isArray(value.errors) || value.errors.length > MAX_ERRORS) return undefined;
     if (value.errors.some((item) => typeof item !== 'string' || item.length > MAX_ERROR_CHARS)) return undefined;
-    errors = (value.errors as string[]).map((item) => item.trim()).filter(Boolean);
+    errors = (value.errors as string[])
+      .map((item) => masked(stripControls(item, false), MAX_ERROR_CHARS)).filter(Boolean);
   }
   let entity: AssistantBody['entity'] = null;
   if (value.entity !== undefined && value.entity !== null) {
@@ -117,8 +131,14 @@ export async function handleStaffAssistant(req: Request, deps: AssistantDependen
   if (limited) return limited;
   const key = req.headers.get('x-idempotency-key');
   if (!key || !UUID.test(key)) return deps.json({ error: 'invalid_idempotency_key' }, 400);
+  // Taille plafonnée avant toute lecture JSON : l'en-tête d'abord, le texte ensuite.
+  const declared = Number(req.headers.get('content-length') ?? '0');
+  if (declared > MAX_BODY_CHARS * 4) return deps.json({ error: 'payload_too_large' }, 413);
+  let text: string;
+  try { text = await req.text(); } catch { return deps.json({ error: 'invalid_json' }, 400); }
+  if (text.length > MAX_BODY_CHARS) return deps.json({ error: 'payload_too_large' }, 413);
   let raw: unknown;
-  try { raw = await req.json(); } catch { return deps.json({ error: 'invalid_json' }, 400); }
+  try { raw = JSON.parse(text); } catch { return deps.json({ error: 'invalid_json' }, 400); }
   const body = parseBody(raw);
   if (!body) return deps.json({ error: 'invalid_body' }, 400);
 

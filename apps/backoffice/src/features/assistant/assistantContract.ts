@@ -8,6 +8,8 @@
 // - La réponse est validée champ par champ : `Json` ne prouve rien. Une réponse
 //   illisible est traitée comme PERDUE (la question a pu être enregistrée), ce
 //   qui garde la clé pour que le nouvel essai rejoue au lieu de reposer la question.
+//   Même règle pour une panne serveur (5xx) et pour `assistant_busy` : la
+//   question a pu rester enregistrée sans réponse.
 // - La réponse de l'assistant est du TEXTE BRUT en indonésien : l'écran ne
 //   l'interprète jamais (ni HTML, ni markdown).
 
@@ -109,12 +111,22 @@ export function assistantErrorMessage(code: string, status: number | null): stri
   return ERROR_MESSAGES[code] ?? ASSISTANT_UNAVAILABLE_MESSAGE;
 }
 
+/**
+ * La question a pu rester enregistrée sans réponse : réseau ou réponse perdue
+ * (`status` nul), panne serveur (5xx), ou tour encore en cours (`assistant_busy`).
+ * Le nouvel essai de la MÊME question doit alors repartir avec la MÊME clé, pour
+ * reprendre ou rejouer ce tour au lieu d'en ouvrir un autre.
+ */
+export function shouldRetainKey(code: string, status: number | null): boolean {
+  return status === null || status >= 500 || code === 'assistant_busy';
+}
+
 export class AssistantRequestError extends Error {
   constructor(
     public readonly code: string,
     message: string,
-    /** Aucune réponse HTTP lisible : la question a pu être enregistrée. */
-    public readonly responseLost: boolean,
+    /** Voir `shouldRetainKey` : le nouvel essai garde la même clé. */
+    public readonly retainKey: boolean,
   ) {
     super(message);
     this.name = 'AssistantRequestError';
@@ -148,7 +160,7 @@ export async function requestAssistantAnswer(body: AskBody, idempotencyKey: stri
   }
   if (response.error) {
     const { code, status } = await readFunctionError(response.error);
-    throw new AssistantRequestError(code, assistantErrorMessage(code, status), status === null);
+    throw new AssistantRequestError(code, assistantErrorMessage(code, status), shouldRetainKey(code, status));
   }
   try {
     return parseAssistantAnswer(response.data);

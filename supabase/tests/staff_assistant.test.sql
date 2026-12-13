@@ -7,7 +7,7 @@
 BEGIN;
 \ir helpers/expense_terms.sql
 \ir helpers/pin_session.sql
-SELECT plan(46);
+SELECT plan(50);
 
 CREATE TEMP TABLE sat(k text PRIMARY KEY, id uuid);
 CREATE FUNCTION pg_temp.v(p_key text) RETURNS uuid LANGUAGE sql AS $$ SELECT id FROM sat WHERE k = p_key $$;
@@ -77,8 +77,12 @@ $fixture$;
 SELECT ok(NOT has_table_privilege('authenticated', 'public.staff_assistant_messages', 'SELECT')
   AND NOT has_table_privilege('anon', 'public.staff_assistant_messages', 'SELECT')
   AND NOT has_table_privilege('service_role', 'public.staff_assistant_messages', 'UPDATE')
-  AND NOT has_table_privilege('service_role', 'public.staff_assistant_messages', 'DELETE'),
+  AND NOT has_table_privilege('service_role', 'public.staff_assistant_messages', 'DELETE')
+  AND NOT has_table_privilege('service_role', 'public.staff_assistant_messages', 'TRUNCATE'),
   'échanges : fermés aux clients, ajout seul même pour service_role');
+SELECT ok((SELECT count(*) = 1 AND bool_and(permissive = 'RESTRICTIVE' AND policyname = 'pin_session_required')
+             FROM pg_policies WHERE schemaname = 'public' AND tablename = 'staff_assistant_messages'),
+  'échanges : une seule policy, restrictive (session PIN), aucune policy permissive');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.begin_staff_assistant_turn_v1(uuid,uuid,uuid,text,text,jsonb,text,uuid)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.begin_staff_assistant_turn_v1(uuid,uuid,uuid,text,text,jsonb,text,uuid)', 'EXECUTE')
   AND has_function_privilege('service_role', 'public.begin_staff_assistant_turn_v1(uuid,uuid,uuid,text,text,jsonb,text,uuid)', 'EXECUTE'),
@@ -130,8 +134,19 @@ SELECT is((SELECT count(*)::int FROM staff_assistant_messages WHERE conversation
   'begin : la question est enregistrée');
 
 -- ─── Rejeu et réponse ────────────────────────────────────────────────────────
-SELECT is((SELECT pg_temp.turn('s_cashier', 'c1', pg_temp.v('k1'), 'Kenapa saya tidak bisa melihat PO ini?')->>'message_id'),
-  (SELECT r->>'message_id' FROM t1), 'begin : rejeu sans réponse reprend la même question');
+SELECT throws_ok($q$SELECT pg_temp.turn('s_cashier', 'c1', pg_temp.v('k1'), 'Kenapa saya tidak bisa melihat PO ini?')$q$,
+  'P0001', 'assistant_busy', 'begin : rejeu immédiat sans réponse refusé (un appel la traite peut-être)');
+-- Au-delà du délai d'un appel, la réponse est perdue : la question est reprise.
+UPDATE staff_assistant_messages SET created_at = now() - interval '5 minutes'
+ WHERE idempotency_key = pg_temp.v('k1');
+CREATE TEMP TABLE t1b AS SELECT pg_temp.turn('s_cashier', 'c1', pg_temp.v('k1'),
+  'Kenapa saya tidak bisa melihat PO ini?') AS r;
+SELECT is((SELECT r->>'message_id' FROM t1b), (SELECT r->>'message_id' FROM t1),
+  'begin : rejeu après le délai reprend la même question');
+SELECT is((SELECT r->'context' FROM t1b), (SELECT r->'context' FROM t1),
+  'begin : la reprise garde le contexte figé à la question');
+SELECT is((SELECT count(*)::int FROM staff_assistant_messages WHERE conversation_id = pg_temp.v('c1')), 1,
+  'begin : la reprise n''ajoute aucune question');
 SELECT throws_ok($q$SELECT pg_temp.turn('s_cashier', 'c1', pg_temp.v('k1'), 'Autre question')$q$,
   '22023', 'assistant_key_conflict', 'begin : même clé, autre question refusée');
 SELECT throws_ok($q$SELECT public.record_staff_assistant_answer_v1(pg_temp.v('s_cashier'),

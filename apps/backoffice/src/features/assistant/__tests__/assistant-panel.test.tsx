@@ -61,6 +61,8 @@ describe('panneau d\'aide', () => {
     const dialog = openPanel();
     expect(within(dialog).getByText('Answers are in Indonesian. The assistant cannot change anything.')).toBeInTheDocument();
     expect(screen.getByLabelText('Your question')).toHaveFocus();
+    // L'avertissement est lu avec la zone de saisie : les questions sont conservées.
+    expect(screen.getByLabelText('Your question')).toHaveAccessibleDescription(/^Never type a PIN or password here\. 0\/1000$/);
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
   });
 

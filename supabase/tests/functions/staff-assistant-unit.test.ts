@@ -1,7 +1,8 @@
 // ADR-071 — frontière de l'EF staff-assistant et appel du modèle, sans réseau.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handleStaffAssistant, parseBody, MAX_ERRORS, MAX_ERROR_CHARS,
+import { handleStaffAssistant, parseBody, MAX_BODY_CHARS, MAX_ERRORS, MAX_ERROR_CHARS,
   type AssistantDependencies } from '../../functions/staff-assistant/handler';
+import { maskSecrets, stripControls } from '../../functions/staff-assistant/redact';
 import { askAssistant, ASK_TIMEOUT_MS, ASSISTANT_MODEL, buildRequest, FAILURE_TEXT, MAX_ANSWER_CHARS,
   parseResponse, REFUSAL_TEXT, sanitizeAnswer, SYSTEM_RULES, type MessagesClient } from '../../functions/staff-assistant/assistant';
 import { STAFF_GUIDE } from '../../functions/staff-assistant/guide/index';
@@ -133,6 +134,38 @@ describe('staff-assistant — frontière', () => {
     expect(begin).not.toHaveBeenCalled();
   });
 
+  it('masque PIN, mot de passe et jeton tapés, avant la base et le modèle', async () => {
+    const typed = 'PIN saya 123456 tidak bisa, password: Rahasia!9 dan token sk-ant-api03-xxxxxxxxxx. Total 150000';
+    await call(request({ ...body, question: typed, errors: ['Wrong PIN 4321'] }));
+    const expected = 'PIN saya [hidden] tidak bisa, password: [hidden] dan token [hidden]. Total 150000';
+    expect(begin).toHaveBeenCalledWith(expect.objectContaining({ p_question: expected,
+      p_client_context: expect.objectContaining({ errors: ['Wrong PIN [hidden]'] }) }));
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ question: expected }));
+  });
+
+  it('recoupe à sa borne une question allongée par le masque', async () => {
+    await call(request({ ...body, question: 'pin 1234 '.repeat(111) }));
+    const question = (begin.mock.calls[0][0] as { p_question: string }).p_question;
+    expect(question.length).toBeLessThanOrEqual(1000);
+    expect(question).not.toMatch(/\d{4}/);
+  });
+
+  it('retire les caractères de contrôle du texte libre', async () => {
+    await call(request({ ...body, question: 'Baris 1\r\nBaris\u0000 2\u0007\tok', route: '/backoffice\u0000/x',
+      page_title: 'PO\n1', errors: ['Boom\u0000now'] }));
+    expect(begin).toHaveBeenCalledWith(expect.objectContaining({ p_question: 'Baris 1\nBaris 2\tok',
+      p_route: '/backoffice /x',
+      p_client_context: { route: '/backoffice /x', page_title: 'PO 1', errors: ['Boom now'] } }));
+  });
+
+  it('refuse un corps trop lourd avant de le lire comme JSON', async () => {
+    expect(await call(request({ ...body, question: 'x'.repeat(MAX_BODY_CHARS) })))
+      .toEqual({ status: 413, body: { error: 'payload_too_large' } });
+    const declared = request(body, { 'x-idempotency-key': KEY, 'content-length': String(MAX_BODY_CHARS * 4 + 1) });
+    expect(await call(declared)).toEqual({ status: 413, body: { error: 'payload_too_large' } });
+    expect(begin).not.toHaveBeenCalled();
+  });
+
   it('borne le contexte client sous la limite de la base, même entièrement échappé', () => {
     const worst = parseBody({ conversation_id: CONV, question: 'q', route: '"'.repeat(200),
       page_title: '"'.repeat(200), errors: Array(MAX_ERRORS).fill('"'.repeat(MAX_ERROR_CHARS)) });
@@ -216,6 +249,18 @@ describe('staff-assistant — réponse du modèle', () => {
     const clean = sanitizeAnswer(`Kunci sk-ant-api03-${'x'.repeat(30)} dan ${jwt} dan ${'f'.repeat(40)}\n\n\n\nok`);
     expect(clean).toBe('Kunci [hidden] dan [hidden] dan [hidden]\n\nok');
     expect(sanitizeAnswer('kata '.repeat(MAX_ANSWER_CHARS))).toHaveLength(MAX_ANSWER_CHARS);
+  });
+});
+
+describe('staff-assistant — masque', () => {
+  it('ne masque ni les montants, ni les numéros, ni les mots voisins', () => {
+    const text = 'Total 150000 untuk PO-0042, pin salah 2 kali, password reset tidak jalan, pinjam 5000';
+    expect(maskSecrets(text)).toBe(text);
+  });
+
+  it('distingue texte sur une ligne et sur plusieurs lignes', () => {
+    expect(stripControls('a\r\nb\u0000c\td', true)).toBe('a\nbc\td');
+    expect(stripControls('a\r\nb\u0000c\td', false)).toBe('a  b c d');
   });
 });
 
