@@ -452,3 +452,6 @@ verify_jwt = false
 
 [functions.verify-po-invoice]
 verify_jwt = false
+
+[functions.staff-assistant]
+verify_jwt = false

@@ -7676,6 +7676,75 @@ export type Database = {
           },
         ]
       }
+      staff_assistant_messages: {
+        Row: {
+          content: string
+          context: Json | null
+          conversation_id: string
+          created_at: string
+          id: string
+          idempotency_key: string | null
+          model: string | null
+          outcome: string | null
+          profile_id: string
+          reply_to: string | null
+          role: string
+          route: string | null
+          seq: number
+          session_id: string
+          usage: Json | null
+        }
+        Insert: {
+          content: string
+          context?: Json | null
+          conversation_id: string
+          created_at?: string
+          id?: string
+          idempotency_key?: string | null
+          model?: string | null
+          outcome?: string | null
+          profile_id: string
+          reply_to?: string | null
+          role: string
+          route?: string | null
+          seq?: never
+          session_id: string
+          usage?: Json | null
+        }
+        Update: {
+          content?: string
+          context?: Json | null
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          idempotency_key?: string | null
+          model?: string | null
+          outcome?: string | null
+          profile_id?: string
+          reply_to?: string | null
+          role?: string
+          route?: string | null
+          seq?: never
+          session_id?: string
+          usage?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_assistant_messages_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_assistant_messages_reply_to_fkey"
+            columns: ["reply_to"]
+            isOneToOne: true
+            referencedRelation: "staff_assistant_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_lots: {
         Row: {
           batch_number: string | null
@@ -9262,6 +9331,10 @@ export type Database = {
         Args: { p_session_id: string }
         Returns: Json
       }
+      get_staff_assistant_conversation_v1: {
+        Args: { p_conversation_id: string }
+        Returns: Json
+      }
       get_staff_performance_v4: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
@@ -10188,6 +10261,16 @@ export type Database = {
         Args: { p_change_note: string; p_product_id: string; p_profile: string }
         Returns: string
       }
+      _staff_assistant_context_v1: {
+        Args: {
+          p_auth: string
+          p_entity_id: string
+          p_entity_type: string
+          p_profile: string
+        }
+        Returns: Json
+      }
+      _staff_assistant_owner_gate_v1: { Args: never; Returns: undefined }
       _table_privs: { Args: never; Returns: unknown[] }
       _temptypes: { Args: { "": string }; Returns: string }
       _todo: { Args: never; Returns: string }
@@ -10396,6 +10479,19 @@ export type Database = {
       }
       calculate_recipe_cost_v1: {
         Args: { p_max_depth?: number; p_product_id: string }
+        Returns: Json
+      }
+      begin_staff_assistant_turn_v1: {
+        Args: {
+          p_client_context: Json
+          p_conversation_id: string
+          p_entity_id: string
+          p_entity_type: string
+          p_idempotency_key: string
+          p_question: string
+          p_route: string
+          p_session_id: string
+        }
         Returns: Json
       }
       cancel_goods_receipt_v1: {
@@ -11484,6 +11580,10 @@ export type Database = {
           role_code: string
         }[]
       }
+      list_staff_assistant_conversations_v1: {
+        Args: { p_before?: string; p_limit?: number }
+        Returns: Json
+      }
       lives_ok: { Args: { "": string }; Returns: string }
       logout_user_session_v1: {
         Args: { p_session_id: string; p_user_id: string }
@@ -11823,6 +11923,17 @@ export type Database = {
           current_count: number
           retry_after_sec: number
         }[]
+      }
+      record_staff_assistant_answer_v1: {
+        Args: {
+          p_content: string
+          p_message_id: string
+          p_model: string
+          p_outcome: string
+          p_session_id: string
+          p_usage: Json
+        }
+        Returns: Json
       }
       record_stock_movement_v2: {
         Args: {

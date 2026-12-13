@@ -1406,6 +1406,21 @@ bancaire, aperçu et application de l'import de journal de caisse. Quatre écran
 sont donc cassés en production dès maintenant.
 **À LIVRER** — Les livrer. C'est la seule panne **active**.
 
+**RÈGLE** — Le back-office offre au personnel un assistant qui répond, toujours
+en indonésien, aux seules questions d'utilisation du back-office et
+d'explication des erreurs. Il consulte un guide des écrans, l'écran ouvert et,
+en lecture seule, les données de l'employé qui l'interroge. Il ne modifie rien,
+ne révèle ni secret ni donnée d'un autre employé, et n'explique jamais comment
+contourner un contrôle. Les échanges sont conservés et lisibles par le super
+admin seul (ADR-071).
+**FAIT** — Développé en dev les 2026-12-12 et 2026-12-13 (ADR-071) : Edge
+Function `staff-assistant`, familles `begin_staff_assistant_turn`,
+`record_staff_assistant_answer`, `list_staff_assistant_conversations` et
+`get_staff_assistant_conversation`, page « Assistant history » du super admin
+(`/backoffice/assistant-history`). Un PIN, un mot de passe ou un jeton tapé dans
+une question est masqué avant l'enregistrement. La clé du service n'est pas
+posée en dev. La production attend la publication.
+
 ---
 
 ## 18. Invariants techniques opposables
