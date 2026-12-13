@@ -1419,7 +1419,8 @@ Function `staff-assistant`, familles `begin_staff_assistant_turn`,
 `get_staff_assistant_conversation`, page « Assistant history » du super admin
 (`/backoffice/assistant-history`). Un PIN, un mot de passe ou un jeton tapé dans
 une question est masqué avant l'enregistrement. La clé du service n'est pas
-posée en dev. La production attend la publication.
+posée en dev. En production depuis le 2026-12-13 : base, Edge Function et
+back-office `371168fa` ; aucune question réelle posée lors de la livraison.
 
 ---
 

@@ -104,4 +104,17 @@ l'historique doit être conservé.
 
 ## Bilan factuel
 
-À compléter après livraison.
+- 2026-12-13, dev V3 : migration
+  `20261212000009_adr071_staff_assistant.sql` appliquée, Edge Function
+  `staff-assistant` déployée. La clé du service de réponse n'y est pas posée.
+- 2026-12-13, PR #866 fusionnée (`371168fa`), CI et pgTAP verts sur la PR et
+  sur master.
+- 2026-12-13, production V3 : migration appliquée à 10 h 29 sous le nom
+  `adr071_staff_assistant`, corps des fonctions identiques au fichier et à dev ;
+  Edge Function `staff-assistant` déployée à 10 h 35, code identique au commit
+  fusionné ; back-office `371168fa` publié à 11 h 09 sur
+  `backoffice.the-breakery.com`. Preuves dans le complément du 13 décembre de
+  l'[état des environnements](../runbooks/etat-environnements.md).
+- Au 2026-12-13, aucune question réelle n'a été posée en production ; la présence de la
+  clé n'y est prouvée qu'indirectement, par les contrôles de factures de
+  l'ADR-070 qui lisent le même secret.
