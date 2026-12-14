@@ -45,9 +45,9 @@ export function FinalizeOpnameDialog({ countId, items, onClose }: FinalizeOpname
         <div className="space-y-3 text-sm text-text-secondary">
           <p>
             <strong>{withVariance.length}</strong> product(s) have a variance.
-            Finalizing sets each product&apos;s stock to its counted quantity, including any
-            sales, waste or production recorded since the line was added, and posts the
-            applicable accounting entries.
+            Finalizing sets each product&apos;s stock to its counted quantity as of the
+            moment this count was created. Sales, waste and production recorded since
+            then stay applied on top. The applicable accounting entries are posted.
           </p>
           <p>
             This action is <strong>not reversible</strong>. To correct a counting

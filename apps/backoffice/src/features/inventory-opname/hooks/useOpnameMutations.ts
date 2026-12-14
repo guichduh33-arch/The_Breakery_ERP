@@ -160,9 +160,10 @@ export function useFinalizeOpname() {
   const idemKey = useRef<string>(crypto.randomUUID());
   return useMutation<FinalizeOpnameResult, Error, { countId: string }>({
     mutationFn: async ({ countId }) => {
-      // ADR-038 : la finalisation pose le stock à la quantité comptée, lue
-      // contre le stock vivant ; le propriétaire peut finaliser son propre comptage.
-      const { data, error } = await rpc()('finalize_opname_v7', {
+      // ADR-073 : la finalisation pose le compté contre le stock du moment de la
+      // création de l'inventaire ; les mouvements postérieurs restent appliqués.
+      // ADR-038 : le propriétaire peut finaliser son propre comptage.
+      const { data, error } = await rpc()('finalize_opname_v8', {
         p_count_id: countId,
         p_idempotency_key: idemKey.current,
       });

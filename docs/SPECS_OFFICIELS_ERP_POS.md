@@ -610,7 +610,10 @@ finalise a compté. Avec un seul compte propriétaire, un inventaire compté par
 Mamat ne peut pas être finalisé.
 
 **RÈGLE** — La finalisation **pose le stock à la quantité comptée** (valeur
-absolue), conformément à l'ADR-027.
+absolue), conformément à l'ADR-027, **au moment de la création de
+l'inventaire** : les mouvements enregistrés depuis restent appliqués
+([ADR-073](adr/073-inventaire-photographie-a-la-creation.md), décision de Mamat
+du 2026-12-14).
 **RÈGLE** — Le propriétaire **peut** finaliser un inventaire qu'il a compté. La
 séparation des tâches disparaît de l'inventaire, en connaissance de cause.
 **À LIVRER** — Les deux règles ci-dessus.

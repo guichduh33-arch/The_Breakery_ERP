@@ -5,6 +5,7 @@ Date : 2026-11-17
 Statut : décision de Mamat du 2026-11-09 (questions `S04` et `S05`, lot 3 du
 registre des décisions rendues de `docs/audit-2026-11/04_QUESTIONS_CLARIFICATION.md`).
 Texte rédigé le 2026-11-17 pour la tâche `S1-10` du master plan de finition.
+Décision 1 remplacée par ADR-073 le 2026-12-14 ; décisions 2 et 3 en vigueur.
 
 ## Décision
 
