@@ -43,6 +43,10 @@ test('config requires every secret from the environment and https addresses', ()
   assert.equal(config.ssid, 'the breakery');
   assert.equal(config.amount, 300);
   assert.equal(config.durationMinutes, 120);
+  assert.equal(config.devicesPerCode, 2);
+  assert.equal(loadWifiConfig({ ...ENV, WIFI_DEVICES_PER_CODE: '3' }).devicesPerCode, 3);
+  assert.throws(() => loadWifiConfig({ ...ENV, WIFI_DEVICES_PER_CODE: '11' }), /10 or less/);
+  assert.throws(() => loadWifiConfig({ ...ENV, WIFI_DEVICES_PER_CODE: '0' }), /positive/);
 });
 
 test('business day and closing time follow Makassar time', () => {
@@ -51,11 +55,12 @@ test('business day and closing time follow Makassar time', () => {
   assert.equal(closingAt.toISOString(), '2026-12-15T14:00:00.000Z');
 });
 
-test('voucher group: one device, configured duration, expires at closing', () => {
+test('voucher group: two devices per code, configured duration, expires at closing', () => {
   const config = loadWifiConfig(ENV);
   const { closingAt } = businessDay(MORNING, config.closing);
   const body = voucherGroupBody(config, 'ticket-2026-12-14', closingAt, MORNING);
-  assert.equal(body.limitNum, 1);
+  assert.equal(body.limitType, 1);
+  assert.equal(body.limitNum, 2);
   assert.equal(body.duration, 120);
   assert.equal(body.expirationTime, closingAt.getTime());
   assert.equal('unitPrice' in body, false);

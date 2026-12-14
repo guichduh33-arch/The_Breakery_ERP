@@ -17,6 +17,7 @@ export function billPrintErrorMessage(message: string): string {
   const missing = /^no_(cashier|waiter)_printer$/.exec(message);
   if (missing) return `No ${missing[1]} printer configured`;
   if (message === 'order_not_open') return 'This order is no longer open: no bill to print';
+  if (message === 'no_wifi_code') return 'No Wi-Fi code: dine-in orders only, or no code left today';
   if (message.startsWith('bill_reconciliation_failed')) {
     return 'Bill not printed: the saved amounts of this order do not add up. Ask the cashier to print the bill.';
   }

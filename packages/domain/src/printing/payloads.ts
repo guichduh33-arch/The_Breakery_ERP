@@ -39,6 +39,12 @@ export interface StationTicketTotals {
   tax_inclusive?: boolean;
 }
 
+/** ADR-072 — code du portail Wi-Fi clients réservé pour une commande. */
+export interface WifiCode {
+  ssid: string;
+  code: string;
+}
+
 export interface StationTicketPayload {
   report_lines?: { label: string; amount: number }[];
   duplicate?: boolean;
@@ -53,6 +59,11 @@ export interface StationTicketPayload {
   additional?: boolean;
   totals?: StationTicketTotals;
   payment?: { method: string; amount: number; change_given: number };
+  /**
+   * ADR-072 — code Wi-Fi de la commande. Imprimé sur l'addition, et seul
+   * contenu du ticket `kind: 'wifi'` (code donné avant paiement).
+   */
+  wifi?: WifiCode;
 }
 
 export interface ReceiptPayload {
@@ -99,5 +110,5 @@ export interface ReceiptPayload {
    * ADR-072 — code du portail Wi-Fi clients réservé pour cette vente
    * (famille `claim_wifi_voucher`). Absent → ticket sans ligne Wi-Fi.
    */
-  wifi?: { ssid: string; code: string };
+  wifi?: WifiCode;
 }

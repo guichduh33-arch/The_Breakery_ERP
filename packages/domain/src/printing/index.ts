@@ -13,6 +13,7 @@ export {
   billOrderLabel,
   cartToBillPayload,
   orderToBillPayload,
+  wifiCodeSlipPayload,
   type BillMeta,
   type BillOrderInput,
   type BillOrderItemInput,

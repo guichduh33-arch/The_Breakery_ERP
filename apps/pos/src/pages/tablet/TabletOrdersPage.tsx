@@ -58,7 +58,7 @@ export default function TabletOrdersPage(): JSX.Element {
               <TabletOrderCard order={order as unknown as TabletOrderCardOrder} now={now} />
               {/* S1-21 — addition chiffrée avant paiement, commandes ouvertes seulement. */}
               {isOpenForBill(order.status) && (
-                <TabletBillAction orderId={order.id} orderNumber={order.order_number} />
+                <TabletBillAction orderId={order.id} orderNumber={order.order_number} orderType={order.order_type} />
               )}
             </div>
           );

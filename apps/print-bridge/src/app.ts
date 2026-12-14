@@ -202,6 +202,11 @@ export function createApp({
       res.status(400).json({ success: false, error: 'invalid_shift_report' });
       return;
     }
+    if (body.kind === 'wifi' && (typeof body.wifi?.code !== 'string' || body.wifi.code === ''
+      || typeof body.wifi.ssid !== 'string')) {
+      res.status(400).json({ success: false, error: 'invalid_wifi_code' });
+      return;
+    }
     send(printer, (p) => renderStationTicket(p, payload))
       .then(() => res.json({ success: true }))
       .catch((err: Error) => res.status(502).json({ success: false, error: err.message }));

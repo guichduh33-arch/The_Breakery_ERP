@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import { runPrintJob } from '@/services/print/printJobs';
 import { getStationPrinters } from '@/features/cart/hooks/useStationPrinters';
+import { claimWifiVoucher } from '@/features/payment/wifiVoucher';
 
 type OrderStatus = Database['public']['Enums']['order_status'];
 
@@ -70,6 +71,9 @@ export function usePrintTabletBill() {
       if (!printer) throw new Error(`no_${role}_printer`);
       const order = await fetchTabletBillOrder(orderId);
       const payload = orderToBillPayload(order, { role, created_at: new Date().toISOString(), server_name: serverName });
+      // ADR-072 — le code Wi-Fi de la commande (sur place) ressort sur l'addition.
+      const wifi = await claimWifiVoucher(orderId);
+      if (wifi) payload.wifi = wifi;
       // Un id neuf par geste : une addition se réimprime à volonté.
       const result = await runPrintJob(payload, printer);
       if (!result.success) throw new Error(result.error ?? 'print_failed');

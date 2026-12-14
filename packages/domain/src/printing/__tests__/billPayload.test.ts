@@ -8,6 +8,7 @@ import {
   billOrderLabel,
   cartToBillPayload,
   orderToBillPayload,
+  wifiCodeSlipPayload,
   type BillOrderInput,
 } from '../billPayload.js';
 import type { StationTicketPayload } from '../payloads.js';
@@ -147,5 +148,23 @@ describe('billOrderLabel', () => {
     expect(billOrderLabel('A-1', '2')).toBe('Order A-1');
     expect(billOrderLabel(null, '2')).toBe('Table 2');
     expect(billOrderLabel(undefined, null)).toBe('Walk-in');
+  });
+});
+
+describe('wifiCodeSlipPayload (ADR-072)', () => {
+  const META = { role: 'waiter' as const, created_at: '2026-12-14T08:00:00Z', server_name: 'Ayu' };
+  it('carries the order label, the table and the code, with no item', () => {
+    const slip = wifiCodeSlipPayload({ order_number: 'T1-0042', table_number: '7' },
+      { ssid: 'the breakery', code: 'K7P2M9' }, META);
+    expect(slip).toEqual({
+      kind: 'wifi', role: 'waiter', order_number: 'Order T1-0042', table_number: '7',
+      created_at: META.created_at, server_name: 'Ayu', items: [],
+      wifi: { ssid: 'the breakery', code: 'K7P2M9' },
+    });
+  });
+  it('omits the table when the order has none', () => {
+    const slip = wifiCodeSlipPayload({ order_number: 'T1-0043', table_number: null },
+      { ssid: 'the breakery', code: 'A1B2C3' }, META);
+    expect('table_number' in slip).toBe(false);
   });
 });

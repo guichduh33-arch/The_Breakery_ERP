@@ -2,7 +2,9 @@
 //
 // Crée (ou retrouve) le lot du jour dans le contrôleur Omada par son Open API,
 // lit ses codes, puis les importe dans la réserve Supabase
-// (`import_wifi_vouchers_v1`). Le POS en réserve un par vente payée.
+// (`import_wifi_vouchers_v1`). Le POS en réserve un par commande sur place,
+// avant ou après paiement. Chaque code vaut WIFI_DEVICES_PER_CODE appareils
+// (2 par défaut) pendant WIFI_DURATION_MINUTES (120 par défaut).
 //
 // À lancer depuis une machine qui joint le contrôleur (PC boutique sur le
 // réseau local, ou serveur relié par tunnel) et Supabase. Aucun secret dans le
@@ -18,6 +20,13 @@ function positiveInt(value, fallback, name) {
   if (value === undefined || value === '') return fallback;
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) throw new Error(`${name} must be a positive integer.`);
+  return n;
+}
+
+/** Appareils autorisés par code : 2 par défaut (téléphone + ordinateur), 10 au plus. */
+function devicesPerCode(raw) {
+  const n = positiveInt(raw, 2, 'WIFI_DEVICES_PER_CODE');
+  if (n > 10) throw new Error('WIFI_DEVICES_PER_CODE must be 10 or less.');
   return n;
 }
 
@@ -41,6 +50,7 @@ export function loadWifiConfig(env = process.env) {
     amount: positiveInt(env.WIFI_DAILY_CODES, 300, 'WIFI_DAILY_CODES'),
     durationMinutes: positiveInt(env.WIFI_DURATION_MINUTES, 120, 'WIFI_DURATION_MINUTES'),
     codeLength: positiveInt(env.WIFI_CODE_LENGTH, 6, 'WIFI_CODE_LENGTH'),
+    devicesPerCode: devicesPerCode(env.WIFI_DEVICES_PER_CODE),
     closing,
   };
 }
@@ -65,7 +75,7 @@ export function voucherGroupBody(config, name, closingAt, now = new Date()) {
     codeLength: config.codeLength,
     codeForm: [0, 1],
     limitType: 1, // limité en nombre d'appareils connectés
-    limitNum: 1,
+    limitNum: config.devicesPerCode,
     durationType: 0,
     duration: config.durationMinutes,
     timingType: 0,
