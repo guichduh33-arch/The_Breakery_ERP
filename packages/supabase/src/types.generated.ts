@@ -8941,7 +8941,7 @@ export type Database = {
         Returns: Json
       }
       create_product_v5: { Args: { p_payload: Json }; Returns: Json }
-      finalize_opname_v7: {
+      finalize_opname_v8: {
         Args: { p_count_id: string; p_idempotency_key?: string }
         Returns: Json
       }
