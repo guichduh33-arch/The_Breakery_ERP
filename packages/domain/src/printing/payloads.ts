@@ -95,4 +95,9 @@ export interface ReceiptPayload {
    * the bridge renders exactly as before (older POS builds stay compatible).
    */
   template?: { header?: string; show_qr?: boolean };
+  /**
+   * ADR-072 — code du portail Wi-Fi clients réservé pour cette vente
+   * (famille `claim_wifi_voucher`). Absent → ticket sans ligne Wi-Fi.
+   */
+  wifi?: { ssid: string; code: string };
 }

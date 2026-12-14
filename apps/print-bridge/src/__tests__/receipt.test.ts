@@ -145,3 +145,21 @@ it('prints cash change from a split even when the first tender is card', () => {
   expect(text).toContain('Change | 5.000');
   expect(text).toContain('OUTSTANDING BALANCE | 2.000');
 });
+
+describe('ADR-072 Wi-Fi code', () => {
+  it('prints the Wi-Fi network and code before the footer', () => {
+    const { p, log } = makeFake();
+    renderReceipt(p, { ...BASE, footer: 'Thank you!', wifi: { ssid: 'the breakery', code: 'K7P2M9' } });
+    const wifiAt = log.indexOf('Free Wi-Fi: the breakery');
+    expect(wifiAt).toBeGreaterThan(-1);
+    expect(log[wifiAt + 1]).toBe('<b>');
+    expect(log[wifiAt + 2]).toBe('Code: K7P2M9');
+    expect(log.indexOf('Thank you!')).toBeGreaterThan(wifiAt);
+  });
+
+  it('prints no Wi-Fi block when no code was reserved', () => {
+    const { p, log } = makeFake();
+    renderReceipt(p, BASE);
+    expect(log.join('\n')).not.toContain('Wi-Fi');
+  });
+});

@@ -486,6 +486,12 @@ d'exécution `docs/specs/006x-lan-device-security.md`.
 recevoir dès la première coupure d'internet, c'est-à-dire la panne même que
 l'ADR-029 corrige.
 
+**RÈGLE** — *(Demande de Mamat, 2026-12-13, ADR-072.)* Le ticket client d'une
+vente payée porte un code Wi-Fi à usage limité : un appareil, une durée bornée,
+expiration à la fermeture. Une réimpression rend le même code. Sans code
+disponible, le ticket sort sans ligne Wi-Fi.
+**À LIVRER** — Ce code. Proposé en PR brouillon le 2026-12-14, non appliqué.
+
 ---
 
 ## 8. Stock, inventaire, vitrine

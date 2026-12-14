@@ -84,6 +84,17 @@ export function renderReceipt(p: PrinterLike, r: ReceiptPayload): void {
     if (r.loyalty.balance_after !== undefined) p.println(`Points balance: ${r.loyalty.balance_after}`);
   }
 
+  // ADR-072 — code du portail Wi-Fi clients, réservé pour cette vente.
+  if (r.wifi?.code) {
+    p.drawLine();
+    p.alignCenter();
+    p.println(`Free Wi-Fi: ${r.wifi.ssid}`);
+    p.bold(true);
+    p.println(`Code: ${r.wifi.code}`);
+    p.bold(false);
+    p.alignLeft();
+  }
+
   if (r.footer) {
     p.newLine();
     p.alignCenter();

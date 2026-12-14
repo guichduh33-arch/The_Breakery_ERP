@@ -72,6 +72,7 @@ export function PaymentTerminal({ onOpenShift }: PaymentTerminalProps = {}) {
         open
         orderNumber={success.orderNumber}
         receiptId={success.orderId ?? paymentId}
+        {...(success.orderId ? { orderId: success.orderId } : {})}
         paymentAttemptId={paymentId}
         total={success.total}
         taxAmount={success.taxAmount}
