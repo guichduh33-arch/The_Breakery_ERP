@@ -26,6 +26,7 @@ DECLARE
   v_movement_id   UUID;
   v_mvt_type      TEXT;
   v_stock_before  NUMERIC;
+  v_tracked       BOOLEAN;
   v_since         NUMERIC;
   v_stock_at_snap NUMERIC;
   v_delta         NUMERIC;
@@ -90,17 +91,21 @@ BEGIN
       WHERE ici.count_id = p_count_id
       ORDER BY ici.product_id
   LOOP
-    SELECT COALESCE(current_stock, 0) INTO v_stock_before
+    SELECT COALESCE(current_stock, 0), COALESCE(track_inventory, true)
+      INTO v_stock_before, v_tracked
       FROM products WHERE id = v_item.product_id FOR UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'product_not_found' USING ERRCODE='P0002';
     END IF;
 
     -- ADR-073 : stock reconstitué à la création de l'inventaire.
+    -- Le helper de vente écrit la ligne du ledger sans toucher current_stock
+    -- d'un produit track_inventory = false : ces ventes n'entrent pas ici.
     SELECT COALESCE(SUM(sm.quantity), 0) INTO v_since
       FROM stock_movements sm
       WHERE sm.product_id = v_item.product_id
-        AND sm.created_at > v_snapshot_at;
+        AND sm.created_at > v_snapshot_at
+        AND (v_tracked OR sm.movement_type NOT IN ('sale', 'sale_void'));
     v_stock_at_snap := v_stock_before - v_since;
 
     v_delta := v_item.counted_qty - v_stock_at_snap;
