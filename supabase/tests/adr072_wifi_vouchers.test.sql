@@ -75,10 +75,19 @@ SELECT is(claim_wifi_voucher_v1(pg_temp.ord('draft')), NULL, 'vente non payée :
 SELECT throws_ok(format('SELECT claim_wifi_voucher_v1(%L)', gen_random_uuid()),
   'P0002', 'order_not_found', 'vente inconnue : refus');
 
-SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid1'))->>'code', 'WTEST01', 'première vente : le code le plus ancien');
-SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid1'))->>'code', 'WTEST01', 'réimpression : le même code');
+-- Les deux codes du lot ont la même échéance : l'ordre d'arrivée (id) départage,
+-- et l'import ne garantit pas l'ordre des lignes. Le test lit donc l'ordre attendu.
+CREATE TEMP TABLE wifi_expected AS
+  SELECT code, row_number() OVER (ORDER BY valid_until, id) AS rang
+    FROM wifi_vouchers WHERE code IN ('WTEST01', 'WTEST02');
+
+SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid1'))->>'code',
+  (SELECT code FROM wifi_expected WHERE rang = 1), 'première vente : le code le plus ancien');
+SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid1'))->>'code',
+  (SELECT code FROM wifi_expected WHERE rang = 1), 'réimpression : le même code');
 SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid1'))->>'ssid', 'the breakery', 'le réseau est rendu avec le code');
-SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid2'))->>'code', 'WTEST02', 'deuxième vente : le code suivant');
+SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid2'))->>'code',
+  (SELECT code FROM wifi_expected WHERE rang = 2), 'deuxième vente : le code suivant');
 SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid3')), NULL, 'réserve vide : NULL, sans erreur');
 
 -- Un code qui expire dans moins de 15 minutes n'est plus donné.
@@ -86,8 +95,10 @@ SELECT is(import_wifi_vouchers_v1('test-c', 'the breakery', now() + interval '10
   'code proche de l''expiration importé');
 SELECT is(claim_wifi_voucher_v1(pg_temp.ord('paid3')), NULL, 'code à moins de 15 minutes : non donné');
 
-SELECT is((SELECT order_id FROM wifi_vouchers WHERE code = 'WTEST01'), pg_temp.ord('paid1'), 'le code reste lié à sa vente');
-SELECT ok((SELECT claimed_at IS NOT NULL FROM wifi_vouchers WHERE code = 'WTEST01'), 'la réservation est datée');
+SELECT is((SELECT w.order_id FROM wifi_vouchers w JOIN wifi_expected e USING (code) WHERE e.rang = 1),
+  pg_temp.ord('paid1'), 'le code reste lié à sa vente');
+SELECT ok((SELECT w.claimed_at IS NOT NULL FROM wifi_vouchers w JOIN wifi_expected e USING (code) WHERE e.rang = 1),
+  'la réservation est datée');
 
 SELECT * FROM finish();
 ROLLBACK;
