@@ -7,8 +7,9 @@
 -- s'imprime sans ligne Wi-Fi.
 --
 -- La table reste privée : aucun droit direct pour anon ni authenticated, RLS
--- active sans policy. Import réservé à service_role, réservation par la RPC
--- SECURITY DEFINER gardée par `payments.process`.
+-- active avec la seule policy PIN restrictive standard. Import réservé à
+-- service_role, réservation par la RPC SECURITY DEFINER gardée par
+-- `payments.process`.
 
 CREATE TABLE public.wifi_vouchers (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -30,6 +31,12 @@ CREATE INDEX wifi_vouchers_available_idx
   WHERE order_id IS NULL;
 
 ALTER TABLE public.wifi_vouchers ENABLE ROW LEVEL SECURITY;
+-- Policy restrictive standard (session PIN). Aucune policy permissive :
+-- accès par les seules RPC SECURITY DEFINER ci-dessous.
+CREATE POLICY pin_session_required ON public.wifi_vouchers
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING ((SELECT public.request_has_active_pin_session_v1()))
+  WITH CHECK ((SELECT public.request_has_active_pin_session_v1()));
 REVOKE ALL ON TABLE public.wifi_vouchers FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.wifi_vouchers TO service_role;
 
