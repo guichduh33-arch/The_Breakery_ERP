@@ -36,7 +36,7 @@ function fakeFetch(groups = []) {
 
 test('config requires every secret from the environment and https addresses', () => {
   assert.throws(() => loadWifiConfig({ ...ENV, OMADA_CLIENT_SECRET: '' }), /OMADA_CLIENT_SECRET/);
-  assert.throws(() => loadWifiConfig({ ...ENV, OMADA_URL: 'http://192.168.0.2' }), /https/);
+  assert.throws(() => loadWifiConfig({ ...ENV, OMADA_URL: 'http://192.0.2.10' }), /https/);
   assert.throws(() => loadWifiConfig({ ...ENV, WIFI_CLOSING_TIME: '25:00' }), /HH:MM/);
   const config = loadWifiConfig(ENV);
   assert.equal(config.omadaUrl, 'https://controller.test:8043');
