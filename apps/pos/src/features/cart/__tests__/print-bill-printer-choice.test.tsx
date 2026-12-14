@@ -24,6 +24,11 @@ vi.mock('@/features/settings/hooks/useTaxConfig', () => ({
   useTaxConfig: () => ({ taxRate: 0.1, taxInclusive: false }),
 }));
 
+const claimWifiVoucher = vi.fn<(orderId: string) => Promise<{ ssid: string; code: string } | null>>();
+vi.mock('@/features/payment/wifiVoucher', () => ({
+  claimWifiVoucher: (orderId: string) => claimWifiVoucher(orderId),
+}));
+
 const CASHIER = { ip_address: '192.168.1.10', port: 9100, name: 'Cashier' };
 const WAITER = { ip_address: '192.168.1.11', port: 9100, name: 'Waiter' };
 let printers: { data?: Map<string, typeof CASHIER>; isLoading?: boolean } = {};
@@ -42,6 +47,8 @@ describe('PrintBillButton — printer choice', () => {
     vi.stubEnv('VITE_PRINT_MOCK', '1');
     clearMockPrintBuffer();
     vi.mocked(toast.error).mockClear();
+    claimWifiVoucher.mockReset();
+    claimWifiVoucher.mockResolvedValue({ ssid: 'the breakery', code: 'K7P2M9' });
     printers = { data: new Map([['cashier', CASHIER], ['waiter', WAITER]]) };
     useCartStore.setState({
       cart: {
@@ -93,6 +100,27 @@ describe('PrintBillButton — printer choice', () => {
     // Exclusive : 85 000 − 5 000 = 80 000, taxe 8 000, total 88 000.
     expect(payload.totals).toEqual({ subtotal: 85_000, discount: 5_000, tax: 8_000, tax_inclusive: false, total: 88_000 });
     expect(payload).not.toHaveProperty('payment');
+    // ADR-072 — panier jamais enregistré : aucune commande, donc aucun code Wi-Fi.
+    expect(claimWifiVoucher).not.toHaveBeenCalled();
+    expect(payload).not.toHaveProperty('wifi');
+  });
+
+  it('prints the Wi-Fi code of a saved dine-in order on its bill', async () => {
+    useCartStore.setState({ pickedUpOrderId: 'order-1' });
+    renderButton();
+    act(() => { screen.getByRole('button', { name: 'Print bill · Cashier printer' }).click(); });
+    await waitFor(() => expect(getMockPrintBuffer().filter((e) => e.kind === 'bill')).toHaveLength(1));
+    expect(claimWifiVoucher).toHaveBeenCalledWith('order-1');
+    const payload = getMockPrintBuffer().find((e) => e.kind === 'bill')!.payload as StationTicketPayload;
+    expect(payload.wifi).toEqual({ ssid: 'the breakery', code: 'K7P2M9' });
+  });
+
+  it('gives no Wi-Fi code on the bill of a take-out order', async () => {
+    useCartStore.setState((s) => ({ pickedUpOrderId: 'order-2', cart: { ...s.cart, order_type: 'take_out' } }));
+    renderButton();
+    act(() => { screen.getByRole('button', { name: 'Print bill · Cashier printer' }).click(); });
+    await waitFor(() => expect(getMockPrintBuffer().filter((e) => e.kind === 'bill')).toHaveLength(1));
+    expect(claimWifiVoucher).not.toHaveBeenCalled();
   });
 
   it('routes to the waiter printer when that entry is chosen', async () => {

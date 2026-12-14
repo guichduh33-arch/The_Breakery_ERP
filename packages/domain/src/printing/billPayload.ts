@@ -18,7 +18,7 @@ import { lineTotalOf } from '../cart/lineTotal.js';
 import { calculateTotals } from '../cart/calculateTotals.js';
 import type { LoyaltyConfig } from '../loyalty/config.js';
 import { calculateDiscountAmount } from '../discounts/calculateDiscountAmount.js';
-import type { StationTicketItem, StationTicketPayload } from './payloads.js';
+import type { StationTicketItem, StationTicketPayload, WifiCode } from './payloads.js';
 import type { PrinterRole } from './types.js';
 
 /** Les deux imprimantes de documents qui savent sortir une addition. */
@@ -175,6 +175,28 @@ const cents = (n: number): number => Math.round(Number(n) * 100);
  * tout écart lève `BillReconciliationError` : on n'imprime jamais une addition
  * dont les lignes ne mènent pas au total que la caisse encaissera.
  */
+/**
+ * ADR-072 — petit ticket « Wi-Fi code » d'une commande ouverte, pour le client
+ * attablé qui paie en partant. Aucun article ni montant : le code seul.
+ */
+export function wifiCodeSlipPayload(
+  order: { order_number: string; table_number?: string | null },
+  wifi: WifiCode,
+  meta: BillMeta,
+): StationTicketPayload {
+  const tableNumber = order.table_number;
+  return {
+    kind: 'wifi',
+    role: meta.role,
+    order_number: billOrderLabel(order.order_number, tableNumber),
+    ...(tableNumber ? { table_number: tableNumber } : {}),
+    created_at: meta.created_at,
+    server_name: meta.server_name,
+    items: [],
+    wifi: { ssid: wifi.ssid, code: wifi.code },
+  };
+}
+
 export function orderToBillPayload(order: BillOrderInput, meta: BillMeta): StationTicketPayload {
   const live = order.items.filter((item) => item.is_cancelled !== true);
   const items = live.map((item) =>

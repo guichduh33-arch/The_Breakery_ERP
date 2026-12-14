@@ -260,6 +260,21 @@ describe('POST /print/ticket', () => {
     expect(res.body).toEqual({ error: 'printer_forbidden' });
     expect(send).not.toHaveBeenCalled();
   });
+  it('400 invalid_wifi_code on a Wi-Fi slip without a code', async () => {
+    const res = await request(app())
+      .post('/print/ticket')
+      .send({ printer: { ip_address: '192.168.1.60', port: 9100 }, ...TICKET, kind: 'wifi', items: [] });
+    expect(res.status).toBe(400);
+    expect(body(res).error).toBe('invalid_wifi_code');
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('prints a Wi-Fi slip with its code', async () => {
+    const res = await request(app())
+      .post('/print/ticket')
+      .send({ printer: { ip_address: '192.168.1.60', port: 9100 }, ...TICKET, kind: 'wifi', items: [],
+        wifi: { ssid: 'the breakery', code: 'K7P2M9' } });
+    expect(res.status).toBe(200);
+  });
 });
 
 describe('POST /drawer/open', () => {

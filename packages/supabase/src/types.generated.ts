@@ -8316,6 +8316,54 @@ export type Database = {
           },
         ]
       }
+      wifi_vouchers: {
+        Row: {
+          batch_label: string
+          claimed_at: string | null
+          code: string
+          id: number
+          imported_at: string
+          order_id: string | null
+          ssid: string
+          valid_until: string
+        }
+        Insert: {
+          batch_label: string
+          claimed_at?: string | null
+          code: string
+          id?: never
+          imported_at?: string
+          order_id?: string | null
+          ssid: string
+          valid_until: string
+        }
+        Update: {
+          batch_label?: string
+          claimed_at?: string | null
+          code?: string
+          id?: never
+          imported_at?: string
+          order_id?: string | null
+          ssid?: string
+          valid_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wifi_vouchers_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wifi_vouchers_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "view_b2b_invoices"
+            referencedColumns: ["invoice_id"]
+          },
+        ]
+      }
       z_reports: {
         Row: {
           generated_at: string
@@ -10540,6 +10588,7 @@ export type Database = {
         Returns: Json
       }
       check_fiscal_period_open: { Args: { p_date: string }; Returns: undefined }
+      claim_wifi_voucher_v1: { Args: { p_order_id: string }; Returns: Json }
       close_cancelled_tablet_order_v1: {
         Args: { p_order_id: string; p_reason?: string }
         Returns: {
@@ -11410,6 +11459,15 @@ export type Database = {
           p_payload: Json
         }
         Returns: Json
+      }
+      import_wifi_vouchers_v1: {
+        Args: {
+          p_batch_label: string
+          p_codes: string[]
+          p_ssid: string
+          p_valid_until: string
+        }
+        Returns: number
       }
       in_todo: { Args: never; Returns: boolean }
       is_authenticated: { Args: never; Returns: boolean }

@@ -486,6 +486,15 @@ d'exécution `docs/specs/006x-lan-device-security.md`.
 recevoir dès la première coupure d'internet, c'est-à-dire la panne même que
 l'ADR-029 corrige.
 
+**RÈGLE** — *(Demandes de Mamat, 2026-12-13 et 2026-12-14, ADR-072.)* Une
+commande sur place reçoit un seul code Wi-Fi : deux appareils au plus, deux
+heures, expiration à la fermeture. Le code se donne avant paiement (ticket
+« Wi-Fi code » à la tablette, addition) et ressort sur le ticket payé ; toute
+réimpression rend le même code. Rien pour une vente à emporter, livrée, B2B ou
+annulée. Sans code disponible, le ticket sort sans ligne Wi-Fi.
+**À LIVRER** — Ce code. Proposé en PR brouillon le 2026-12-14, appliqué sur la
+base de test seulement.
+
 ---
 
 ## 8. Stock, inventaire, vitrine

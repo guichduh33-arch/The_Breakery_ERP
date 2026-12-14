@@ -5,6 +5,7 @@
 import type { StationTicketPayload } from '@breakery/domain';
 import type { PrinterLike } from './printerLike.js';
 import { money } from './receipt.js';
+import { printWifiBlock } from './wifi.js';
 
 export function renderBill(p: PrinterLike, t: StationTicketPayload): void {
   p.alignCenter();
@@ -46,6 +47,8 @@ export function renderBill(p: PrinterLike, t: StationTicketPayload): void {
     p.leftRight('TOTAL', money(totals.total));
     p.bold(false);
   }
+  // ADR-072 — le code Wi-Fi donné avant paiement ressort sur l'addition.
+  printWifiBlock(p, t.wifi);
   p.newLine();
   p.cut();
 }

@@ -76,3 +76,33 @@ describe('renderStationTicket — bill', () => {
     expect(log).toContain('TOTAL | 35.000');
   });
 });
+
+describe('ADR-072 — Wi-Fi code before payment', () => {
+  const WIFI = { ssid: 'the breakery', code: 'K7P2M9' };
+
+  it('prints the Wi-Fi code on the bill after the totals', () => {
+    const log = render({ ...BILL, wifi: WIFI });
+    const totalAt = log.indexOf('TOTAL | 167.200');
+    const wifiAt = log.indexOf('Free Wi-Fi: the breakery');
+    expect(wifiAt).toBeGreaterThan(totalAt);
+    expect(log[wifiAt + 2]).toBe('Code: K7P2M9');
+    expect(log[log.length - 1]).toBe('<cut>');
+  });
+
+  it('prints no Wi-Fi block on a bill without a code', () => {
+    expect(render(BILL).join('\n')).not.toContain('Wi-Fi');
+  });
+
+  it('prints a Wi-Fi slip with the code only, no item and no amount', () => {
+    const log = render({ kind: 'wifi', role: 'waiter', order_number: 'Order T1-0042', table_number: '7',
+      created_at: BILL.created_at, server_name: 'Ayu', items: [], wifi: WIFI });
+    expect(log).toContain('FREE WI-FI');
+    expect(log).toContain('Order T1-0042');
+    expect(log).toContain('Table 7');
+    expect(log).toContain('Network: the breakery');
+    expect(log).toContain('K7P2M9');
+    expect(log).toContain('One code, up to 2 devices');
+    expect(log.join('\n')).not.toContain('TOTAL');
+    expect(log[log.length - 1]).toBe('<cut>');
+  });
+});

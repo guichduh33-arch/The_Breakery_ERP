@@ -11,6 +11,7 @@ import { useCartStore } from '@/stores/cartStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useStationPrinters } from './useStationPrinters';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
+import { claimWifiVoucher } from '@/features/payment/wifiVoucher';
 
 export interface PrintBillInput {
   /** Imprimante choisie par la personne qui imprime. */
@@ -34,12 +35,18 @@ export function usePrintBill() {
 
       // Snapshot hors cycle de rendu. ADR-013 D11 — `cart.promotionTotal` est
       // renseigné par le store : l'addition inclut les promotions.
-      const { cart } = useCartStore.getState();
+      const { cart, pickedUpOrderId } = useCartStore.getState();
       const payload = cartToBillPayload(cart, taxRate, taxInclusive, {
         role,
         created_at: new Date().toISOString(),
         server_name: serverName,
       });
+      // ADR-072 — panier rattaché à une commande enregistrée sur place : son
+      // code Wi-Fi ressort sur l'addition. Sans commande, pas de code.
+      if (pickedUpOrderId && cart.order_type === 'dine_in') {
+        const wifi = await claimWifiVoucher(pickedUpOrderId);
+        if (wifi) payload.wifi = wifi;
+      }
 
       const { success, error } = await printStationTicket(printer, payload);
       if (!success) {

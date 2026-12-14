@@ -1,6 +1,7 @@
 // Template reçu — ferme l'action S60 : rend promotions[] + totals.promotion_total.
 import type { ReceiptPayload } from '@breakery/domain';
 import type { PrinterLike } from './printerLike.js';
+import { printWifiBlock } from './wifi.js';
 
 /** IDR : entier, séparateur de milliers '.', pas de décimales. */
 export function money(n: number): string {
@@ -83,6 +84,9 @@ export function renderReceipt(p: PrinterLike, r: ReceiptPayload): void {
     p.println(`Points earned: ${r.loyalty.points_earned}`);
     if (r.loyalty.balance_after !== undefined) p.println(`Points balance: ${r.loyalty.balance_after}`);
   }
+
+  // ADR-072 — code du portail Wi-Fi clients, réservé pour cette commande.
+  printWifiBlock(p, r.wifi);
 
   if (r.footer) {
     p.newLine();

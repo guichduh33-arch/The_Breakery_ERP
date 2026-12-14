@@ -16,6 +16,7 @@ import { useReceiptTemplate, type ReceiptTemplate } from '@/features/settings/ho
 import { broadcastPaymentComplete } from '@/features/display/hooks/useCartBroadcast';
 import { emitPosEvent } from '@/features/audit/emitPosEvent';
 import { toast } from 'sonner';
+import { claimWifiVoucher, type WifiVoucher } from './wifiVoucher';
 
 export interface SuccessModalProps {
   outstandingDue?: number;
@@ -25,6 +26,11 @@ export interface SuccessModalProps {
   open: boolean;
   orderNumber: string;
   receiptId?: string;
+  /**
+   * ADR-072 — id serveur de la vente, seul porteur du code Wi-Fi client. Absent
+   * (vente hors ligne, tests isolés) → ticket sans ligne Wi-Fi.
+   */
+  orderId?: string;
   /** Server-authoritative charged total (money-path v15). */
   total: number;
   /**
@@ -77,6 +83,7 @@ function buildReceiptPayload(
   taxInclusive: boolean,
   business: BusinessIdentity,
   template: ReceiptTemplate | null,
+  wifi: WifiVoucher | null = null,
 ): ReceiptPayload {
   // S51 — the CHARGED total, tax and per-line money come from the server (v15);
   // `calculateTotals` is used ONLY for the tax-independent informational lines
@@ -185,6 +192,8 @@ function buildReceiptPayload(
           },
         }
       : {}),
+    // ADR-072 — code Wi-Fi client réservé pour cette vente (même code à la réimpression).
+    ...(wifi ? { wifi } : {}),
   };
 }
 
@@ -224,7 +233,9 @@ export function SuccessModal(props: SuccessModalProps) {
   async function handlePrint() {
     setIsPrinting(true);
     const isReprint = useReceiptJobs.getState().jobs.some((job) => job.id === receiptKey);
-    const payload = buildReceiptPayload(props, taxRate, taxInclusive, businessIdentity, receiptTemplate);
+    // ADR-072 — une vente payée et confirmée par le serveur porte un code Wi-Fi.
+    const wifi = props.offline || props.outstandingDue !== undefined ? null : await claimWifiVoucher(props.orderId);
+    const payload = buildReceiptPayload(props, taxRate, taxInclusive, businessIdentity, receiptTemplate, wifi);
     const result = await runReceiptJob(payload, cashierPrinter, props.paymentAttemptId);
     // S72 audit — journal every receipt print (reprints are a fraud signal).
     emitPosEvent(isReprint ? 'receipt_reprinted' : 'receipt_printed', {
