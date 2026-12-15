@@ -26,10 +26,11 @@
 //           2026-05-14-session-14-screenshot-audit.md rows 20-22
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Check, X } from 'lucide-react';
+import { Check, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import {
   calculatePriceAdjustment,
+  countModifierOption,
   validateSelections,
   type ModifierGroup,
   type ModifierGroupOption,
@@ -57,7 +58,23 @@ export interface ModifierModalProps {
   groups: ModifierGroup[];
   onClose: () => void;
   onConfirm: (selections: SelectedModifiers) => void;
+  /** Sous-titre de l'en-tête (défaut « Choose your options »). */
+  subtitle?: string;
+  /** Libellé du bouton de validation (défaut « Add to Cart »). */
+  confirmLabel?: string;
+  /** Bloque la validation tant qu'aucune option n'est choisie (ajout d'extras). */
+  requireSelection?: boolean;
+  /** Sélection à l'ouverture, à la place des options par défaut (reprise d'une saisie). */
+  initialSelections?: SelectedModifiers;
 }
+
+/**
+ * Plafond d'unités d'une même option dans un groupe multi_select. Le fil
+ * porte une entrée par unité (cf. `formatModifierLabels`), le serveur en
+ * additionne chacune : 5 couvre « triple fromage » sans ouvrir la porte à
+ * une ligne de 40 entrées par appui répété.
+ */
+export const MAX_OPTION_QUANTITY = 5;
 
 /** Compute initial selections from `is_default` flags. */
 function defaultSelections(groups: ModifierGroup[]): SelectedModifiers {
@@ -81,21 +98,28 @@ export function ModifierModal({
   groups,
   onClose,
   onConfirm,
+  subtitle = 'Choose your options',
+  confirmLabel = 'Add to Cart',
+  requireSelection = false,
+  initialSelections,
 }: ModifierModalProps): JSX.Element {
   const [selections, setSelections] = useState<SelectedModifiers>(() =>
-    defaultSelections(groups),
+    initialSelections ?? defaultSelections(groups),
   );
 
   // Reset selections whenever the modal is (re)opened or product changes.
   useEffect(() => {
-    if (open) setSelections(defaultSelections(groups));
+    if (open) setSelections(initialSelections ?? defaultSelections(groups));
+    // initialSelections n'est relu qu'à l'ouverture : une saisie en cours ne
+    // doit pas être écrasée par un re-rendu du parent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, product.id, groups]);
 
   const errors = useMemo(
     () => validateSelections(groups, selections),
     [groups, selections],
   );
-  const hasError = errors.length > 0;
+  const hasError = errors.length > 0 || (requireSelection && selections.length === 0);
   const total = product.retail_price + calculatePriceAdjustment(selections);
 
   function isSelected(groupName: string, optionLabel: string): boolean {
@@ -112,21 +136,19 @@ export function ModifierModal({
     };
 
     if (group.group_type === 'multi_select') {
+      // Tuile : 0 → 1 unité ; ≥ 1 → retire toutes les unités de l'option.
+      // Le pas-à-pas (−/+) sous la tuile règle la quantité au-delà de 1.
       setSelections((prev) => {
-        const alreadySelected = prev.some(
-          (s) => s.group_name === group.group_name && s.option_label === option.option_label,
-        );
-        if (alreadySelected) {
-          // Prevent deselecting the last option in a required group.
-          if (group.group_required) {
-            const groupSelections = prev.filter((s) => s.group_name === group.group_name);
-            if (groupSelections.length <= 1) return prev;
-          }
-          return prev.filter(
-            (s) => !(s.group_name === group.group_name && s.option_label === option.option_label),
-          );
+        const count = countModifierOption(prev, group.group_name, option.option_label);
+        if (count === 0) return [...prev, next];
+        if (group.group_required) {
+          const groupTotal = prev.filter((s) => s.group_name === group.group_name).length;
+          // Ne pas vider un groupe obligatoire.
+          if (groupTotal <= count) return prev;
         }
-        return [...prev, next];
+        return prev.filter(
+          (s) => !(s.group_name === group.group_name && s.option_label === option.option_label),
+        );
       });
       return;
     }
@@ -141,6 +163,34 @@ export function ModifierModal({
       }
       const without = prev.filter((s) => s.group_name !== group.group_name);
       return [...without, next];
+    });
+  }
+
+  function stepOption(group: ModifierGroup, option: ModifierGroupOption, delta: 1 | -1): void {
+    setSelections((prev) => {
+      const count = countModifierOption(prev, group.group_name, option.option_label);
+      if (delta === 1) {
+        if (count >= MAX_OPTION_QUANTITY) return prev;
+        return [
+          ...prev,
+          {
+            group_name: group.group_name,
+            option_label: option.option_label,
+            price_adjustment: option.price_adjustment,
+          },
+        ];
+      }
+      if (count === 0) return prev;
+      if (group.group_required) {
+        const groupTotal = prev.filter((s) => s.group_name === group.group_name).length;
+        if (groupTotal <= 1) return prev;
+      }
+      // Retire la DERNIÈRE occurrence, l'ordre des autres reste stable.
+      let idx = -1;
+      prev.forEach((s, i) => {
+        if (s.group_name === group.group_name && s.option_label === option.option_label) idx = i;
+      });
+      return prev.filter((_, i) => i !== idx);
     });
   }
 
@@ -171,7 +221,7 @@ export function ModifierModal({
             <h2 className="font-display text-lg leading-tight text-text-primary truncate">
               {product.name}
             </h2>
-            <p className="text-text-secondary text-xs">Choose your options</p>
+            <p className="text-text-secondary text-xs">{subtitle}</p>
           </div>
           <button
             type="button"
@@ -222,9 +272,11 @@ export function ModifierModal({
                 <div className="grid grid-cols-2 gap-3">
                   {group.options.map((option) => {
                     const selected = isSelected(group.group_name, option.option_label);
+                    const count = countModifierOption(selections, group.group_name, option.option_label);
+                    const showStepper = group.group_type === 'multi_select' && count > 0;
                     return (
+                      <div key={option.option_label} className="flex flex-col gap-1.5">
                       <button
-                        key={option.option_label}
                         type="button"
                         onClick={() => toggleOption(group, option)}
                         aria-pressed={selected}
@@ -264,6 +316,39 @@ export function ModifierModal({
                           )}
                         </div>
                       </button>
+                      {showStepper && (
+                        <div
+                          role="group"
+                          aria-label={`${option.option_label} quantity`}
+                          className="flex items-center justify-between rounded-md border border-border-subtle bg-bg-input"
+                          data-testid={`modifier-qty-${option.option_label}`}
+                        >
+                          <button
+                            type="button"
+                            aria-label="Decrease"
+                            onClick={() => stepOption(group, option, -1)}
+                            className="h-11 w-11 grid place-items-center rounded-md text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
+                          >
+                            <Minus className="h-4 w-4" aria-hidden />
+                          </button>
+                          <span
+                            aria-live="polite"
+                            className="text-sm font-semibold text-text-primary tabular-nums"
+                          >
+                            ×{count}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="Increase"
+                            onClick={() => stepOption(group, option, 1)}
+                            disabled={count >= MAX_OPTION_QUANTITY}
+                            className="h-11 w-11 grid place-items-center rounded-md text-text-secondary hover:text-text-primary disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
+                          >
+                            <Plus className="h-4 w-4" aria-hidden />
+                          </button>
+                        </div>
+                      )}
+                      </div>
                     );
                   })}
                 </div>
@@ -284,7 +369,7 @@ export function ModifierModal({
               signal était un astérisque et un bouton disabled (donc hors du
               parcours Tab). Le message nomme les groupes manquants, pour tout
               le monde — et aria-live l'annonce aux lecteurs d'écran. */}
-          {hasError && (
+          {errors.length > 0 && (
             <p
               role="status"
               aria-live="polite"
@@ -305,7 +390,7 @@ export function ModifierModal({
           >
             <span className="inline-flex items-center gap-2">
               <Check className="h-4 w-4" aria-hidden />
-              Add to Cart
+              {confirmLabel}
               {/* Séparateur purement visuel — hors du nom accessible, qui
                   lisait « Add to Cart · » avec un point pendouillant. */}
               <span aria-hidden>·</span>

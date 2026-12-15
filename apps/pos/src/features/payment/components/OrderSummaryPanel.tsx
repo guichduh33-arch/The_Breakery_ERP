@@ -3,7 +3,7 @@
 // Pure render. ADR-064 — la prévision des points arrive calculée (useLoyaltyPreview).
 
 import { Currency, LoyaltyBadge, PromotionLineRow, cn } from '@breakery/ui';
-import { lineTotalOf } from '@breakery/domain';
+import { lineTotalOf, formatModifierLabels } from '@breakery/domain';
 import type { Cart, AppliedPromotion, CartTotals } from '@breakery/domain';
 import type { CustomerWithCategory } from '@/stores/cartStore';
 import type { LoyaltyPreview } from '@/features/loyalty/hooks/useLoyaltyPreview';
@@ -66,7 +66,7 @@ export function OrderSummaryPanel({
                   </div>
                   {it.modifiers.length > 0 && (
                     <div className={cn('text-xs mt-0.5', cancelled ? 'line-through text-text-muted' : 'text-text-secondary')}>
-                      {it.modifiers.map((m) => m.option_label).join(' · ')}
+                      {formatModifierLabels(it.modifiers).join(' · ')}
                     </div>
                   )}
                 </td>

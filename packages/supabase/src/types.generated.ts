@@ -4717,6 +4717,45 @@ export type Database = {
           },
         ]
       }
+      order_item_extras_idempotency_keys: {
+        Row: {
+          actor_id: string
+          created_at: string
+          idempotency_key: string
+          order_id: string
+          result: Json
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          idempotency_key: string
+          order_id: string
+          result: Json
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          idempotency_key?: string
+          order_id?: string
+          result?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_item_extras_idempotency_keys_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_item_extras_idempotency_keys_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_items: {
         Row: {
           bumped_at: string | null
@@ -10345,6 +10384,14 @@ export type Database = {
       }
       activate_display_count_v2: {
         Args: { p_business_day: string }
+        Returns: Json
+      }
+      add_order_item_extras_v1: {
+        Args: {
+          p_extras: Json
+          p_idempotency_key: string
+          p_order_id: string
+        }
         Returns: Json
       }
       add_order_item_v6: {

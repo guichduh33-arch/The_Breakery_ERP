@@ -97,6 +97,7 @@ export function TabletOrderPage({
   const clearCart = useTabletCartStore((s) => s.clearCart);
   const appendToOrderId = useTabletCartStore((s) => s.appendToOrderId);
   const appendToOrderNumber = useTabletCartStore((s) => s.appendToOrderNumber);
+  const extras = useTabletCartStore((s) => s.extras);
   const setAppendTarget = useTabletCartStore((s) => s.setAppendTarget);
   const userId = useAuthStore((s) => s.user?.id);
   const navigate = useNavigate();
@@ -141,8 +142,9 @@ export function TabletOrderPage({
   // Server tax config (rate + inclusive mode) — the header total must match
   // the amount the money-path will charge (mirror of _pb1_split_v1).
   const { taxRate, taxInclusive } = useTaxConfig();
-  const preview = calculatePreview({ items, tableNumber, orderType }, taxRate, taxInclusive);
-  const isEmpty = items.length === 0;
+  const preview = calculatePreview({ items, tableNumber, orderType, extras }, taxRate, taxInclusive);
+  // ADR-074 — des extras sur un article déjà envoyé suffisent à un envoi.
+  const isEmpty = items.length === 0 && extras.length === 0;
   const isSending = mutation.isPending;
 
   const isAppendMode = appendToOrderId !== null;
@@ -220,6 +222,7 @@ export function TabletOrderPage({
         kitchenPublished = result.kitchenPublished !== false;
         printingConfirmed = result.printingConfirmed !== false;
         printingError = result.printingError;
+        if (result.extrasError) toast.error(`Items sent, but the extras were refused (${result.extrasError}). Add them again.`, { duration: 10000 });
       }
       const appendedTo = appendToOrderNumber;
       clearCart();

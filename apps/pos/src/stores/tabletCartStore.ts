@@ -6,7 +6,7 @@ import {
   removeItem as domainRemoveItem,
   updateQuantity as domainUpdateQuantity,
 } from '@breakery/domain';
-import type { CartItem, ComboComponent, Product, SelectedModifiers, TabletCart } from '@breakery/domain';
+import type { CartItem, ComboComponent, Product, SelectedModifiers, TabletCart, TabletExtraAdd } from '@breakery/domain';
 import { emitPosEvent, type PosEventFields, type PosEventType } from '@/features/audit/emitPosEvent';
 
 function emitTabletEvent(type: PosEventType, fields: PosEventFields = {}): void {
@@ -46,6 +46,14 @@ export interface TabletCartState {
   appendToOrderId: string | null;
   /** Numéro affichable de cette commande (#0042) — bandeau de mode ajout. */
   appendToOrderNumber: string | null;
+  /**
+   * ADR-074 — extras posés sur des articles DÉJÀ envoyés de la commande visée
+   * (mode ajout seulement). Une entrée par ligne ; partent au prochain envoi.
+   */
+  extras: TabletExtraAdd[];
+  /** Pose (ou remplace) les extras d'une ligne envoyée ; une liste vide les retire. */
+  setExtra: (extra: TabletExtraAdd) => void;
+  removeExtra: (orderItemId: string) => void;
   addItem: (product: Product, modifiers?: SelectedModifiers) => void;
   /**
    * Lot D (2026-09-05) — ajoute une ligne combo CONFIGURÉE, miroir de
@@ -92,7 +100,8 @@ export const useTabletCartStore = create<TabletCartState>()(
         const attempt: TabletSendAttempt = {
           clientUuid: crypto.randomUUID(), waiterId, online,
           cart: JSON.parse(JSON.stringify({ items: current.items, tableNumber: current.tableNumber,
-            orderType: current.orderType, notes: current.notes })) as TabletCart,
+            orderType: current.orderType, notes: current.notes,
+            ...(current.extras.length > 0 ? { extras: current.extras } : {}) })) as TabletCart,
           ...(current.appendToOrderId ? { appendToOrderId: current.appendToOrderId } : {}),
         };
         set({ pendingSend: attempt });
@@ -106,6 +115,27 @@ export const useTabletCartStore = create<TabletCartState>()(
       journaledNotes: null,
       appendToOrderId: null,
       appendToOrderNumber: null,
+      extras: [],
+
+      setExtra: (extra) => {
+        const { pendingSend, appendToOrderId, extras } = get();
+        if (pendingSend || !appendToOrderId) return;
+        const others = extras.filter((row) => row.order_item_id !== extra.order_item_id);
+        set({ extras: extra.modifiers.length > 0 ? [...others, extra] : others });
+        if (extra.modifiers.length > 0) {
+          emitTabletEvent('item_added', { payload: { product_id: extra.product_id, name: extra.name,
+            extra_on_sent_item: extra.order_item_id, extras: extra.modifiers.length } });
+        }
+      },
+
+      removeExtra: (orderItemId) => {
+        if (get().pendingSend) return;
+        const extra = get().extras.find((row) => row.order_item_id === orderItemId);
+        if (!extra) return;
+        set({ extras: get().extras.filter((row) => row.order_item_id !== orderItemId) });
+        emitTabletEvent('item_removed_pre_fire', { payload: { product_id: extra.product_id,
+          name: extra.name, extra_on_sent_item: orderItemId } });
+      },
 
       addItem: (product, modifiers = []) => {
         if (get().pendingSend) return;
@@ -187,9 +217,10 @@ export const useTabletCartStore = create<TabletCartState>()(
         if (get().pendingSend) return;
         set(
           target === null
-            ? { appendToOrderId: null, appendToOrderNumber: null }
+            ? { appendToOrderId: null, appendToOrderNumber: null, extras: [] }
             : {
                 items: [],
+                extras: [],
                 notes: null,
                 journaledNotes: null,
                 appendToOrderId: target.id,
@@ -211,6 +242,7 @@ export const useTabletCartStore = create<TabletCartState>()(
           journaledNotes: null,
           appendToOrderId: null,
           appendToOrderNumber: null,
+          extras: [],
         }),
     }),
     {
@@ -230,6 +262,7 @@ export const useTabletCartStore = create<TabletCartState>()(
         // NEUVE et la table recevrait deux additions.
         appendToOrderId: state.appendToOrderId,
         appendToOrderNumber: state.appendToOrderNumber,
+        extras: state.extras,
       }),
     },
   ),

@@ -37,7 +37,7 @@
 
 import { memo } from 'react';
 import { Button, Badge } from '@breakery/ui';
-import { formatOrderNumberShort, orderTypeLabel } from '@breakery/domain';
+import { formatOrderNumberShort, orderTypeLabel, groupModifierOptions } from '@breakery/domain';
 import { toast } from 'sonner';
 
 import { useAgeDerived, useAgeTimer } from '../hooks/useAgeTimer';
@@ -358,12 +358,12 @@ function KdsOrderCardImpl({ items }: KdsOrderCardProps) {
                 </div>
                 {item.modifiers.length > 0 ? (
                   <ul className="mt-1 space-y-0.5">
-                    {item.modifiers.map((mod, idx) => (
+                    {groupModifierOptions(item.modifiers).map((mod, idx) => (
                       <li
                         key={`${item.id}-mod-${idx}`}
                         className={`text-base ${cancelled ? 'text-text-muted line-through' : 'text-text-secondary'}`}
                       >
-                        {mod.group_name}: {mod.option_label}
+                        {mod.group_name}: {mod.count > 1 ? `${mod.count}× ` : ''}{mod.option_label}
                       </li>
                     ))}
                   </ul>
