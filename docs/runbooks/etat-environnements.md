@@ -26,6 +26,30 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 15 décembre 2026, 0 h 49 — APK tablettes 1.28 (bouton « Print Wi-Fi code », ADR-072) installée sur le CS30 et la Galaxy Tab A8
+
+Relevé du 14 décembre 2026, 23 h 28, au 15 décembre 2026, 0 h 49, UTC+8.
+Tablettes et lecture seule de la base de production ; aucune migration, aucune
+Edge Function, aucun back-office, aucun paquet caisse installé. Observé
+directement, sauf les lignes rapportées par GitHub.
+
+Motif : demande de Mamat du 14 décembre — fabriquer l'APK 1.28 depuis `master`
+avec le certificat de la 1.27, et s'arrêter avant installation si le
+certificat ne correspond pas à celui des tablettes.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Source | Archive `shop-release-779e4ed2…` du run `Package Shop Production` 49266589060, vert sur `779e4ed2` (pointe de `master`, fusion de #868). SHA-256 de l'archive égal à son `.sha256` (`920f5405…`) ; `release.json` porte `779e4ed2` | Rapporté par GitHub pour le run |
+| Base de production, avant installation | `wifi_vouchers` existe ; `claim_wifi_voucher_v1` et `import_wifi_vouchers_v1` existent | Lecture seule. Stock de codes Wi-Fi non relu |
+| APK 1.28 | `dist` du paquet copié, `cap sync android`, `assembleDebug` (JDK 21). `com.thebreakery.pos`, version 1.28 (code 29), SHA-256 `0292d68c3775adba66815a951df99e183feb385ccba14d3c3df53d5c5bf8f872`. Point d'entrée `index-B4Q5Vt1G.js`, égal à celui du paquet ; seule la référence de production ; libellé « Print Wi-Fi code » présent. Certificat `100d48b8…`, égal à celui du fichier 1.27. Conservée hors Git sous `.release-manifests/tablet-apk-1.28-20261214/` | — |
+| CS30 (`A59T11BGT3A01119`) | Câble sans données : connexion par débogage sans fil. Avant écriture : 1.27 (code 28) ; APK installée extraite, certificat `100d48b8…`. `adb install -r` : 1.28 (code 29), première installation inchangée (8 octobre) ; l'application démarre sur l'écran PIN avec l'utilisateur mémorisé | Aucun ticket Wi-Fi imprimé |
+| Galaxy Tab A8 (`R9RT200NJHB`) | Débogage sans fil. Avant écriture : 1.27 (code 28), certificat installé `100d48b8…`. `adb install -r` : 1.28 (code 29), première installation inchangée (22 août) ; écran PIN avec l'utilisateur mémorisé | Batterie à 6 % au relevé. Aucun ticket Wi-Fi imprimé |
+
+Le ticket Wi-Fi part de la tablette vers le pont d'impression de la caisse avec
+un nouveau type de travail (`wifi`), que seul un pont construit depuis
+`779e4ed2` sait contrôler. L'installation du paquet caisse correspondant n'a
+pas été vérifiée dans ce relevé : la contrôler avant le premier essai du bouton.
+
 ## Complément du 13 décembre 2026, 11 h 09 — assistant du back-office (ADR-071, PR #866) en production côté base, Edge Function et back-office `371168fa`
 
 Relevé du 13 décembre 2026, UTC+8. Base de production, Edge Function
