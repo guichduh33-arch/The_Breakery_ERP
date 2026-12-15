@@ -1,7 +1,17 @@
 import { roundIdr } from '@breakery/utils';
 import { lineTotalOf } from '../cart/lineTotal.js';
+import { calculatePriceAdjustment } from '../modifiers/calculatePriceAdjustment.js';
 import { DEFAULT_TAX_RATE } from '../orders/taxRate.js';
-import type { TabletCart } from './types.js';
+import type { TabletCart, TabletExtraAdd } from './types.js';
+
+/**
+ * ADR-074 — montant qu'ajoutent des extras à une ligne envoyée : leurs
+ * ajustements par article, fois la quantité de la ligne (même formule que
+ * `add_order_item_extras_v1`). Aperçu seulement, le serveur fait foi.
+ */
+export function extraAddTotalOf(extra: TabletExtraAdd): number {
+  return roundIdr(calculatePriceAdjustment(extra.modifiers) * extra.quantity);
+}
 
 export interface TabletPreview {
   items_total: number;
@@ -35,6 +45,9 @@ export function calculatePreview(
   let items_total = 0;
   for (const item of cart.items) {
     items_total += lineTotalOf(item);
+  }
+  for (const extra of cart.extras ?? []) {
+    items_total += extraAddTotalOf(extra);
   }
   if (taxInclusive) {
     const tax_amount = Math.round((items_total * taxRate) / (1 + taxRate));

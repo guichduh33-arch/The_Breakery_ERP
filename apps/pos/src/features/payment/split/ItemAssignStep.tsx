@@ -18,7 +18,7 @@
 import type { JSX } from 'react';
 import { Plus, Minus, Users } from 'lucide-react';
 import { Button, Currency, cn } from '@breakery/ui';
-import { lineUnitEach } from '@breakery/domain';
+import { lineUnitEach, formatModifierLabels } from '@breakery/domain';
 import type { CartItem } from '@breakery/domain';
 import { COLOR_CLASSES, type SplitPayer } from './types';
 
@@ -114,7 +114,7 @@ export function ItemAssignStep({
                     <div className="text-text-primary font-semibold leading-tight">{line.name}</div>
                     {line.modifiers.length > 0 && (
                       <div className="text-xs text-text-secondary mt-0.5 truncate">
-                        {line.modifiers.map((m) => m.option_label).join(' · ')}
+                        {formatModifierLabels(line.modifiers).join(' · ')}
                       </div>
                     )}
                   </div>

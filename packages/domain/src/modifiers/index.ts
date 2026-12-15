@@ -6,6 +6,12 @@ export {
   calculateLineTotal,
 } from './calculatePriceAdjustment.js';
 export { validateSelections, type ValidationError } from './validateSelections.js';
+export {
+  countModifierOption,
+  formatModifierLabels,
+  groupModifierOptions,
+  type GroupedModifierOption,
+} from './formatLabels.js';
 export { parseModifierIngredientsToDeduct } from './parseIngredients.js';
 export {
   modifierIngredientLineCost,

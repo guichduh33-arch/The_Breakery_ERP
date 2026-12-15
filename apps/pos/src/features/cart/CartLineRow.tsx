@@ -34,7 +34,7 @@
 import { Lock, Tag, Trash2 } from 'lucide-react';
 import type { JSX } from 'react';
 import { toast } from 'sonner';
-import { lineUnitEach, lineTotalOf } from '@breakery/domain';
+import { lineUnitEach, lineTotalOf, formatModifierLabels } from '@breakery/domain';
 import type { CartItem } from '@breakery/domain';
 import { Currency, ComboLineRow, cn } from '@breakery/ui';
 import { useComboConfig } from '@/features/combos/hooks/useComboConfig';
@@ -240,7 +240,7 @@ export function CartLineRow({
                   cancelled ? 'line-through text-text-muted' : 'text-gold',
                 )}
               >
-                {item.modifiers.map((m) => m.option_label).join(' · ')}
+                {formatModifierLabels(item.modifiers).join(' · ')}
               </span>
             )}
             {showUnit && (

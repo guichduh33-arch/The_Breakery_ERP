@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { groupItemsByStation, type CartItem, type PrepStation, type StationTicketPayload } from '@breakery/domain';
+import { groupItemsByStation, type CartItem, type PrepStation, type StationTicketPayload, formatModifierLabels } from '@breakery/domain';
 import type { PaymentAttempt } from '@/stores/paymentAttempt';
 import { usePaymentStore } from '@/stores/paymentStore';
 import { snapshotCart } from '@/stores/orderSnapshot';
@@ -31,7 +31,7 @@ export async function printPaidSnapshot(snapshot: PaymentAttempt, orderNumber: s
   const copies = await getKotCopies(qc);
   const resolvedPrinters = printers ?? await getStationPrinters(qc);
   const ticketItems = (lines: CartItem[]) => lines.map((item) => ({ name: item.name, quantity: item.quantity,
-    modifiers: [...item.modifiers.map((m) => m.option_label), ...(item.combo_components ?? []).flatMap((c) =>
+    modifiers: [...formatModifierLabels(item.modifiers), ...(item.combo_components ?? []).flatMap((c) =>
       [c.name ?? 'Component', ...(c.modifiers ?? []).map((m) => `${c.name ?? 'Component'}: ${m.option_label}`)])] }));
   async function print(role: PrepStation | 'waiter', lines: CartItem[], count: number) {
     if (count === 0) return { success: true };

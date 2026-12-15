@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { groupItemsByStation, type TabletCart, type PrepStation } from '@breakery/domain';
+import { groupItemsByStation, type TabletCart, type PrepStation, formatModifierLabels } from '@breakery/domain';
 import { getStationMap, STATION_MAP_KEY } from '@/features/cart/hooks/useStationMap';
 import { getStationPrinters, STATION_PRINTERS_KEY, type StationPrintersMap, type StationPrinterInfo } from '@/features/cart/hooks/useStationPrinters';
 import { getKotCopies, KOT_COPIES_KEY, type KotCopies } from '@/features/settings/hooks/useKotCopies';
@@ -34,7 +34,7 @@ export async function printTabletTickets(qc: QueryClient, cart: TabletCart, clie
         ...(additional ? { additional: true } : {}),
         items: items.map((item) => ({ name: item.name, quantity: item.quantity,
           ...(cart.notes ? { note: cart.notes } : {}),
-          modifiers: [...item.modifiers.map((m) => m.option_label),
+          modifiers: [...formatModifierLabels(item.modifiers),
             ...(item.combo_components ?? []).flatMap((component) => [component.name ?? 'Component',
               ...(component.modifiers ?? []).map((m) => `${component.name ?? 'Component'}: ${m.option_label}`)])] })),
       }, printers.get(role), count, undefined, `tablet:${clientUuid}:${role}`);

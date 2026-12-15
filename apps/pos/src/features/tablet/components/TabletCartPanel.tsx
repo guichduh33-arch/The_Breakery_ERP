@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { ShoppingBag } from 'lucide-react';
 import { cn, Currency } from '@breakery/ui';
-import { calculatePreview } from '@breakery/domain';
+import { calculatePreview, formatModifierLabels } from '@breakery/domain';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
 import { useTabletCartStore } from '@/stores/tabletCartStore';
 import { AdaptiveCartPanel } from '@/components/AdaptiveCartPanel';
 import { TabletComboLine } from './TabletComboLine';
+import { TabletSentItems } from './TabletSentItems';
 
 export interface TabletCartPanelProps {
   /**
@@ -35,14 +36,17 @@ export function TabletCartPanel({ footer, compactAction }: TabletCartPanelProps 
   const commitNotes = useTabletCartStore((s) => s.commitNotes);
   const updateQuantity = useTabletCartStore((s) => s.updateQuantity);
   const removeItem = useTabletCartStore((s) => s.removeItem);
+  const extras = useTabletCartStore((s) => s.extras);
+  const appendToOrderId = useTabletCartStore((s) => s.appendToOrderId);
 
   // Tax estimated at the SERVER config (business_config.tax_rate +
   // tax_inclusive) — the money-path RPC charges this same split. Display-only:
   // the server stays pricing authority.
   const { taxRate, taxInclusive } = useTaxConfig();
-  const preview = calculatePreview({ items, tableNumber, orderType }, taxRate, taxInclusive);
+  const preview = calculatePreview({ items, tableNumber, orderType, extras }, taxRate, taxInclusive);
   const taxPercentLabel = `${Math.round(taxRate * 100)}%`;
-  const isEmpty = items.length === 0;
+  // ADR-074 — des extras sur un article déjà envoyé suffisent à un envoi.
+  const isEmpty = items.length === 0 && extras.length === 0;
   const itemCount = useMemo(() => items.reduce((sum, i) => sum + i.quantity, 0), [items]);
 
   // Ticket 5 — collapsible in portrait so the cart hands space back to the
@@ -84,7 +88,8 @@ export function TabletCartPanel({ footer, compactAction }: TabletCartPanelProps 
           <h2 className="text-sm font-semibold">Order</h2>{!isEmpty && countBadge}
         </header>
         <div className="flex-1 overflow-y-auto">
-          {isEmpty ? (
+          {appendToOrderId !== null && <TabletSentItems orderId={appendToOrderId} />}
+          {items.length === 0 && appendToOrderId !== null ? null : items.length === 0 ? (
             <div className="h-full grid place-items-center text-text-muted">
               <div className="text-center space-y-2">
                 <ShoppingBag className="h-12 w-12 mx-auto opacity-50" aria-hidden />
@@ -103,7 +108,7 @@ export function TabletCartPanel({ footer, compactAction }: TabletCartPanelProps 
                           composant par composant (même partage qu'au comptoir). */}
                       {item.modifiers.length > 0 && item.combo_components === undefined && (
                         <div className="text-xs text-text-muted">
-                          {item.modifiers.map((m) => m.option_label).join(' · ')}
+                          {formatModifierLabels(item.modifiers).join(' · ')}
                         </div>
                       )}
                       {/* Lot D — composition d'une ligne combo, sous son nom. */}

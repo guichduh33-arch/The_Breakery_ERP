@@ -60,6 +60,7 @@ export const ORDER_HISTORY_LABELS: Readonly<Record<string, string>> = {
   'order.void': 'Order voided',
   'order.cancel_unpaid': 'Unpaid order voided',
   'order.item_cancelled': 'Item cancelled',
+  'order.item_extras_added': 'Extras added after sending to kitchen',
   'order.item.cancel': 'Item cancelled',
   'order.cancel_item': 'Item cancellation authorized',
   'order.table_transfer': 'Table changed',

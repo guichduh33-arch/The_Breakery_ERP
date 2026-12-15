@@ -12,7 +12,7 @@ import type { OrderSnapshot } from '@/stores/orderSnapshot';
 import { mintDiscountAuthorization } from '@/features/discounts/mintDiscountAuthorization';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { PrepStation, PrinterRole } from '@breakery/domain';
-import { groupItemsByStation } from '@breakery/domain';
+import { formatModifierLabels, groupItemsByStation } from '@breakery/domain';
 import type { DispatchStation } from '@breakery/domain';
 import type { Json } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase';
@@ -438,7 +438,7 @@ export function useFireToStations(): UseFireToStationsResult {
             items: items.map((item) => ({
               name: item.name,
               quantity: item.quantity,
-              modifiers: [ ...item.modifiers.map((m) => m.option_label), ...(item.combo_components ?? []).flatMap((component) => [(component.name ?? 'Component'), ...(component.modifiers ?? []).map((modifier) => `${(component.name ?? 'Component')}: ${modifier.option_label}`)]) ],
+              modifiers: [ ...formatModifierLabels(item.modifiers), ...(item.combo_components ?? []).flatMap((component) => [(component.name ?? 'Component'), ...(component.modifiers ?? []).map((modifier) => `${(component.name ?? 'Component')}: ${modifier.option_label}`)]) ],
             })),
             ...(isAdditional ? { additional: true } : {}),
           };
@@ -463,7 +463,7 @@ export function useFireToStations(): UseFireToStationsResult {
           .map((item) => ({
             name: item.name,
             quantity: item.quantity,
-            modifiers: [ ...item.modifiers.map((m) => m.option_label), ...(item.combo_components ?? []).flatMap((component) => [(component.name ?? 'Component'), ...(component.modifiers ?? []).map((modifier) => `${(component.name ?? 'Component')}: ${modifier.option_label}`)]) ],
+            modifiers: [ ...formatModifierLabels(item.modifiers), ...(item.combo_components ?? []).flatMap((component) => [(component.name ?? 'Component'), ...(component.modifiers ?? []).map((modifier) => `${(component.name ?? 'Component')}: ${modifier.option_label}`)]) ],
           }));
         if (waiterItems.length > 0) {
           const waiterPayload: StationTicketPayload = {
