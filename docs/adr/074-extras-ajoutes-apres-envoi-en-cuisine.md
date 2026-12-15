@@ -2,7 +2,8 @@
 
 Date : 2026-12-15
 
-Statut : Proposé (en attente de l'accord de Mamat). Remplace, pour ce seul cas,
+Statut : décision de Mamat du 2026-12-15, prise en conversation (mise en
+production sans code manager). Remplace, pour ce seul cas,
 la phrase « la modification des modifiers » de la décision D1 de l'ADR-010. Le
 reste de l'ADR-010 reste en vigueur.
 
