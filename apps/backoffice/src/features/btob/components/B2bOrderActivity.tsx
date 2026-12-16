@@ -2,6 +2,7 @@
 //
 // Section « Activity » de la fiche commande B2B : chaque geste avec sa date et
 // son heure, son action, la personne et le détail. Les plus récents d'abord.
+// Un règlement annulé reste à sa date, barré et marqué « Voided ».
 
 import type { JSX } from 'react';
 import { formatDateTimeWita } from '@breakery/utils';
@@ -10,9 +11,10 @@ import { buildB2bOrderActivity } from '../b2bOrderActivity.js';
 import { useB2bOrderActivity } from '../hooks/useB2bOrderActivity.js';
 
 export function B2bOrderActivity({ orderId }: { orderId: string }): JSX.Element {
-  const { canReadAudit, audit, payments } = useB2bOrderActivity(orderId);
-  const loading = payments.isLoading || (canReadAudit && audit.isLoading);
-  const events = buildB2bOrderActivity(audit.data ?? [], payments.data ?? []);
+  const { canReadAudit, audit, payments, voided } = useB2bOrderActivity(orderId);
+  const loading = payments.isLoading || voided.isLoading || (canReadAudit && audit.isLoading);
+  const events = buildB2bOrderActivity(audit.data ?? [], payments.data ?? [], voided.data ?? [], orderId);
+  const paymentsFailed = payments.isError || voided.isError;
 
   return (
     <section aria-labelledby="b2b-order-activity" className="rounded-md border border-border-subtle bg-bg-elevated p-6">
@@ -22,12 +24,13 @@ export function B2bOrderActivity({ orderId }: { orderId: string }): JSX.Element 
           Only payments are listed. Order events (creation, edits, pickup, collection) need the audit permission.
         </p>
       )}
-      {(audit.isError || payments.isError) && (
+      {(audit.isError || paymentsFailed) && (
         <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-danger-as-text">
           {audit.isError ? 'Order events could not be loaded.' : 'Payments could not be loaded.'}
           <Button size="sm" variant="secondary" onClick={() => {
             if (audit.isError) void audit.refetch();
             if (payments.isError) void payments.refetch();
+            if (voided.isError) void voided.refetch();
           }}>
             Try again
           </Button>
@@ -55,11 +58,18 @@ export function B2bOrderActivity({ orderId }: { orderId: string }): JSX.Element 
                   <td className="whitespace-nowrap py-3 pr-4 tabular-nums text-text-secondary">
                     <time dateTime={e.at}>{formatDateTimeWita(e.at)}</time>
                   </td>
-                  <td className="py-3 pr-4 font-medium text-text-primary">{e.action}</td>
+                  <td className="py-3 pr-4 font-medium text-text-primary">
+                    {e.voided === true ? (
+                      <>
+                        <s className="text-text-muted">{e.action}</s>{' '}
+                        <span className="rounded border border-red px-1 text-xs font-semibold text-red-as-text">Voided</span>
+                      </>
+                    ) : e.action}
+                  </td>
                   <td className="py-3 pr-4 text-text-primary">
                     {e.person ?? <span className="text-text-muted">Not recorded</span>}
                   </td>
-                  <td className="py-3 text-text-secondary">{e.detail ?? '—'}</td>
+                  <td className={`py-3 text-text-secondary${e.voided === true ? ' line-through' : ''}`}>{e.detail ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

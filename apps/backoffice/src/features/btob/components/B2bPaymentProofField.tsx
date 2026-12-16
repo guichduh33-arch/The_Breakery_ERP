@@ -1,6 +1,6 @@
 // apps/backoffice/src/features/btob/components/B2bPaymentProofField.tsx
 //
-// Champ « justificatif » de la modale de règlement B2B : JPEG ou PDF, 5 Mo
+// Champ « justificatif » de la modale de règlement B2B : JPEG, PNG ou PDF, 5 Mo
 // (bucket b2b-payment-proofs). L'empreinte est calculée à la sélection pour
 // être figée dans la tentative ; le fichier lui-même n'est jamais persisté.
 
@@ -85,7 +85,7 @@ export function B2bPaymentProofField({ value, onChange, onBusyChange, disabled, 
         </p>
       )}
       {value === null && pendingProof === undefined && (
-        <p className="text-xs text-text-muted">JPEG or PDF, up to 5 MB.</p>
+        <p className="text-xs text-text-muted">JPEG, PNG or PDF, up to 5 MB.</p>
       )}
       {error !== null && <p role="alert" className="text-xs text-danger">{error}</p>}
     </div>

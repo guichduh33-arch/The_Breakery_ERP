@@ -31,9 +31,9 @@ function renderModal(onClose = vi.fn()) {
 }
 
 describe('AdjustB2bBalanceModal', () => {
-  it('submits delta + reason + PIN to adjust_b2b_balance_v5 with an idempotency key', async () => {
+  it('submits the write-down as a negative delta + reason + PIN to adjust_b2b_balance_v5 with an idempotency key', async () => {
     renderModal();
-    fireEvent.change(screen.getByLabelText(/delta/i), { target: { value: '-50000' } });
+    fireEvent.change(screen.getByLabelText(/write-down amount/i), { target: { value: '50000' } });
     fireEvent.change(screen.getByLabelText(/reason/i), { target: { value: 'write-off drift' } });
     fireEvent.change(screen.getByLabelText(/manager pin/i), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: /adjust balance/i }));
@@ -47,9 +47,32 @@ describe('AdjustB2bBalanceModal', () => {
     expect(typeof args.p_idempotency_key).toBe('string');
   });
 
-  it('disables submit while delta is 0 or reason/PIN empty', () => {
+  it('disables submit while the amount is empty or reason/PIN empty', () => {
     renderModal();
     expect(screen.getByRole('button', { name: /adjust balance/i })).toBeDisabled();
+  });
+
+  it('only accepts a write-down and points increases to a B2B order', () => {
+    renderModal();
+    expect(screen.getByText(/to increase what a customer owes, create a b2b order/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/write-down amount/i), { target: { value: '-5000' } });
+    fireEvent.change(screen.getByLabelText(/reason/i), { target: { value: 'late fee' } });
+    fireEvent.change(screen.getByLabelText(/manager pin/i), { target: { value: '123456' } });
+    expect(screen.getByLabelText(/write-down amount/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: /adjust balance/i })).toBeDisabled();
+  });
+
+  it('explains a write-down larger than the open invoices', async () => {
+    rpcMock.mockImplementationOnce(() => Promise.resolve({
+      data: null,
+      error: { message: 'adjustment_exceeds_open_invoices (open: 150000.00, amount: 200000.00)' },
+    }) as never);
+    renderModal();
+    fireEvent.change(screen.getByLabelText(/write-down amount/i), { target: { value: '200000' } });
+    fireEvent.change(screen.getByLabelText(/reason/i), { target: { value: 'write-off drift' } });
+    fireEvent.change(screen.getByLabelText(/manager pin/i), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /adjust balance/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/larger than the customer's open invoices/i);
   });
 
   it('clears delta/reason/PIN when reopened after a cancel (open-keyed reset)', () => {
@@ -62,7 +85,7 @@ describe('AdjustB2bBalanceModal', () => {
       </QueryClientProvider>
     );
     const { rerender } = render(tree(true));
-    fireEvent.change(screen.getByLabelText(/delta/i), { target: { value: '-50000' } });
+    fireEvent.change(screen.getByLabelText(/write-down amount/i), { target: { value: '50000' } });
     fireEvent.change(screen.getByLabelText(/reason/i), { target: { value: 'write-off drift' } });
     fireEvent.change(screen.getByLabelText(/manager pin/i), { target: { value: '123456' } });
     expect(screen.getByLabelText(/manager pin/i)).toHaveValue('123456');
@@ -70,7 +93,7 @@ describe('AdjustB2bBalanceModal', () => {
     rerender(tree(false)); // cancel/close — component stays mounted
     rerender(tree(true));  // reopen
 
-    expect(screen.getByLabelText(/delta/i)).toHaveValue(null);
+    expect(screen.getByLabelText(/write-down amount/i)).toHaveValue(null);
     expect(screen.getByLabelText(/reason/i)).toHaveValue('');
     expect(screen.getByLabelText(/manager pin/i)).toHaveValue('');
     expect(screen.getByRole('button', { name: /adjust balance/i })).toBeDisabled();

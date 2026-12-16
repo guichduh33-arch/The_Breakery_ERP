@@ -25,6 +25,7 @@ export function isVoidReasonValid(reason: string): boolean {
 export const VOID_PAYMENT_ERROR_COPY: Record<VoidB2bPaymentErrorCode, string> = {
   payment_reconciled:       'This payment is matched to a bank statement line. Unmatch it in Bank reconciliation first, then void it.',
   payment_in_transit:       'This payment is marked as in transit in Bank reconciliation. Remove the transit mark first, then void it.',
+  cash_already_deposited:   'Cash has left the undeposited cash wallet since this payment (deposit, transfer or withdrawal). Correct it with a cash movement instead.',
   bank_period_finalized:    'The bank reconciliation period of this payment is finalized. It can no longer be voided here.',
   payment_already_voided:   'This payment was already voided.',
   payment_not_found:        'This payment no longer exists. Refresh the list.',

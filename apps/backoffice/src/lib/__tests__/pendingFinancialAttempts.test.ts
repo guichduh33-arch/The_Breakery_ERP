@@ -33,7 +33,9 @@ describe('durable financial attempts', () => {
     const proof = { mime: 'application/pdf', size: 1024, sha256: 'a'.repeat(64) };
     expect(validPayload('payment', 'customer-a', base)).toBe(true);
     expect(validPayload('payment', 'customer-a', { ...base, proof, confirmBackdate: true })).toBe(true);
-    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, mime: 'image/png' } })).toBe(false);
+    // Revue 2026-12-16 I4 : le PNG est accepté comme justificatif, le GIF non.
+    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, mime: 'image/png' } })).toBe(true);
+    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, mime: 'image/gif' } })).toBe(false);
     expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, size: 6 * 1024 * 1024 } })).toBe(false);
     expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, sha256: 'not-a-digest' } })).toBe(false);
     expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, path: 'payments/x.pdf' } })).toBe(false);

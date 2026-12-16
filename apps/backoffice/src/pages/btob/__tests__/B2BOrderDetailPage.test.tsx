@@ -223,6 +223,15 @@ describe('B2B order detail', () => {
     expect(await screen.findByTestId('cb2b-error')).toHaveTextContent('already has a payment allocated');
     expect(screen.queryByText('B2B orders list')).not.toBeInTheDocument();
   });
+  it('explains that a balance write-down blocks the cancel', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'order_has_adjustments' } });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    fireEvent.change(screen.getByTestId('cb2b-reason'), { target: { value: 'Wrong quantity' } });
+    fireEvent.change(screen.getByTestId('cb2b-pin'), { target: { value: '112233' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel invoice' }));
+    expect(await screen.findByTestId('cb2b-error')).toHaveTextContent('A balance write-down already covers part of this invoice');
+  });
   it.each(['paid', 'partial'] as const)('does not offer cancelling after %s', async (flag) => {
     state[flag] = true;
     setup();

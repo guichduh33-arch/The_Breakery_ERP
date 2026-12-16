@@ -5,7 +5,8 @@
 // restitué (avoir rendu pour un règlement par avoir). Permission
 // b2b.payment.void (SUPER_ADMIN), PIN manager, motif d'au moins 10 caractères.
 // Refus si le règlement est rapproché ou en transit bancaire : il faut d'abord
-// défaire le rapprochement. Un PIN faux est RETOURNÉ ({ok:false}) pour que le
+// défaire le rapprochement. Refus aussi d'un règlement en espèces dont l'espèce a
+// pu quitter le coffre non déposé (dépôt, transfert, retrait enregistré après). Un PIN faux est RETOURNÉ ({ok:false}) pour que le
 // compteur de verrouillage soit commité côté serveur.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +28,7 @@ export type VoidB2bPaymentErrorCode =
   | 'payment_already_voided'
   | 'payment_reconciled'
   | 'payment_in_transit'
+  | 'cash_already_deposited'
   | 'bank_period_finalized'
   | 'journal_entry_not_posted'
   | 'no_journal_entry'
@@ -62,6 +64,7 @@ export interface VoidB2bPaymentResult {
 export function classifyVoidError(message: string): VoidB2bPaymentErrorCode {
   if (message.includes('payment_reconciled_unmatch_first'))      return 'payment_reconciled';
   if (message.includes('payment_in_bank_transit_unmark_first'))  return 'payment_in_transit';
+  if (message.includes('cash_already_deposited'))                return 'cash_already_deposited';
   if (message.includes('bank_period_finalized'))                 return 'bank_period_finalized';
   if (message.includes('payment_already_voided'))                return 'payment_already_voided';
   if (message.includes('payment_not_found'))                     return 'payment_not_found';

@@ -1,7 +1,8 @@
 // apps/backoffice/src/features/btob/components/CancelB2bOrderModal.tsx
 // Session 56 — DEV-S52-03 : cancel an unpaid b2b_pending invoice.
 // Wraps cancel_b2b_order (contre-écriture, stock déjà retiré seulement, encours).
-// Blocked server-side when any allocation exists (order_has_payments).
+// Blocked server-side when any allocation exists (order_has_payments, or
+// order_has_adjustments when a balance write-down covers the invoice).
 // One modal opening = one idempotency key (rotated on close, S55 pattern).
 // 2026-12-16 — cancel_b2b_order_v7 : PIN manager et motif exploitable
 // (au moins 10 caractères dont une lettre), mêmes règles que le serveur.
@@ -23,6 +24,7 @@ function isCancelReasonValid(reason: string): boolean {
 
 const ERROR_COPY: Record<string, string> = {
   order_has_payments:    'This invoice already has a payment allocated — handle the payment first.',
+  order_has_adjustments: 'A balance write-down already covers part of this invoice, so it can no longer be cancelled.',
   order_not_cancellable: 'Only unpaid b2b_pending invoices can be cancelled.',
   delivered_owner_only:  'This order was already delivered or collected. Only the business owner can cancel it.',
   reason_required:       'Enter a reason of at least 10 characters, including letters.',

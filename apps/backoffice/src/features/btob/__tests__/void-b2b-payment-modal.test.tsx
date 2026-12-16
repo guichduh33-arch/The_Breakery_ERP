@@ -71,6 +71,14 @@ describe('VoidB2bPaymentModal', () => {
     expect(await screen.findByTestId('vb2b-error')).toHaveTextContent(/Unmatch it in Bank reconciliation first/);
   });
 
+  it('explains that deposited cash cannot be voided', async () => {
+    mockRpc.mockReturnValue({ data: null, error: { code: 'P0001', message: 'cash_already_deposited' } });
+    renderModal();
+    fill();
+    fireEvent.click(screen.getByTestId('vb2b-confirm'));
+    expect(await screen.findByTestId('vb2b-error')).toHaveTextContent(/Cash has left the undeposited cash wallet/);
+  });
+
   it('clears the PIN after a returned invalid_pin refusal', async () => {
     mockRpc.mockReturnValue({ data: { ok: false, error: 'invalid_pin' }, error: null });
     renderModal();
@@ -85,6 +93,7 @@ describe('VoidB2bPaymentModal', () => {
     expect(classifyVoidError('payment_already_voided')).toBe('payment_already_voided');
     expect(classifyVoidError('permission_denied: b2b.payment.void')).toBe('permission_denied');
     expect(classifyVoidError('bank_period_finalized')).toBe('bank_period_finalized');
+    expect(classifyVoidError('cash_already_deposited')).toBe('cash_already_deposited');
     expect(classifyVoidError('period_undefined: no fiscal period covers 2026-12-16')).toBe('fiscal_period_closed');
   });
 });

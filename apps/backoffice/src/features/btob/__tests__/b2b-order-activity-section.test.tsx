@@ -10,6 +10,7 @@ import { B2bOrderActivity } from '../components/B2bOrderActivity.js';
 const state = vi.hoisted(() => ({
   canReadAudit: true,
   auditError: false,
+  withVoided: false,
 }));
 
 vi.mock('../hooks/useB2bOrderActivity.js', () => ({
@@ -32,11 +33,20 @@ vi.mock('../hooks/useB2bOrderActivity.js', () => ({
       }],
       isLoading: false, isError: false, refetch: vi.fn(),
     },
+    voided: {
+      data: state.withVoided ? [{
+        id: 'p9', payment_number: 'BP-2026-0031', method: 'cash', paid_at: '2026-11-04T03:00:00Z',
+        created_at: '2026-11-04T03:00:00Z', voided_at: '2026-11-04T05:00:00Z', void_reason: 'Duplicate',
+        allocation: [{ invoice_id: 'o1', amount_applied: 50000, fully_settled: false }],
+        creator: { full_name: 'Annisa' }, voider: { full_name: 'Riyanti' },
+      }] : [],
+      isLoading: false, isError: false, refetch: vi.fn(),
+    },
   }),
 }));
 
 describe('B2bOrderActivity', () => {
-  beforeEach(() => { state.canReadAudit = true; state.auditError = false; });
+  beforeEach(() => { state.canReadAudit = true; state.auditError = false; state.withVoided = false; });
 
   it('lists date & time, action, user and details, most recent first', () => {
     render(<B2bOrderActivity orderId="o1" />);
@@ -62,5 +72,18 @@ describe('B2bOrderActivity', () => {
     render(<B2bOrderActivity orderId="o1" />);
     expect(screen.getByRole('alert')).toHaveTextContent(/order events could not be loaded/i);
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+  });
+
+  it('shows a voided payment struck through and marked Voided, with the void as its own event', () => {
+    state.withVoided = true;
+    render(<B2bOrderActivity orderId="o1" />);
+    const rows = screen.getAllByRole('row').slice(1);
+    const voidedRow = rows.find((r) => r.textContent?.includes('BP-2026-0031 · Cash'));
+    expect(voidedRow).toBeDefined();
+    expect(voidedRow).toHaveTextContent('Voided');
+    expect(voidedRow?.querySelector('s')).toHaveTextContent('Payment received');
+    const voidEvent = rows.find((r) => r.textContent?.includes('Payment voided'));
+    expect(voidEvent).toHaveTextContent('Riyanti');
+    expect(voidEvent).toHaveTextContent('Reason: Duplicate');
   });
 });

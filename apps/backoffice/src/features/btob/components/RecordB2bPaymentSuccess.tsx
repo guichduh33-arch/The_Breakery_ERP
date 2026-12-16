@@ -4,6 +4,8 @@
 // factures imputées (jamais des fragments d'UUID). Les libellés connus au
 // moment de l'envoi servent d'abord ; une facture absente de la liste ouverte
 // (rejeu, facture hors page) est relue par id.
+// Un rejeu peut viser un règlement annulé depuis (revue 2026-12-16 M1) : le
+// récapitulatif le dit, les imputations affichées sont celles d'origine.
 
 import type { JSX } from 'react';
 import { formatCurrency } from '@breakery/utils';
@@ -30,7 +32,12 @@ export function RecordB2bPaymentSuccess({ result, knownLabels, onDone }: RecordB
     <div className="space-y-3" data-testid="rp-success">
       <div className="rounded-md border border-border-subtle bg-bg-overlay p-3 text-sm">
         Payment <span className="font-mono" data-testid="rp-success-number">{result.payment_number}</span> recorded.
-        {settled.length > 0 && (
+        {result.voided === true && (
+          <div role="status" className="mt-1 text-xs font-semibold text-red-as-text" data-testid="rp-success-voided">
+            This payment was voided afterwards. It no longer settles the invoices below.
+          </div>
+        )}
+        {settled.length > 0 && result.voided !== true && (
           <div className="mt-1 text-xs text-text-secondary" data-testid="rp-success-settled">
             Settled invoices: {settled.map((a) => label(a.invoice_id)).join(', ')}
           </div>
@@ -42,7 +49,7 @@ export function RecordB2bPaymentSuccess({ result, knownLabels, onDone }: RecordB
             <span className="font-mono">{label(a.invoice_id)}</span>
             <span className="flex items-center gap-2">
               <span className="font-mono">{formatCurrency(a.amount_applied)}</span>
-              {a.fully_settled === true && (
+              {a.fully_settled === true && result.voided !== true && (
                 <span className={`${B2B_SETTLEMENT_BADGE} ${B2B_SETTLEMENT_TONE.paid}`}>settled</span>
               )}
             </span>

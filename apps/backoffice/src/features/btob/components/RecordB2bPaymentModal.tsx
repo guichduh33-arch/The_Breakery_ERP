@@ -24,7 +24,10 @@ import { useB2bCustomers } from '../hooks/useB2bCustomers.js';
 import { useB2bInvoices, type B2bInvoiceRow } from '../hooks/useB2bInvoices.js';
 import { b2bInvoiceLabel } from '../hooks/useB2bInvoiceLabels.js';
 import { recordB2bPaymentErrorMessage } from '../recordB2bPaymentErrors.js';
-import { B2B_PAYMENT_BACKDATE_CONFIRM_LABEL, isB2bPaymentBackdated } from '../b2bPaymentBackdate.js';
+import {
+  B2B_PAYMENT_BACKDATE_CONFIRM_LABEL, B2B_PAYMENT_FUTURE_DATE_MESSAGE,
+  b2bPaymentMaxPaidAt, isB2bPaymentBackdated, isB2bPaymentInFuture,
+} from '../b2bPaymentBackdate.js';
 import { B2bPaymentProofField, type SelectedB2bPaymentProof } from './B2bPaymentProofField.js';
 import { RecordB2bPaymentSuccess } from './RecordB2bPaymentSuccess.js';
 import { B2B_PAYMENT_METHODS, B2B_PAYMENT_METHOD_LABEL, b2bPaymentMethodNeedsReference } from '../b2bPaymentMethods.js';
@@ -124,7 +127,9 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
   // La date de paiement est obligatoire : sans elle, la RPC retombait sur now()
   // en silence et la facture prenait le jour de saisie comme jour d'encaissement.
   // Une tentative en attente rejoue sa charge figée telle quelle.
-  const paidAtValid   = Boolean(snapshot) || paidAt.trim() !== '';
+  // Jour métier Asia/Makassar, comme le serveur : jamais l'horloge du navigateur.
+  const paidAtFuture  = !snapshot && paidAt.trim() !== '' && isB2bPaymentInFuture(paidAt);
+  const paidAtValid   = Boolean(snapshot) || (paidAt.trim() !== '' && !paidAtFuture);
   // record_b2b_payment_v8 : un règlement non espèces se prouve par sa référence.
   const methodValid = Boolean(snapshot) || method !== '';
   const referenceRequired = method !== '' && b2bPaymentMethodNeedsReference(method);
@@ -391,11 +396,16 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
                 required
                 aria-required="true"
                 value={snapshot ? snapshot.paidAt ?? '' : paidAt}
+                max={b2bPaymentMaxPaidAt()}
+                aria-invalid={paidAtFuture}
                 disabled={frozen}
                 onChange={(e) => { setPaidAt(e.target.value); setBackdateRequired(false); setBackdateConfirmed(false); }}
               />
               {!snapshot && paidAt.trim() === '' && (
                 <p className="text-xs text-text-secondary">Required: the date the customer paid.</p>
+              )}
+              {paidAtFuture && (
+                <p className="text-xs text-red-as-text" data-testid="rp-paid-at-future">{B2B_PAYMENT_FUTURE_DATE_MESSAGE}</p>
               )}
             </div>
           </div>

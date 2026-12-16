@@ -17,7 +17,7 @@ export interface PaymentSnapshot {
   notes?: string;
   invoiceIds?: string[];
   /** Empreinte du justificatif : le chemin se déduit de la clé d'idempotence. */
-  proof?: { mime: 'image/jpeg' | 'application/pdf'; size: number; sha256: string };
+  proof?: { mime: 'image/jpeg' | 'image/png' | 'application/pdf'; size: number; sha256: string };
   /** Rétrodatage de plus de 30 jours confirmé explicitement par l'opérateur. */
   confirmBackdate?: boolean;
 }
@@ -147,7 +147,7 @@ export function validPayload(operation: FinancialOperation, target: string, valu
       && value.invoiceIds.length <= 1000 && value.invoiceIds.every(identifier)))
     && (value.confirmBackdate === undefined || typeof value.confirmBackdate === 'boolean')
     && (value.proof === undefined || (isRecord(value.proof) && exact(value.proof, ['mime', 'size', 'sha256'])
-      && (value.proof.mime === 'image/jpeg' || value.proof.mime === 'application/pdf')
+      && (value.proof.mime === 'image/jpeg' || value.proof.mime === 'image/png' || value.proof.mime === 'application/pdf')
       && finite(value.proof.size) && Number.isInteger(value.proof.size) && value.proof.size > 0 && value.proof.size <= 5242880
       && typeof value.proof.sha256 === 'string' && /^[a-f0-9]{64}$/.test(value.proof.sha256)));
 }

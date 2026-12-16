@@ -104,6 +104,8 @@ export interface RecordB2bPaymentResult {
   allocated_total:        number;
   unallocated:            number;
   idempotent_replay:      boolean;
+  /** Rejeu d'un règlement annulé depuis (void_b2b_payment_v1) : le résultat figé n'impute plus rien. */
+  voided?:                boolean;
 }
 
 export function classify(message: string): RecordB2bPaymentErrorCode {
@@ -251,7 +253,9 @@ export function validPaymentResult(data: unknown, amount: number): data is Recor
     || !identifier(data.je_id) || !finite(data.customer_balance_after) || data.customer_balance_after < 0
     || !finite(data.allocated_total) || data.allocated_total < 0
     || !finite(data.unallocated) || data.unallocated < 0 || typeof data.idempotent_replay !== 'boolean'
-    || (!data.idempotent_replay && data.unallocated !== 0)) return false;
+    || (!data.idempotent_replay && data.unallocated !== 0)
+    || (data.voided !== undefined && typeof data.voided !== 'boolean')
+    || (data.voided === true && !data.idempotent_replay)) return false;
   const validAllocation = (value: unknown) => isRecord(value) && identifier(value.invoice_id)
     && finite(value.amount_applied) && value.amount_applied > 0
     && (value.fully_settled === undefined || typeof value.fully_settled === 'boolean');

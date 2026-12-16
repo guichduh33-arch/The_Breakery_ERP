@@ -3,15 +3,19 @@
 // S76 — inventaire ⚫ #13 : ajustement manuel d'encours B2B (JE + PIN manager).
 // Mirrors the RecordB2bPaymentModal structure (single-screen Dialog form,
 // useId-scoped labels, inline alert on error).
-// ADR-055 règle 6 : un passage en perte (delta négatif) au-delà de 1 000 000 IDR
-// exige un second profil, choisi ici et vérifié par le serveur.
+// ADR-055 règle 6 : un passage en perte au-delà de 1 000 000 IDR exige un
+// second profil, choisi ici et vérifié par le serveur.
+// Revue 2026-12-16 : baisses seulement. L'opérateur saisit le montant à passer
+// en perte (positif), envoyé comme delta négatif ; une hausse passe par une
+// commande B2B (le serveur refuse adjustment_increase_not_supported).
 
 import { useEffect, useId, useState, type JSX } from 'react';
 import { Dialog, DialogDescription, Input } from '@breakery/ui';
 import { Button, DialogContent, DialogTitle } from '@/components/BackofficeUi.js';
 import { SecondApproverField } from '@/components/SecondApproverField.js';
 import { PIN_LENGTH } from '@/components/PinField.js';
-import { B2B_ADJUST_ERRORS, needsSecondApprover } from '@/lib/secondApprover.js';
+import { needsSecondApprover } from '@/lib/secondApprover.js';
+import { adjustB2bBalanceErrorMessage, B2B_INCREASE_HINT } from '../adjustB2bBalanceErrors.js';
 import { useAdjustB2bBalance } from '../hooks/useAdjustB2bBalance.js';
 
 export interface AdjustB2bBalanceModalProps {
@@ -25,11 +29,12 @@ export function AdjustB2bBalanceModal({
   customerId, customerName, open, onClose,
 }: AdjustB2bBalanceModalProps): JSX.Element {
   const reactId  = useId();
-  const deltaId  = `${reactId}-delta`;
+  const amountId = `${reactId}-amount`;
+  const hintId   = `${reactId}-amount-hint`;
   const reasonId = `${reactId}-reason`;
   const pinId    = `${reactId}-pin`;
 
-  const [deltaRaw, setDeltaRaw] = useState('');
+  const [amountRaw, setAmountRaw] = useState('');
   const [reason,   setReason]   = useState('');
   const [pin,      setPin]      = useState('');
   const [approverId,  setApproverId]  = useState('');
@@ -39,11 +44,11 @@ export function AdjustB2bBalanceModal({
 
   // Open-keyed reset (mirrors RecordB2bPaymentModal) — the modal stays
   // mounted with only `open` toggling, so without this the typed PIN /
-  // delta / reason (and any stale error) would survive Cancel and
+  // amount / reason (and any stale error) would survive Cancel and
   // reappear on reopen.
   useEffect(() => {
     if (open) {
-      setDeltaRaw('');
+      setAmountRaw('');
       setReason('');
       setPin('');
       setApproverId('');
@@ -52,11 +57,10 @@ export function AdjustB2bBalanceModal({
     }
   }, [open, resetMutation]);
 
-  const delta = Number(deltaRaw);
-  const needsApprover = delta < 0 && needsSecondApprover(-delta);
-  const valid = deltaRaw.trim() !== ''
-    && Number.isFinite(delta)
-    && delta !== 0
+  const amount = Number(amountRaw);
+  const amountValid = amountRaw.trim() !== '' && Number.isFinite(amount) && amount > 0;
+  const needsApprover = amountValid && needsSecondApprover(amount);
+  const valid = amountValid
     && reason.trim() !== ''
     && /^\d{6}$/.test(pin)
     && (!needsApprover || (approverId !== '' && approverPin.length === PIN_LENGTH));
@@ -69,12 +73,12 @@ export function AdjustB2bBalanceModal({
     if (!valid || adjust.isPending) return;
     adjust.mutate(
       {
-        delta, reason: reason.trim(), managerPin: pin,
+        delta: -amount, reason: reason.trim(), managerPin: pin,
         ...(needsApprover ? { approverId, approverPin } : {}),
       },
       {
         onSuccess: () => {
-          setDeltaRaw('');
+          setAmountRaw('');
           setReason('');
           setPin('');
           setApproverId('');
@@ -93,7 +97,7 @@ export function AdjustB2bBalanceModal({
       <DialogContent className="max-w-md">
         <DialogTitle>Adjust B2B balance — {customerName}</DialogTitle>
         <DialogDescription className="sr-only">
-          Manually adjust the customer&apos;s outstanding AR balance. Requires a manager PIN and posts a journal entry.
+          Write down part of what the customer owes. Requires a manager PIN and posts a journal entry.
         </DialogDescription>
 
         <form
@@ -103,23 +107,28 @@ export function AdjustB2bBalanceModal({
         >
           {adjust.error && (
             <div role="alert" className="rounded-md border border-red bg-red-soft p-2 text-xs text-red-as-text">
-              {B2B_ADJUST_ERRORS[adjust.error.message] ?? adjust.error.message}
+              {adjustB2bBalanceErrorMessage(adjust.error.message)}
             </div>
           )}
 
           <div className="space-y-1">
-            <label htmlFor={deltaId} className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">
-              Delta (IDR, negative = write-down)
+            <label htmlFor={amountId} className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">
+              Write-down amount (IDR)
             </label>
             <Input
-              id={deltaId}
+              id={amountId}
               type="number"
               inputMode="decimal"
+              min="1"
               step="1"
-              value={deltaRaw}
-              onChange={(e) => setDeltaRaw(e.target.value)}
-              aria-invalid={deltaRaw !== '' && (!Number.isFinite(delta) || delta === 0)}
+              value={amountRaw}
+              onChange={(e) => setAmountRaw(e.target.value)}
+              aria-invalid={amountRaw !== '' && !amountValid}
+              aria-describedby={hintId}
             />
+            <p id={hintId} className="text-xs text-text-secondary">
+              Lowers what the customer owes and settles their oldest open invoices. {B2B_INCREASE_HINT}
+            </p>
           </div>
 
           <div className="space-y-1">

@@ -9,7 +9,8 @@
 // (DR revenue / CR AR), restores collected stock only, decrements the customer's
 // cached balance and sets the order status='voided'. It is BLOCKED when any
 // allocation exists (order_has_payments) — the user must handle the payment
-// first. Idempotent via p_idempotency_key. Gate b2b.order.cancel.
+// first. Revue 2026-12-16 : une imputation venant d'un ajustement d'encours
+// est signalée à part (order_has_adjustments). Idempotent via p_idempotency_key. Gate b2b.order.cancel.
 // 2026-12-16 — v7 : PIN manager obligatoire et motif d'au moins 10 caractères
 // contenant une lettre. Un PIN faux est RETOURNÉ ({ok:false}) pour que le
 // compteur de verrouillage soit commité côté serveur.
@@ -25,6 +26,7 @@ export type CancelB2bOrderErrorCode =
   | 'not_a_b2b_order'
   | 'order_not_cancellable'
   | 'order_has_payments'
+  | 'order_has_adjustments'
   | 'delivered_owner_only'
   | 'reason_required'
   | 'pin_required'
@@ -62,6 +64,7 @@ export function classify(message: string): CancelB2bOrderErrorCode {
   // ADR-055 règle 7 (2026-12-05) : commande livrée → SUPER_ADMIN seul.
   if (message.includes('delivered_b2b_cancel_super_admin_only')) return 'delivered_owner_only';
   if (message.includes('order_has_payments'))     return 'order_has_payments';
+  if (message.includes('order_has_adjustments'))  return 'order_has_adjustments';
   if (message.includes('order_not_cancellable'))  return 'order_not_cancellable';
   if (message.includes('not_a_b2b_order'))        return 'not_a_b2b_order';
   if (message.includes('order_not_found'))        return 'order_not_found';

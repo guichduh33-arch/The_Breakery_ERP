@@ -288,12 +288,12 @@ describe('RecordB2bPaymentModal — invoice selection (S56 DEV-S52-03)', () => {
       { upsert: false, contentType: 'application/pdf' });
   });
 
-  it('rejects a proof file that is neither JPEG nor PDF', async () => {
+  it('rejects a proof file that is neither JPEG, PNG nor PDF', async () => {
     renderModal();
     await selectCustomer();
-    const png = new File(['png'], 'proof.png', { type: 'image/png' });
-    fireEvent.change(screen.getByLabelText(/payment proof/i), { target: { files: [png] } });
-    expect(await screen.findByText('Choose a JPEG image or a PDF file.')).toBeInTheDocument();
+    const gif = new File(['gif'], 'proof.gif', { type: 'image/gif' });
+    fireEvent.change(screen.getByLabelText(/payment proof/i), { target: { files: [gif] } });
+    expect(await screen.findByText('Choose a JPEG or PNG image, or a PDF file.')).toBeInTheDocument();
     expect(screen.queryByTestId('rp-proof-selected')).not.toBeInTheDocument();
   });
 
