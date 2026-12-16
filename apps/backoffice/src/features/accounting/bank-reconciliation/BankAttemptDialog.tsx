@@ -104,7 +104,9 @@ function AttemptSummary({ operation, payload }: { operation: BankOperation; payl
     return <div className="text-sm space-y-2"><p><strong>{v.kind === 'net_fee' ? 'Bank fee on an existing receipt or transfer' : v.kind === 'rounding' ? 'Rounding difference up to Rp 2,000 (account 4960)' :v.kind === 'settlement' ? 'Card / QRIS settlement' : v.kind === 'fee' ? 'Bank fees' : 'Bank interest'}</strong> · {v.date}</p>
       <p>{v.description}</p><p>{v.bankIds.length} bank movements · {v.clearingIds.length} clearing lines · {v.bankGlIds.length} existing bank ledger lines.</p>
       {v.counterAccountId !== null && <CounterAccountLine accountId={v.counterAccountId} />}
-      <p>Actual fee: {bankMoney(v.fee)}</p><p>This creates a balanced journal entry and an audited association. Removing the association later does not reverse the journal entry.</p></div>;
+      <p>Actual fee: {bankMoney(v.fee)}</p>
+      {v.unrecordedSale !== undefined && <p data-testid="bank-post-unrecorded">Sale not recorded at the till: <strong>{bankMoney(v.unrecordedSale)}</strong>, posted as a sale with PB1 included (accounts 4100 and 2110). No order and no stock movement are created.</p>}
+      <p>This creates a balanced journal entry and an audited association. Removing the association later does not reverse the journal entry.</p></div>;
   }
   const v = payload as BankFinalizeSnapshot;
   return <div className="space-y-2 text-sm"><p>Freeze this reconciliation and its source snapshot. Further changes to this reconciliation will be refused.</p>

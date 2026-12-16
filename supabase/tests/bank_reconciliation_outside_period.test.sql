@@ -59,7 +59,7 @@ SELECT ok(to_regprocedure('public.bank_reconciliation_detail_v2(uuid,bigint,uuid
 SELECT ok(NOT has_function_privilege('anon','public.bank_reconciliation_detail_v4(uuid,bigint,uuid,integer,integer)','EXECUTE')
  AND NOT has_function_privilege('anon','public.bank_reconciliation_match_v3(uuid,uuid[],uuid[],uuid)','EXECUTE')
  AND NOT has_function_privilege('anon','public.bank_reconciliation_finalize_v5(uuid,jsonb,uuid)','EXECUTE')
- AND NOT has_function_privilege('anon','public.bank_reconciliation_post_v8(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[])','EXECUTE'),
+ AND NOT has_function_privilege('anon','public.bank_reconciliation_post_v9(uuid,uuid[],uuid[],uuid,numeric,date,text,text,uuid,text,uuid[],numeric)','EXECUTE'),
  'anon cannot execute the new versions, including through PUBLIC');
 
 -- Fenêtre d'affichage.
@@ -120,7 +120,7 @@ UPDATE op_fixture SET mar=(public.bank_reconciliation_import_v2(jsonb_build_obje
   jsonb_build_object('source_row',3,'date','2091-03-21','amount',-50000,'description','Supplier transfer'))),gen_random_uuid(),true)->>'reconciliation_id')::uuid;
 UPDATE op_fixture f SET mar_bank=(SELECT array_agg(id ORDER BY ordinal) FROM public.bank_statement_lines WHERE reconciliation_id=f.mar);
 CREATE FUNCTION pg_temp.rnd(p_index integer,p_label text,p_fee numeric) RETURNS jsonb LANGUAGE sql AS $$
- SELECT public.bank_reconciliation_post_v8(mar,ARRAY[mar_bank[p_index]],'{}',NULL,p_fee,'2091-03-21','Rounding difference',
+ SELECT public.bank_reconciliation_post_v9(mar,ARRAY[mar_bank[p_index]],'{}',NULL,p_fee,'2091-03-21','Rounding difference',
   '285741',gen_random_uuid(),'rounding',ARRAY[(SELECT id FROM op_gl WHERE label=p_label)]) FROM op_fixture;
 $$;
 SELECT throws_ok($q$SELECT pg_temp.rnd(2,'pay2000c',2000.01)$q$,'22023','rounding_amount_mismatch','a gap above 2 000 IDR is refused');

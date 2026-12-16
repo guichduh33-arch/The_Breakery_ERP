@@ -42,7 +42,7 @@ export const previewBankImport = (statement: BankImportPayload) => read(supabase
 export function definitiveBankFailure(code: string, message: string): boolean {
   if (code === 'PT401' || code === '42501') return true;
   if (code === 'P0002') return /^(reconciliation_not_found|match_not_found|bank_entry_not_found)$/.test(message);
-  return code === '22023' && /^(invalid_|unique_|eligible_|explicit_|negative_|statement_|transaction_|running_|iso_|source_|potential_|import_|duplicate_|reconciliation_|bank_line_|bank_entry_|gl_line_|clearing_line_|match_|reason_|unmatched_|transit_|every_|opening_|closing_|previous_|carried_|matched_|net_fee_|rounding_|settlement_|clearing_lines_|manual_)/.test(message);
+  return code === '22023' && /^(invalid_|unique_|eligible_|explicit_|negative_|statement_|transaction_|running_|iso_|source_|potential_|import_|duplicate_|reconciliation_|bank_line_|bank_entry_|gl_line_|clearing_line_|match_|reason_|unmatched_|transit_|every_|opening_|closing_|previous_|carried_|matched_|net_fee_|rounding_|settlement_|clearing_lines_|manual_|unrecorded_)/.test(message);
 }
 async function send(request: RpcReply, current: () => boolean, validate: (v: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> {
   const { data, error } = await request;
@@ -74,11 +74,14 @@ export async function sendBankPost(payload: BankPostSnapshot | BankReverseSnapsh
   if (payload.kind === 'reverse') return send(supabase.rpc('bank_reconciliation_reverse_entry_v1', {
     p_entry_id: payload.entryId, p_reason: payload.reason, p_manager_pin: pin, p_idempotency_key: key,
   }),current,(v) => v.entry_id === payload.entryId && bankUuid(v.je_id) && bankUuid(v.match_id));
-  return send(supabase.rpc('bank_reconciliation_post_v8', { p_reconciliation_id: payload.reconciliationId,
+  return send(supabase.rpc('bank_reconciliation_post_v9', { p_reconciliation_id: payload.reconciliationId,
     p_kind: payload.kind, p_bank_line_ids: payload.bankIds, p_clearing_line_ids: payload.clearingIds, p_bank_gl_line_ids: payload.bankGlIds,
     p_counter_account_id: payload.counterAccountId ?? null!, p_fee_amount: Number(payload.fee), p_entry_date: payload.date,
     p_description: payload.description, p_manager_pin: pin, p_idempotency_key: key,
-  }),current,(v) => bankUuid(v.entry_id) && bankUuid(v.je_id) && bankUuid(v.bank_gl_line_id) && bankUuid(v.match_id));
+    p_unrecorded_sale: Number(payload.unrecordedSale ?? '0'),
+  }),current,(v) => bankUuid(v.entry_id) && bankUuid(v.je_id) && bankUuid(v.bank_gl_line_id) && bankUuid(v.match_id)
+    // ADR-075 : le serveur confirme la vente non saisie qu'il a portée en 4100 / 2110.
+    && (payload.unrecordedSale === undefined || amount(v.unrecorded_sale) === payload.unrecordedSale));
 }
 export async function sendBankFinalize(payload: BankFinalizeSnapshot, key: string, current: () => boolean) {
   assertCurrent(current);

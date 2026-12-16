@@ -31,8 +31,23 @@ describe('bank RPC boundary',() => {
   it('posts only the requested fees and passes PIN as an RPC argument, outside the durable payload',async () => {
     mockRpc.mockResolvedValue({ data: { ok: true,entry_id: line,je_id: rec,bank_gl_line_id: match,match_id: match },error: null });
     await sendBankPost(post,rec,'654321',() => true);
-    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_post_v8',expect.objectContaining({ p_kind: 'net_fee',p_bank_gl_line_ids: [match],p_clearing_line_ids: [],p_fee_amount: 2000.29,p_manager_pin: '654321',p_idempotency_key: rec }));
+    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_post_v9',expect.objectContaining({ p_kind: 'net_fee',p_bank_gl_line_ids: [match],p_clearing_line_ids: [],p_fee_amount: 2000.29,p_manager_pin: '654321',p_idempotency_key: rec,p_unrecorded_sale: 0 }));
     expect(post).not.toHaveProperty('pin');
+  });
+  it('sends a sale missed at the till only on a settlement and requires the server to confirm it (ADR-075)',async () => {
+    const settle: BankPostSnapshot = { ...post,kind: 'settlement',bankGlIds: [],clearingIds: [match],fee: '16632.00',unrecordedSale: '30000.00' };
+    expect(validBankPayload('bank_post',rec,settle)).toBe(true);
+    expect(validBankPayload('bank_post',rec,post)).toBe(true);
+    expect(validBankPayload('bank_post',rec,{ ...post,unrecordedSale: '30000.00' })).toBe(false);
+    expect(validBankPayload('bank_post',rec,{ ...settle,unrecordedSale: '0.00' })).toBe(false);
+    expect(validBankPayload('bank_post',rec,{ ...settle,unrecordedSale: '-30000.00' })).toBe(false);
+    mockRpc.mockResolvedValueOnce({ data: { ok: true,entry_id: line,je_id: rec,bank_gl_line_id: match,match_id: match,unrecorded_sale: 30000 },error: null });
+    await sendBankPost(settle,rec,'654321',() => true);
+    expect(mockRpc).toHaveBeenCalledWith('bank_reconciliation_post_v9',expect.objectContaining({ p_kind: 'settlement',p_fee_amount: 16632,p_unrecorded_sale: 30000 }));
+    mockRpc.mockResolvedValueOnce({ data: { ok: true,entry_id: line,je_id: rec,bank_gl_line_id: match,match_id: match,unrecorded_sale: 0 },error: null });
+    await expect(sendBankPost(settle,rec,'654321',() => true)).rejects.toMatchObject({ definitive: false });
+    mockRpc.mockResolvedValueOnce({ data: null,error: { code: '22023',message: 'unrecorded_sale_amount_invalid' } });
+    await expect(sendBankPost(settle,rec,'654321',() => true)).rejects.toMatchObject({ definitive: true });
   });
   it('reverses a bank entry through its own endpoint, PIN as an argument and never in the saved payload (ADR-057)',async () => {
     const reverse = { kind: 'reverse' as const,reconciliationId: rec,entryId: line,entryLabel: 'net_fee · JE-1',reason: 'Fee posted by mistake' };

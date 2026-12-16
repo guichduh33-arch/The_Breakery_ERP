@@ -15,6 +15,8 @@ export type BankManageSnapshot =
 export interface BankPostSnapshot {
   reconciliationId: string; kind: 'settlement' | 'net_fee' | 'fee' | 'interest' | 'rounding'; bankIds: string[];
   clearingIds: string[]; bankGlIds: string[]; counterAccountId: string | null; fee: string; date: string; description: string;
+  /** ADR-075 : vente non saisie en caisse, déclarée sur un règlement carte / QRIS. Absente = 0. */
+  unrecordedSale?: string;
 }
 /** ADR-057 : contre-passation d'une écriture du rapprochement (même opération `bank_post`, même PIN). */
 export interface BankReverseSnapshot { kind: 'reverse'; reconciliationId: string; entryId: string; entryLabel: string; reason: string }
@@ -68,10 +70,11 @@ export function validBankPayload(operation: string, target: string, value: unkno
   if (!bankUuid(target) || value.reconciliationId !== target) return false;
   if (operation === 'bank_post' && value.kind === 'reverse') return keys(value,['kind','reconciliationId','entryId','entryLabel','reason'])
     && bankUuid(value.entryId) && text(value.entryLabel,200) && text(value.reason,500,3);
-  if (operation === 'bank_post') return keys(value,['kind','reconciliationId','bankIds','clearingIds','bankGlIds','counterAccountId','fee','date','description'])
+  if (operation === 'bank_post') return keys(value,['kind','reconciliationId','bankIds','clearingIds','bankGlIds','counterAccountId','fee','date','description','unrecordedSale'])
     && ['settlement','net_fee','fee','interest','rounding'].includes(String(value.kind)) && ids(value.bankIds,1) && ids(value.clearingIds) && ids(value.bankGlIds)
     && (value.counterAccountId === null || bankUuid(value.counterAccountId)) && money(value.fee) && decimalCents(value.fee) >= 0n
-    && date(value.date) && text(value.description,1000,3);
+    && date(value.date) && text(value.description,1000,3)
+    && (value.unrecordedSale === undefined || (money(value.unrecordedSale) && decimalCents(value.unrecordedSale) > 0n && value.kind === 'settlement'));
   return operation === 'bank_finalize' && keys(value,['reconciliationId','transit']) && Array.isArray(value.transit)
     && value.transit.length <= 5000 && value.transit.every((v: unknown) => object(v) && keys(v,['gl_line_id','reason']) && bankUuid(v.gl_line_id) && text(v.reason,1000,3))
     && new Set(value.transit.map((v: { gl_line_id: string }) => v.gl_line_id)).size === value.transit.length;
