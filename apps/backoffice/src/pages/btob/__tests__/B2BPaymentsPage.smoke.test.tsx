@@ -3,12 +3,15 @@
 // Lot 1 B2B (fix/b2b-dead-classes-and-states) — premier smoke dédié de la
 // page Payments : rendu nominal, tirets pendant le chargement (jamais des
 // zéros, ADR-025), alertes visibles sur échec des lectures.
+// 2026-12-16 (lot A) : colonne « Bank match », vue « Not matched », détail
+// d'une ligne, bouton d'annulation gardé par b2b.payment.void, vue « Voided ».
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import B2BPaymentsPage from '../B2BPaymentsPage.js';
+import type * as ReconciliationModule from '@/features/btob/hooks/useB2bPaymentReconciliation.js';
 
 type Mode = 'ok' | 'loading' | 'error';
 const mockState = vi.hoisted((): { mode: Mode } => ({ mode: 'ok' }));
@@ -47,8 +50,35 @@ const PAYMENTS_DATA = [
     customer_name: 'Hotel Kuta', company_name: 'PT Kuta',
     amount: 150_000, method: 'transfer', reference: 'TRX-9',
     paid_at: '2026-08-01T08:00:00Z', notes: null,
+    proof_path: null, voided_at: null, void_reason: null,
+  },
+  {
+    id: 'p2', payment_number: 'PAY-0002', customer_id: 'b1',
+    customer_name: 'Hotel Kuta', company_name: 'PT Kuta',
+    amount: 90_000, method: 'qris', reference: 'QR-1',
+    paid_at: '2026-08-02T08:00:00Z', notes: null,
+    proof_path: null, voided_at: null, void_reason: null,
+  },
+  {
+    id: 'p3', payment_number: 'PAY-0003', customer_id: 'b1',
+    customer_name: 'Hotel Kuta', company_name: 'PT Kuta',
+    amount: 40_000, method: 'cash', reference: null,
+    paid_at: '2026-08-03T08:00:00Z', notes: null,
+    proof_path: null, voided_at: null, void_reason: null,
   },
 ];
+
+const VOIDED_DATA = [
+  {
+    id: 'p9', payment_number: 'PAY-0009', customer_id: 'b1',
+    customer_name: 'Hotel Kuta', company_name: 'PT Kuta',
+    amount: 70_000, method: 'transfer', reference: 'TRX-OLD',
+    paid_at: '2026-07-01T08:00:00Z', notes: null,
+    proof_path: null, voided_at: '2026-07-05T08:00:00Z', void_reason: 'Duplicate bank transfer entry',
+  },
+];
+
+const perms = vi.hoisted((): { denied: Set<string> } => ({ denied: new Set() }));
 
 function queryResult(data: unknown) {
   if (mockState.mode === 'loading') {
@@ -68,7 +98,40 @@ vi.mock('@/features/btob/hooks/useB2bDebtors.js', () => ({
 }));
 vi.mock('@/features/btob/hooks/useB2bPaymentsReceived.js', () => ({
   B2B_PAYMENTS_RECEIVED_CAP: 500,
-  useB2bPaymentsReceived: () => queryResult({ rows: PAYMENTS_DATA, capped: debtorsState.paymentsCapped }),
+  useB2bPaymentsReceived: (_period: string, status = 'active') =>
+    queryResult({ rows: status === 'voided' ? VOIDED_DATA : PAYMENTS_DATA, capped: debtorsState.paymentsCapped }),
+}));
+// p1 rapproché, p2 non rapproché, p3 en espèces (n/a).
+vi.mock('@/features/btob/hooks/useB2bPaymentReconciliation.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReconciliationModule>();
+  const row = (id: string, method: string, reconciled: boolean) => [id, {
+    payment_id: id, reconciled, in_transit: false, voided: false, method,
+    bank_transaction_date: reconciled ? '2026-08-02' : null, bank_reference: null,
+  }] as const;
+  return {
+    ...actual,
+    useB2bPaymentReconciliation: () => ({
+      data: new Map([row('p1', 'transfer', true), row('p2', 'qris', false), row('p3', 'cash', false)]),
+      isLoading: false, error: null, refetch: vi.fn(),
+    }),
+  };
+});
+vi.mock('@/features/btob/hooks/useB2bPaymentDetail.js', () => ({
+  B2B_PAYMENT_DETAIL_QUERY_KEY: ['b2b-payment-detail'],
+  openB2bPaymentProof: vi.fn(),
+  useB2bPaymentDetail: (id: string) => ({
+    isLoading: false, error: null, refetch: vi.fn(),
+    data: {
+      id, payment_number: 'PAY-0001', reference: 'TRX-9', notes: null, proof_path: null,
+      created_at: '2026-08-01T08:05:00Z', voided_at: null, void_reason: null,
+      creator: { full_name: 'Ayu Cashier' }, voider: null,
+      allocations: [{ id: 'a1', amount_applied: 150_000, invoice: { invoice_number: 'INV-2026-0042', order_number: 'B2B-0042' } }],
+    },
+  }),
+}));
+vi.mock('@/features/btob/hooks/useVoidB2bPayment.js', () => ({
+  useVoidB2bPayment: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  VoidB2bPaymentError: class extends Error {},
 }));
 // Sous-arbres à hooks propres — hors du périmètre de ce smoke.
 vi.mock('@/features/btob/components/B2bInvoicesTab.js', () => ({
@@ -80,7 +143,7 @@ vi.mock('@/features/btob/components/RecordB2bPaymentModal.js', () => ({
 
 vi.mock('@/stores/authStore.js', () => ({
   useAuthStore: (sel: (s: { hasPermission: (p: string) => boolean }) => unknown) =>
-    sel({ hasPermission: () => true }),
+    sel({ hasPermission: (p: string) => !perms.denied.has(p) }),
 }));
 
 function LocationProbe() {
@@ -101,14 +164,58 @@ function renderPage(initialEntry = '/backoffice/b2b/payments') {
 }
 
 describe('B2BPaymentsPage', () => {
-  beforeEach(() => { mockState.mode = 'ok'; debtorsState.total = null; debtorsState.paymentsCapped = false; });
+  beforeEach(() => { mockState.mode = 'ok'; debtorsState.total = null; debtorsState.paymentsCapped = false; perms.denied = new Set(); });
+
+  it('shows the bank match of each received payment, n/a for cash', async () => {
+    renderPage('/backoffice/b2b/payments?tab=received');
+    expect(await screen.findByTestId('b2b-payment-match-p1')).toHaveTextContent('Matched');
+    expect(screen.getByTestId('b2b-payment-match-p2')).toHaveTextContent('Not matched');
+    expect(screen.getByTestId('b2b-payment-match-p3')).toHaveTextContent('n/a');
+  });
+
+  it('filters the received payments to those not matched yet', async () => {
+    renderPage('/backoffice/b2b/payments?tab=received&view=unmatched');
+    expect(await screen.findByLabelText(/payment status/i)).toHaveValue('unmatched');
+    expect(screen.getByText('PAY-0002')).toBeInTheDocument();
+    expect(screen.queryByText('PAY-0001')).not.toBeInTheDocument();
+    expect(screen.queryByText('PAY-0003')).not.toBeInTheDocument();
+  });
+
+  it('opens a payment row on its details, with the void action for an authorised user', async () => {
+    renderPage('/backoffice/b2b/payments?tab=received');
+    const row = await screen.findByTestId('b2b-payment-row-p1');
+    fireEvent.click(within(row).getByRole('button', { expanded: false }));
+    const detail = await screen.findByTestId('b2b-payment-detail-p1');
+    expect(detail).toHaveTextContent('INV-2026-0042');
+    expect(detail).toHaveTextContent('Ayu Cashier');
+    expect(detail).toHaveTextContent('TRX-9');
+    expect(within(detail).getByRole('button', { name: 'Void payment' })).toBeInTheDocument();
+  });
+
+  it('hides the void action without b2b.payment.void', async () => {
+    perms.denied = new Set(['b2b.payment.void']);
+    renderPage('/backoffice/b2b/payments?tab=received');
+    const row = await screen.findByTestId('b2b-payment-row-p1');
+    fireEvent.click(within(row).getByRole('button', { expanded: false }));
+    const detail = await screen.findByTestId('b2b-payment-detail-p1');
+    expect(within(detail).queryByRole('button', { name: 'Void payment' })).not.toBeInTheDocument();
+  });
+
+  it('lists voided payments apart with their badge, outside the received totals', async () => {
+    renderPage('/backoffice/b2b/payments?tab=received&view=voided');
+    expect(await screen.findByText('PAY-0009')).toBeInTheDocument();
+    expect(screen.getByTestId('b2b-payment-row-p9')).toHaveTextContent('Voided');
+    expect(screen.queryByText('PAY-0001')).not.toBeInTheDocument();
+    // Le compteur reste celui des règlements actifs.
+    expect(screen.getByTestId('kpi-b2b-payments-count')).toHaveTextContent('3');
+  });
 
   // Le total reçu est une somme côté client sur 500 lignes au plus.
   it('says when Total received only covers the latest 500 payments', async () => {
     debtorsState.paymentsCapped = true;
     renderPage();
     expect(await screen.findByText(/latest 500 payments only/i)).toBeInTheDocument();
-    expect(screen.getByTestId('kpi-b2b-payments-count')).toHaveTextContent('1+');
+    expect(screen.getByTestId('kpi-b2b-payments-count')).toHaveTextContent('3+');
   });
 
   it('says nothing about a cap when every payment was read', async () => {

@@ -6,6 +6,8 @@
 //   (b) no invoice checked → no invoiceIds key sent (server FIFO).
 //   (c) success → rp-success recap lists the returned allocations.
 //   (d) classify() mappe le refus P0011 sur 'payment_not_fully_allocated'.
+// 2026-12-16 (lot A) : aucun moyen présélectionné, montant saisi jamais écrasé,
+// numéros de facture affichés, confirmation de rétrodatage, justificatif.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -17,6 +19,7 @@ import { readFinancialSlot, runFinancialAttempt } from '@/lib/pendingFinancialAt
 vi.mock('@/stores/authStore.js', async () => ({ useAuthStore: (await import('@/lib/__tests__/financialAttemptTestUtils.js')).financialTestAuth }));
 
 const mockRpc = vi.fn();
+const mockUpload = vi.fn();
 
 const CLIENTS = [
   { id: 'b1', name: 'Hotel Kuta', b2b_company_name: 'PT Kuta',
@@ -24,12 +27,12 @@ const CLIENTS = [
 ];
 
 const INVOICES = [
-  { invoice_id: 'inv-a', order_number: 'ORD-A', customer_id: 'b1',
+  { invoice_id: 'inv-a', order_number: 'ORD-A', invoice_number: 'INV-A', customer_id: 'b1',
     b2b_company_name: 'PT Kuta', customer_name: 'Hotel Kuta',
     invoice_total: 500000, invoice_date: '2026-06-01T00:00:00Z', paid_at: null,
     order_status: 'completed', age_days: 30, is_unpaid: true,
     amount_paid: 0, outstanding: 500000 },
-  { invoice_id: 'inv-b', order_number: 'ORD-B', customer_id: 'b1',
+  { invoice_id: 'inv-b', order_number: 'ORD-B', invoice_number: 'INV-B', customer_id: 'b1',
     b2b_company_name: 'PT Kuta', customer_name: 'Hotel Kuta',
     invoice_total: 300000, invoice_date: '2026-06-15T00:00:00Z', paid_at: null,
     order_status: 'completed', age_days: 15, is_unpaid: true,
@@ -76,7 +79,8 @@ vi.mock('@/lib/supabase.js', () => {
         const args = mockRpc.mock.calls.at(-1)?.[1] as Record<string, unknown>;
         return Promise.resolve({ data: { id: 'pay-9', payment_number: 'BP-2026-0099',
           customer_id: args.p_customer_id, idempotency_key: args.p_idempotency_key,
-          amount: args.p_amount, method: args.p_method, journal_entry_id: 'je-9' }, error: null });
+          amount: args.p_amount, method: args.p_method, journal_entry_id: 'je-9',
+          proof_path: args.p_proof_path ?? null }, error: null });
       },
       then:   (resolve: Resolver) => resolve(result),
     };
@@ -85,6 +89,10 @@ vi.mock('@/lib/supabase.js', () => {
   return {
     supabase: {
       from: (table: string) => buildChain(table),
+      storage: { from: (bucket: string) => ({
+        upload: (path: string, file: unknown, opts: unknown) =>
+          Promise.resolve(mockUpload(bucket, path, file, opts) ?? { data: { path }, error: null }),
+      }) },
       rpc:  (fn: string, args: unknown) => {
         const out = mockRpc(fn, args) as RpcResult | undefined;
         const amount = (args as Record<string, unknown>).p_amount as number;
@@ -115,15 +123,26 @@ function renderModal(client: QueryClient = newClient()) {
   );
 }
 
-async function selectCustomer(): Promise<void> {
+async function selectCustomer(method = 'cash'): Promise<void> {
   await waitFor(() => {
     expect(screen.queryByRole('option', { name: 'PT Kuta' })).not.toBeNull();
   });
   fireEvent.change(screen.getByLabelText(/^customer$/i), { target: { value: 'b1' } });
   fillPaidAt();
+  // Aucun moyen n'est présélectionné : chaque saisie le choisit explicitement.
+  if (method !== '') fireEvent.change(screen.getByLabelText(/^method$/i), { target: { value: method } });
 }
 
-const PAID_AT = '2026-11-20T10:30';
+/** `datetime-local` d'il y a `days` jours (date locale), à 10:30. */
+function localDateTime(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T10:30`;
+}
+
+// Date récente : la case de rétrodatage (> 30 jours) ne doit pas s'afficher.
+const PAID_AT = localDateTime(1);
 
 /** La date de paiement est obligatoire : chaque saisie la renseigne. */
 function fillPaidAt(value: string = PAID_AT): void {
@@ -131,7 +150,7 @@ function fillPaidAt(value: string = PAID_AT): void {
 }
 
 describe('RecordB2bPaymentModal — invoice selection (S56 DEV-S52-03)', () => {
-  beforeEach(() => { mockRpc.mockReset(); installFinancialBrowser(); resetFinancialSession(); });
+  beforeEach(() => { mockRpc.mockReset(); mockUpload.mockReset(); installFinancialBrowser(); resetFinancialSession(); });
 
   it('(a) checking B then A sends invoiceIds in check order and auto-fills the amount', async () => {
     renderModal();
@@ -162,6 +181,120 @@ describe('RecordB2bPaymentModal — invoice selection (S56 DEV-S52-03)', () => {
     });
     expect(screen.getByText(/BP-2026-0099/)).toBeInTheDocument();
     expect(screen.getAllByText('settled').length).toBe(2);
+    // Les factures se nomment par leur numéro, jamais par un fragment d'UUID.
+    expect(screen.getByTestId('rp-success-settled')).toHaveTextContent('Settled invoices: INV-B, INV-A');
+    expect(screen.queryByText(/inv-a…|inv-b…/)).not.toBeInTheDocument();
+  });
+
+  it('shows the invoice number in the invoice picker', async () => {
+    renderModal();
+    await selectCustomer();
+    await screen.findByTestId('rp-invoice-ORD-A');
+    expect(screen.getByText('INV-A')).toBeInTheDocument();
+    expect(screen.getByText('INV-B')).toBeInTheDocument();
+    expect(screen.queryByText('ORD-A')).not.toBeInTheDocument();
+  });
+
+  it('preselects no payment method and blocks the payment until one is chosen', async () => {
+    renderModal();
+    await selectCustomer('');
+    fireEvent.change(screen.getByLabelText(/^amount$/i), { target: { value: '100000' } });
+    expect(screen.getByLabelText(/^method$/i)).toHaveValue('');
+    const submit = screen.getByRole('button', { name: /record payment/i });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(mockRpc).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/^method$/i), { target: { value: 'cash' } });
+    await waitFor(() => expect(submit).toBeEnabled());
+  });
+
+  it('keeps a typed amount when an invoice is checked', async () => {
+    renderModal();
+    await selectCustomer();
+    const amountInput = screen.getByLabelText<HTMLInputElement>(/^amount$/i);
+    fireEvent.change(amountInput, { target: { value: '120000' } });
+    fireEvent.click(await screen.findByTestId('rp-invoice-ORD-A'));
+    fireEvent.click(screen.getByTestId('rp-invoice-ORD-B'));
+    expect(amountInput.value).toBe('120000');
+    fireEvent.click(screen.getByRole('button', { name: /record payment/i }));
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('record_b2b_payment_v8', expect.objectContaining({
+      p_amount: 120000, p_invoice_ids: ['inv-a', 'inv-b'],
+    })));
+  });
+
+  it('asks for an explicit confirmation when the server refuses a backdated payment', async () => {
+    mockRpc.mockReturnValueOnce({ data: null, error: { code: 'P0001', message: 'paid_at_backdate_confirmation_required' } });
+    renderModal();
+    await selectCustomer();
+    fireEvent.change(screen.getByLabelText(/^amount$/i), { target: { value: '100000' } });
+    const submit = screen.getByRole('button', { name: /record payment/i });
+    expect(screen.queryByTestId('rp-backdate-confirm')).not.toBeInTheDocument();
+    fireEvent.click(submit);
+
+    const confirm = await screen.findByLabelText('This payment is dated more than 30 days ago. Confirm the date is correct.');
+    expect(confirm).not.toBeChecked();
+    expect(submit).toBeDisabled();
+    expect(mockRpc.mock.calls[0]?.[1]).not.toHaveProperty('p_confirm_backdate');
+
+    fireEvent.click(confirm);
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(2));
+    const [, retry] = mockRpc.mock.calls[1] as [string, Record<string, unknown>];
+    expect(retry.p_confirm_backdate).toBe(true);
+    // Le premier refus était définitif : la nouvelle demande a sa propre clé.
+    expect(retry.p_idempotency_key).not.toBe((mockRpc.mock.calls[0]?.[1] as Record<string, unknown>).p_idempotency_key);
+    expect(await screen.findByTestId('rp-success')).toBeInTheDocument();
+  });
+
+  it('shows the backdate confirmation before sending a payment dated more than 30 days ago', async () => {
+    renderModal();
+    await selectCustomer();
+    fillPaidAt(localDateTime(45));
+    fireEvent.change(screen.getByLabelText(/^amount$/i), { target: { value: '100000' } });
+    const submit = screen.getByRole('button', { name: /record payment/i });
+    expect(screen.getByTestId('rp-backdate-confirm')).not.toBeChecked();
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByTestId('rp-backdate-confirm'));
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('record_b2b_payment_v8',
+      expect.objectContaining({ p_confirm_backdate: true })));
+  });
+
+  it('uploads the optional proof under the attempt key, then replays the payment', async () => {
+    mockRpc.mockReturnValueOnce({ data: null, error: { code: 'P0002', message: 'proof_not_found' } });
+    renderModal();
+    await selectCustomer('transfer');
+    fireEvent.change(screen.getByLabelText(/^reference/i), { target: { value: 'TRX-77' } });
+    fireEvent.change(screen.getByLabelText(/^amount$/i), { target: { value: '100000' } });
+    const proof = new File(['%PDF-1.4 proof'], 'proof.pdf', { type: 'application/pdf' });
+    Object.defineProperty(proof, 'arrayBuffer', { configurable: true,
+      value: () => Promise.resolve(new TextEncoder().encode('%PDF-1.4 proof').buffer) });
+    fireEvent.change(screen.getByLabelText(/payment proof/i), { target: { files: [proof] } });
+    expect(await screen.findByTestId('rp-proof-selected')).toHaveTextContent('proof.pdf');
+
+    const submit = screen.getByRole('button', { name: /record payment/i });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    expect(await screen.findByTestId('rp-success')).toBeInTheDocument();
+
+    expect(mockRpc).toHaveBeenCalledTimes(2);
+    const [, first] = mockRpc.mock.calls[0] as [string, Record<string, unknown>];
+    const [, second] = mockRpc.mock.calls[1] as [string, Record<string, unknown>];
+    expect(first.p_proof_path).toBe(`payments/b1/${String(first.p_idempotency_key)}.pdf`);
+    expect(second).toEqual(first);
+    expect(mockUpload).toHaveBeenCalledWith('b2b-payment-proofs', first.p_proof_path, proof,
+      { upsert: false, contentType: 'application/pdf' });
+  });
+
+  it('rejects a proof file that is neither JPEG nor PDF', async () => {
+    renderModal();
+    await selectCustomer();
+    const png = new File(['png'], 'proof.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText(/payment proof/i), { target: { files: [png] } });
+    expect(await screen.findByText('Choose a JPEG image or a PDF file.')).toBeInTheDocument();
+    expect(screen.queryByTestId('rp-proof-selected')).not.toBeInTheDocument();
   });
 
   it('(b) no invoice checked → no invoiceIds key sent (server FIFO)', async () => {
@@ -343,6 +476,7 @@ describe('durable B2B recovery with real payment hook and modal', () => {
       expect(screen.getByLabelText(/^customer$/i)).toBeEnabled();
       fireEvent.change(screen.getByLabelText(/^amount$/i), { target: { value: '50000' } });
       fillPaidAt();
+      fireEvent.change(screen.getByLabelText(/^method$/i), { target: { value: 'cash' } });
       fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
       await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(2));
       expect(mockRpc.mock.calls[1]?.[1]).toMatchObject({ p_customer_id: 'b2', p_amount: 50000 });

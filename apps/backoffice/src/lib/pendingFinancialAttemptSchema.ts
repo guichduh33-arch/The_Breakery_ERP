@@ -16,6 +16,10 @@ export interface PaymentSnapshot {
   paidAt?: string;
   notes?: string;
   invoiceIds?: string[];
+  /** Empreinte du justificatif : le chemin se déduit de la clé d'idempotence. */
+  proof?: { mime: 'image/jpeg' | 'application/pdf'; size: number; sha256: string };
+  /** Rétrodatage de plus de 30 jours confirmé explicitement par l'opérateur. */
+  confirmBackdate?: boolean;
 }
 export interface LoyaltyConversionSnapshot { customerId: string; points: number }
 export interface LoyaltyAdjustmentSnapshot { customerId: string; delta: number; reason: string }
@@ -134,11 +138,18 @@ export function validPayload(operation: FinancialOperation, target: string, valu
       && finite(value.delta) && Number.isInteger(value.delta) && value.delta !== 0 && Math.abs(value.delta) <= 1000000
       && text(value.reason) && value.reason === value.reason.trim() && value.reason.length >= 5 && value.reason.length <= 500;
   }
-  return operation === 'payment' && exact(value, ['customerId', 'amount', 'method', 'reference', 'paidAt', 'notes', 'invoiceIds'])
+  // Les clés proof et confirmBackdate sont optionnelles : une tentative enregistrée
+  // avant leur ajout reste valide et rejouable à l'identique.
+  return operation === 'payment' && exact(value, ['customerId', 'amount', 'method', 'reference', 'paidAt', 'notes', 'invoiceIds', 'proof', 'confirmBackdate'])
     && value.customerId === target && positive(value.amount) && method(value.method)
     && optionalText(value, 'reference') && optionalText(value, 'paidAt') && optionalText(value, 'notes')
     && (value.invoiceIds === undefined || (Array.isArray(value.invoiceIds)
-      && value.invoiceIds.length <= 1000 && value.invoiceIds.every(identifier)));
+      && value.invoiceIds.length <= 1000 && value.invoiceIds.every(identifier)))
+    && (value.confirmBackdate === undefined || typeof value.confirmBackdate === 'boolean')
+    && (value.proof === undefined || (isRecord(value.proof) && exact(value.proof, ['mime', 'size', 'sha256'])
+      && (value.proof.mime === 'image/jpeg' || value.proof.mime === 'application/pdf')
+      && finite(value.proof.size) && Number.isInteger(value.proof.size) && value.proof.size > 0 && value.proof.size <= 5242880
+      && typeof value.proof.sha256 === 'string' && /^[a-f0-9]{64}$/.test(value.proof.sha256)));
 }
 
 export function validSlot(value: unknown, scope: FinancialScope): value is FinancialSlot {

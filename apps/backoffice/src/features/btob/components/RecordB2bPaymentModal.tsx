@@ -3,6 +3,12 @@
 // Session 24 / Phase 2.A.4 — record a B2B payment received.
 //
 // Single-screen Dialog form ; mirrors the ReceiveModal pattern.
+//
+// 2026-12-16 (lot A) : aucun moyen de paiement présélectionné (l'envoi attend
+// un choix explicite), justificatif optionnel (B2bPaymentProofField), case de
+// confirmation d'un rétrodatage de plus de 30 jours, factures nommées par leur
+// numéro de facture, et un montant saisi à la main n'est plus écrasé quand on
+// coche une facture.
 
 import { useEffect, useId, useMemo, useState, type FormEvent, type JSX } from 'react';
 import { Dialog, DialogDescription, Input, Select } from '@breakery/ui';
@@ -16,7 +22,11 @@ import {
 } from '../hooks/useRecordB2bPayment.js';
 import { useB2bCustomers } from '../hooks/useB2bCustomers.js';
 import { useB2bInvoices, type B2bInvoiceRow } from '../hooks/useB2bInvoices.js';
-import { B2B_SETTLEMENT_BADGE, B2B_SETTLEMENT_TONE } from '../paymentStatusMeta.js';
+import { b2bInvoiceLabel } from '../hooks/useB2bInvoiceLabels.js';
+import { recordB2bPaymentErrorMessage } from '../recordB2bPaymentErrors.js';
+import { B2B_PAYMENT_BACKDATE_CONFIRM_LABEL, isB2bPaymentBackdated } from '../b2bPaymentBackdate.js';
+import { B2bPaymentProofField, type SelectedB2bPaymentProof } from './B2bPaymentProofField.js';
+import { RecordB2bPaymentSuccess } from './RecordB2bPaymentSuccess.js';
 import { B2B_PAYMENT_METHODS, B2B_PAYMENT_METHOD_LABEL, b2bPaymentMethodNeedsReference } from '../b2bPaymentMethods.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
@@ -48,7 +58,14 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
 
   const [customerId, setCustomerId]       = useState<string>(initialCustomerId ?? '');
   const [amount,     setAmount]           = useState<string>('');
-  const [method,     setMethod]           = useState<B2bPaymentMethod>('cash');
+  // Aucun moyen par défaut : un « Cash » présélectionné passait sans être lu.
+  const [method,     setMethod]           = useState<B2bPaymentMethod | ''>('');
+  const [amountTouched, setAmountTouched] = useState<boolean>(false);
+  const [proof,      setProof]            = useState<SelectedB2bPaymentProof | null>(null);
+  const [proofBusy,  setProofBusy]        = useState<boolean>(false);
+  const [backdateRequired, setBackdateRequired]   = useState<boolean>(false);
+  const [backdateConfirmed, setBackdateConfirmed] = useState<boolean>(false);
+  const [resultLabels, setResultLabels]   = useState<ReadonlyMap<string, string>>(new Map());
   const [reference,  setReference]        = useState<string>('');
   const [paidAt,     setPaidAt]           = useState<string>('');
   const [notes,      setNotes]            = useState<string>('');
@@ -66,7 +83,13 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
     if (open) {
       setCustomerId(initialCustomerId ?? '');
       setAmount('');
-      setMethod('cash');
+      setAmountTouched(false);
+      setMethod('');
+      setProof(null);
+      setProofBusy(false);
+      setBackdateRequired(false);
+      setBackdateConfirmed(false);
+      setResultLabels(new Map());
       setReference('');
       setPaidAt('');
       setNotes('');
@@ -79,7 +102,7 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
   const invoices = useB2bInvoices(customerId, true, open && customerId !== '');
 
   useEffect(() => {
-    if (!open || snapshot || selectedIds.length === 0 || amount !== '' || !invoices.data) return;
+    if (!open || snapshot || selectedIds.length === 0 || amount !== '' || amountTouched || !invoices.data) return;
     const sum = invoices.data
       .filter((r) => selectedIds.includes(r.invoice_id))
       .reduce((acc, r) => acc + Number(r.outstanding), 0);
@@ -103,9 +126,25 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
   // Une tentative en attente rejoue sa charge figée telle quelle.
   const paidAtValid   = Boolean(snapshot) || paidAt.trim() !== '';
   // record_b2b_payment_v8 : un règlement non espèces se prouve par sa référence.
-  const referenceRequired = b2bPaymentMethodNeedsReference(method);
+  const methodValid = Boolean(snapshot) || method !== '';
+  const referenceRequired = method !== '' && b2bPaymentMethodNeedsReference(method);
   const referenceValid = Boolean(snapshot) || !referenceRequired || reference.trim() !== '';
-  const canSubmit = attempt.allowed && customerId !== '' && amountValid && paidAtValid && referenceValid && !overpaying && !attempt.busy && !attempt.storageError;
+  // Rétrodatage > 30 jours : confirmation explicite, anticipée localement ou
+  // exigée par le refus du serveur (paid_at_backdate_confirmation_required).
+  const showBackdate = !snapshot && paidAt.trim() !== '' && (backdateRequired || isB2bPaymentBackdated(paidAt));
+  const backdateValid = !showBackdate || backdateConfirmed;
+  const canSubmit = attempt.allowed && customerId !== '' && amountValid && paidAtValid && methodValid
+    && referenceValid && backdateValid && !proofBusy && !overpaying && !attempt.busy && !attempt.storageError;
+
+  /** invoice_id → numéro affiché (facture, sinon commande). */
+  const invoiceLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const inv of invoices.data ?? []) {
+      const label = b2bInvoiceLabel(inv);
+      if (label !== null) labels.set(inv.invoice_id, label);
+    }
+    return labels;
+  }, [invoices.data]);
 
   function handleClose(): void {
     setFormError(null);
@@ -117,31 +156,42 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
       const next = prev.includes(inv.invoice_id)
         ? prev.filter((id) => id !== inv.invoice_id)
         : [...prev, inv.invoice_id];
-      const sum = (invoices.data ?? [])
-        .filter((r) => next.includes(r.invoice_id))
-        .reduce((acc, r) => acc + Number(r.outstanding), 0);
-      if (next.length > 0) setAmount(String(sum));
-      else setAmount('');
+      // Un montant tapé par l'opérateur prime : cocher une facture ne l'écrase plus.
+      if (!amountTouched) {
+        const sum = (invoices.data ?? [])
+          .filter((r) => next.includes(r.invoice_id))
+          .reduce((acc, r) => acc + Number(r.outstanding), 0);
+        setAmount(next.length > 0 ? String(sum) : '');
+      }
       return next;
     });
   }
 
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || (!snapshot && method === '')) return;
     setFormError(null);
+    // Libellés figés à l'envoi : les factures soldées quittent la liste ouverte.
+    const labelsAtSubmit = new Map(invoiceLabels);
+    const file = proof?.file;
 
     const outcome = await attempt.submit(snapshot ?? {
         customerId,
         amount: numericAmount,
-        method,
+        method: method as B2bPaymentMethod,
         ...(reference.trim() !== '' ? { reference: reference.trim() } : {}),
         ...(paidAt.trim()    !== '' ? { paidAt }                       : {}),
         ...(notes.trim()     !== '' ? { notes: notes.trim() }          : {}),
         ...(selectedIds.length > 0 ? { invoiceIds: selectedIds } : {}),
-      }, (payload, key, current) => recordMut.mutateAsync({ ...payload, idempotencyKey: key, sessionGuard: current }));
+        ...(proof !== null ? { proof: proof.meta } : {}),
+        ...(showBackdate && backdateConfirmed ? { confirmBackdate: true } : {}),
+      }, (payload, key, current) => recordMut.mutateAsync({
+        ...payload, idempotencyKey: key, sessionGuard: current,
+        ...(file !== undefined ? { proofFile: file } : {}),
+      }));
     if (!outcome.current) return;
     if ('result' in outcome) {
+      setResultLabels(labelsAtSubmit);
       setResult(outcome.result);
     } else {
       const err = outcome.error;
@@ -150,45 +200,11 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
         return;
       }
       if (err instanceof RecordB2bPaymentError) {
-        switch (err.code) {
-          case 'overpayment_not_allowed':
-            setFormError('Amount exceeds the customer outstanding balance. Adjust and retry.');
-            break;
-          case 'payment_not_fully_allocated':
-            setFormError("The amount exceeds what the customer's open invoices can absorb. Reduce it or select more invoices — unallocated payments are refused.");
-            break;
-          case 'customer_not_b2b':
-            setFormError('Selected customer is not a B2B account.');
-            break;
-          case 'permission_denied':
-            setFormError('You do not have permission to record B2B payments (needs b2b.payment.record).');
-            break;
-          case 'fiscal_period_closed':
-            setFormError('The current fiscal period is closed.');
-            break;
-          case 'reference_required':
-            setFormError('Enter the payment reference (bank or terminal reference) for this payment method.');
-            break;
-          case 'paid_at_required':
-            setFormError('Enter the date the customer paid.');
-            break;
-          case 'paid_at_in_future':
-            setFormError('The payment date cannot be in the future.');
-            break;
-          case 'backdate_confirmation_required':
-            setFormError('The payment date is more than 30 days ago. Backdated payments need an explicit confirmation.');
-            break;
-          case 'proof_invalid':
-          case 'proof_not_found':
-          case 'proof_already_used':
-            setFormError('The payment proof is invalid or already used. Upload a new proof.');
-            break;
-          case 'idempotency_key_reused':
-            setFormError('This attempt was already used for a different payment. Close this form and start again.');
-            break;
-          default:
-            setFormError(err.message);
+        if (err.code === 'backdate_confirmation_required') {
+          setBackdateRequired(true);
+          setBackdateConfirmed(false);
         }
+        setFormError(recordB2bPaymentErrorMessage(err.code, err.message));
       } else {
         setFormError(err instanceof Error ? err.message : 'Something went wrong. Please retry.');
       }
@@ -204,27 +220,7 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
         </DialogDescription>
 
         {result !== null ? (
-          <div className="space-y-3" data-testid="rp-success">
-            <div className="rounded-md border border-border-subtle bg-bg-overlay p-3 text-sm">
-              Payment <span className="font-mono">{result.payment_number}</span> recorded.
-            </div>
-            <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle text-xs">
-              {result.allocations.map((a) => (
-                <li key={a.invoice_id} className="flex items-center justify-between px-3 py-2">
-                  <span className="font-mono">{a.invoice_id.slice(0, 8)}…</span>
-                  <span className="flex items-center gap-2">
-                    <span className="font-mono">{formatCurrency(a.amount_applied)}</span>
-                    {a.fully_settled && (
-                      <span className={`${B2B_SETTLEMENT_BADGE} ${B2B_SETTLEMENT_TONE.paid}`}>settled</span>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="flex justify-end">
-              <Button type="button" variant="ink" onClick={handleClose}>Done</Button>
-            </div>
-          </div>
+          <RecordB2bPaymentSuccess result={result} knownLabels={resultLabels} onDone={handleClose} />
         ) : (
         <form onSubmit={(e) => { void handleSubmit(e); }} noValidate className="space-y-4">
           {formError !== null && (
@@ -237,7 +233,7 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
           {!snapshot && !initialCustomerId && pendingTargets.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {pendingTargets.map((target) => <Button key={target} type="button" variant="secondary" size="sm"
-                onClick={() => { setCustomerId(target); setSelectedIds([]); setAmount(''); }}>
+                onClick={() => { setCustomerId(target); setSelectedIds([]); setAmount(''); setAmountTouched(false); }}>
                 Check pending payment for {customers.data?.find((customer) => customer.id === target)?.b2b_company_name ?? target}
               </Button>)}
             </div>
@@ -273,7 +269,7 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
               <span className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">
                 Open invoices {effectiveIds.length > 0 ? `(${effectiveIds.length} selected — allocation order)` : '(none selected → FIFO)'}
               </span>
-              {snapshot && <p className="text-xs text-text-secondary">Saved invoice selection: {snapshot.invoiceIds?.length ? snapshot.invoiceIds.join(', ') : 'FIFO'}</p>}
+              {snapshot && <p className="text-xs text-text-secondary">Saved invoice selection: {snapshot.invoiceIds?.length ? snapshot.invoiceIds.map((id) => invoiceLabels.get(id) ?? id).join(', ') : 'FIFO'}</p>}
               {invoices.isLoading ? (
                 <p className="text-xs text-text-muted">Loading invoices…</p>
               ) : invoices.isError && invoices.data === undefined ? (
@@ -301,7 +297,9 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
                             onChange={() => toggleInvoice(inv)}
                             data-testid={`rp-invoice-${inv.order_number}`}
                           />
-                          <span className="font-mono text-text-primary">{inv.order_number}</span>
+                          <span className="font-mono text-text-primary" title={`Order ${inv.order_number}`}>
+                            {inv.invoice_number ?? inv.order_number}
+                          </span>
                           <span className="text-text-muted">{inv.age_days}d</span>
                         </span>
                         <span className="font-mono text-text-primary">{formatCurrency(Number(inv.outstanding))}</span>
@@ -336,7 +334,7 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
                 step="0.01"
                 value={snapshot ? String(snapshot.amount) : amount}
                 disabled={frozen}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => { setAmount(e.target.value); setAmountTouched(e.target.value !== ''); }}
                 aria-invalid={(amount !== '' && !amountValid) || overpaying}
               />
               {overpaying && (
@@ -351,11 +349,13 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
                 id={methodId}
                 value={snapshot?.method ?? method}
                 disabled={frozen}
+                aria-required="true"
                 onChange={(e) => {
                   const next = B2B_PAYMENT_METHODS.find((m) => m === e.target.value);
-                  if (next !== undefined) setMethod(next);
+                  setMethod(next ?? '');
                 }}
               >
+                <option value="">— Select a method —</option>
                 {B2B_PAYMENT_METHODS.map((m) => (
                   <option key={m} value={m}>{B2B_PAYMENT_METHOD_LABEL[m]}</option>
                 ))}
@@ -392,13 +392,34 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
                 aria-required="true"
                 value={snapshot ? snapshot.paidAt ?? '' : paidAt}
                 disabled={frozen}
-                onChange={(e) => setPaidAt(e.target.value)}
+                onChange={(e) => { setPaidAt(e.target.value); setBackdateRequired(false); setBackdateConfirmed(false); }}
               />
               {!snapshot && paidAt.trim() === '' && (
                 <p className="text-xs text-text-secondary">Required: the date the customer paid.</p>
               )}
             </div>
           </div>
+
+          {showBackdate && (
+            <label className="flex items-start gap-2 rounded-md border border-border-subtle bg-bg-overlay p-2 text-xs text-text-primary">
+              <input
+                type="checkbox"
+                className={`mt-0.5 ${FOCUS_RING}`}
+                checked={backdateConfirmed}
+                onChange={(e) => setBackdateConfirmed(e.target.checked)}
+                data-testid="rp-backdate-confirm"
+              />
+              <span>{B2B_PAYMENT_BACKDATE_CONFIRM_LABEL}</span>
+            </label>
+          )}
+
+          <B2bPaymentProofField
+            value={proof}
+            onChange={setProof}
+            onBusyChange={setProofBusy}
+            disabled={attempt.busy || (Boolean(snapshot) && snapshot?.proof === undefined)}
+            pendingProof={snapshot?.proof}
+          />
 
           <div className="space-y-1">
             <label htmlFor={notesId} className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">

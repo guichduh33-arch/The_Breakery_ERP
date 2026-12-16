@@ -21,6 +21,11 @@
 // ni future ni rétrodatée de plus de 30 jours sans confirmation explicite,
 // justificatif optionnel (chemin du bucket privé b2b-payment-proofs) et clé
 // d'idempotence refusée si elle est réutilisée pour une autre demande.
+// Justificatif : modèle des factures fournisseurs (usePoInvoice) — le chemin
+// dérive de la clé d'idempotence ; la RPC est appelée, et sur `proof_not_found`
+// le fichier est déposé puis l'appel rejoué avec la même clé. Un refus de
+// validation (référence, date, rétrodatage) ne laisse ainsi aucun objet orphelin
+// dans un bucket où rien ne se supprime.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { B2bPaymentMethod } from '../b2bPaymentMethods.js';
@@ -32,6 +37,12 @@ import { storeCreditHistoryKey } from '../../customers/hooks/useStoreCreditHisto
 import { FinancialAttemptError } from '@/lib/pendingFinancialAttempts.js';
 import { finite, identifier, isRecord } from '@/lib/pendingFinancialAttemptSchema.js';
 import { captureFinancialSession } from '@/lib/useFinancialAttempt.js';
+import {
+  B2B_PAYMENT_PROOF_BUCKET,
+  b2bPaymentProofMeta,
+  b2bPaymentProofPath,
+  type B2bPaymentProofMeta,
+} from '../b2bPaymentProof.js';
 
 export type RecordB2bPaymentErrorCode =
   | 'not_authenticated'
@@ -51,6 +62,7 @@ export type RecordB2bPaymentErrorCode =
   | 'proof_invalid'
   | 'proof_not_found'
   | 'proof_already_used'
+  | 'proof_file_needed'
   | 'idempotency_key_reused'
   | 'unknown';
 
@@ -73,8 +85,10 @@ export interface RecordB2bPaymentArgs {
   notes?:          string;
   idempotencyKey:  string;
   invoiceIds?:     string[];        // optional targeted allocation (array order), else FIFO
-  /** Chemin `payments/<customer>/<uuid>.(jpg|jpeg|pdf)` déjà téléversé. */
-  proofPath?:      string;
+  /** Empreinte du justificatif figée dans la tentative (le chemin en dérive). */
+  proof?:          B2bPaymentProofMeta;
+  /** Fichier sélectionné : jamais persisté, re-sélectionné pour un rejeu. */
+  proofFile?:      File;
   /** Requis par le serveur pour une date de paiement de plus de 30 jours. */
   confirmBackdate?: boolean;
   sessionGuard?:   () => boolean;
@@ -152,12 +166,39 @@ export function useRecordB2bPayment() {
       if (args.paidAt    !== undefined && args.paidAt    !== '')        rpcArgs.p_paid_at   = args.paidAt;
       if (args.notes     !== undefined && args.notes.trim() !== '')     rpcArgs.p_notes     = args.notes.trim();
       if (args.invoiceIds !== undefined && args.invoiceIds.length > 0)  rpcArgs.p_invoice_ids = args.invoiceIds;
-      if (args.proofPath !== undefined && args.proofPath !== '')        rpcArgs.p_proof_path = args.proofPath;
+      const proof = args.proof;
+      const proofPath = proof !== undefined
+        ? b2bPaymentProofPath(args.customerId, args.idempotencyKey, proof.mime) : null;
+      if (proofPath !== null)                                           rpcArgs.p_proof_path = proofPath;
       if (args.confirmBackdate === true)                                rpcArgs.p_confirm_backdate = true;
 
+      if (args.proofFile !== undefined && proof !== undefined) {
+        // Un rejeu ne dépose que le fichier de la tentative figée.
+        const meta = await b2bPaymentProofMeta(args.proofFile);
+        assertSession();
+        if (meta.sha256 !== proof.sha256 || meta.mime !== proof.mime || meta.size !== proof.size) {
+          throw new RecordB2bPaymentError('proof_file_needed', 'Select the same proof file to check this pending payment.');
+        }
+      }
+
       assertSession();
-      const { data, error } = await supabase.rpc('record_b2b_payment_v8', rpcArgs);
+      let { data, error } = await supabase.rpc('record_b2b_payment_v8', rpcArgs);
       assertSession();
+      if (proof !== undefined && proofPath !== null && error?.code === 'P0002' && error.message === 'proof_not_found') {
+        if (args.proofFile === undefined) {
+          // Non définitif : la tentative reste en attente jusqu'au même fichier.
+          throw new RecordB2bPaymentError('proof_file_needed', 'Select the same proof file to retry the upload. Nothing was recorded yet.');
+        }
+        const uploaded = await supabase.storage.from(B2B_PAYMENT_PROOF_BUCKET)
+          .upload(proofPath, args.proofFile, { upsert: false, contentType: proof.mime });
+        assertSession();
+        // Une réponse d'upload perdue peut laisser le bon objet en place : rejouer avant de conclure.
+        ({ data, error } = await supabase.rpc('record_b2b_payment_v8', rpcArgs));
+        assertSession();
+        if (uploaded.error && error?.message === 'proof_not_found') {
+          throw new RecordB2bPaymentError('proof_not_found', uploaded.error.message, true);
+        }
+      }
       if (error) throw new RecordB2bPaymentError(classify(error.message), error.message,
         paymentDefinitiveFailure(error.code, error.message));
       if (!validPaymentResult(data, args.amount)) throw new RecordB2bPaymentError('unknown', 'The payment response was invalid. Its result is unconfirmed.');
@@ -165,13 +206,14 @@ export function useRecordB2bPayment() {
       // Le ledger immuable lie la clé, le client et les montants avant résolution durable.
       assertSession();
       const payment = await supabase.from('b2b_payments')
-        .select('id,customer_id,idempotency_key,amount,method,payment_number,journal_entry_id')
+        .select('id,customer_id,idempotency_key,amount,method,payment_number,journal_entry_id,proof_path')
         .eq('id', data.payment_id).maybeSingle();
       assertSession();
       if (payment.error || !isRecord(payment.data) || payment.data.id !== data.payment_id
         || payment.data.customer_id !== args.customerId || payment.data.idempotency_key !== args.idempotencyKey
         || payment.data.amount !== args.amount || payment.data.method !== args.method
-        || payment.data.payment_number !== data.payment_number || payment.data.journal_entry_id !== data.je_id) {
+        || payment.data.payment_number !== data.payment_number || payment.data.journal_entry_id !== data.je_id
+        || (payment.data.proof_path ?? null) !== proofPath) {
         throw new RecordB2bPaymentError('unknown', 'The payment ledger could not confirm this attempt. Its result is unconfirmed.');
       }
       return data;

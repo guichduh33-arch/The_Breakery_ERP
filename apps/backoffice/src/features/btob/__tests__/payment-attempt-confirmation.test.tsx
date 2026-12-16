@@ -101,6 +101,8 @@ describe('B2B durable resolution requires a matching payment ledger', () => {
   it.each([
     ['id', 'different-payment'], ['customer_id', 'customer-b'], ['idempotency_key', 'different-key'],
     ['amount', 50], ['method', 'cash'], ['payment_number', 'BP-OTHER'], ['journal_entry_id', 'journal-b'],
+    // Un justificatif inattendu ne prouve pas cette tentative (envoyée sans justificatif).
+    ['proof_path', 'payments/customer-a/other.pdf'],
   ])('keeps UNKNOWN for a mismatched ledger %s and retries the original attempt', async (field, value) => {
     transport.ledger.mockImplementationOnce(() => Promise.resolve({ data: ledgerRow({ [field]: value }), error: null }));
     const { send, client } = setup();
@@ -112,7 +114,7 @@ describe('B2B durable resolution requires a matching payment ledger', () => {
       (transport.rpc.mock.calls[1]?.[1] as Record<string, unknown>).p_idempotency_key);
     expect(readFinancialSlot(scope)?.status).toBe('resolved');
     expect(transport.eq).toHaveBeenCalledWith('id', 'payment-a');
-    expect(transport.select).toHaveBeenCalledWith('id,customer_id,idempotency_key,amount,method,payment_number,journal_entry_id');
+    expect(transport.select).toHaveBeenCalledWith('id,customer_id,idempotency_key,amount,method,payment_number,journal_entry_id,proof_path');
   });
 
   it.each([
