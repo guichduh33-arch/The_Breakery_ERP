@@ -14,7 +14,8 @@ DECLARE v_rpc text; v_result jsonb;
 BEGIN
  SELECT proname INTO STRICT v_rpc FROM pg_proc WHERE pronamespace='public'::regnamespace
  AND proname ~ '^record_b2b_payment_v[0-9]+$' ORDER BY substring(proname FROM '[0-9]+$')::integer DESC LIMIT 1;
- EXECUTE format('SELECT public.%I($1,$2,$3,p_idempotency_key=>$4,p_invoice_ids=>$5)',v_rpc)
- INTO v_result USING p_customer_id,p_amount,p_method,p_idempotency_key,p_invoice_ids;
+ -- Référence fournie : les versions récentes l'exigent hors espèces et avoir de crédit.
+ EXECUTE format('SELECT public.%I($1,$2,$3,p_reference=>$6,p_idempotency_key=>$4,p_invoice_ids=>$5)',v_rpc)
+ INTO v_result USING p_customer_id,p_amount,p_method,p_idempotency_key,p_invoice_ids,'TEST-EDIT-'||p_idempotency_key::text;
  RETURN v_result;
 END $$;
