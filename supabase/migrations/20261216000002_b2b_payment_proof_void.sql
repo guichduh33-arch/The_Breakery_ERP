@@ -9,12 +9,19 @@
 --    - justificatif optionnel `p_proof_path` dans le bucket privé
 --      `b2b-payment-proofs`, stocké dans `b2b_payments.proof_path` ;
 --    - une clé d'idempotence rejouée avec un autre client, montant ou moyen est
---      refusée (`idempotency_key_reused`) au lieu de rendre l'ancien résultat.
--- 2. Bucket privé `b2b-payment-proofs` : dépôt avec b2b.payment.record, lecture
---    avec b2b.read, ni écrasement ni suppression.
+--      refusée (`idempotency_key_reused`) au lieu de rendre l'ancien résultat ;
+--      un rejeu signale aussi un paiement annulé depuis (`voided`).
+--    - l'existence de l'objet justificatif est vérifiée EN DERNIER, après toutes
+--      les règles (période, trop-perçu, avoir, imputation) : le premier appel,
+--      sans fichier déposé, sert de validation serveur complète et le
+--      back-office ne dépose le fichier que sur `proof_not_found`.
+-- 2. Bucket privé `b2b-payment-proofs` (JPEG, PNG ou PDF) : dépôt avec
+--    b2b.payment.record, lecture avec b2b.read, ni écrasement ni suppression.
 -- 3. void_b2b_payment_v1 : annulation d'un paiement par contre-passation, sous
 --    la nouvelle permission b2b.payment.void (SUPER_ADMIN seul), PIN vérifié avec
---    verrouillage, motif d'au moins 10 caractères. Les allocations du paiement
+--    verrouillage, motif d'au moins 10 caractères dont une lettre. Refus pour
+--    un règlement en espèces dont l'argent a pu quitter le compte qui l'a reçu
+--    (`cash_already_deposited`). Les allocations du paiement
 --    sont SUPPRIMÉES (instantané conservé dans l'audit et dans
 --    b2b_payments.allocation) : tous les lecteurs qui somment les allocations
 --    (view_b2b_invoices, reconcile_b2b_balance, get_ar_aging, relevés, caisse)
@@ -22,6 +29,14 @@
 --    devient : paiement actif = Σ allocations = montant ; paiement annulé = 0.
 --    Refus si une ligne de l'écriture du paiement est rapprochée d'un relevé.
 -- 4. get_b2b_payment_reconciliation_v1 : statut de rapprochement par paiement.
+-- 5. _bank_gl_effective (helper interne non versionné, corps repris du live) :
+--    l'écriture d'un paiement annulé et sa contre-passation `b2b_payment_void`
+--    sortent ensemble du rapprochement bancaire, comme la paire vente/annulation.
+--
+-- Purge à prévoir : un justificatif déposé dont l'enregistrement échoue ensuite
+-- (course entre la validation et le rejeu) reste dans le bucket sans paiement
+-- qui le référence. Rien ne se supprime par l'API ; une purge des objets non
+-- référencés par b2b_payments.proof_path reste à outiller côté service.
 
 -- 1. Colonnes ------------------------------------------------------------------
 ALTER TABLE public.b2b_payments
@@ -35,9 +50,9 @@ ALTER TABLE public.b2b_payments
   ADD CONSTRAINT b2b_payments_void_consistency CHECK (
     (voided_at IS NULL AND voided_by IS NULL AND void_reason IS NULL AND void_journal_entry_id IS NULL)
     OR (voided_at IS NOT NULL AND voided_by IS NOT NULL AND void_journal_entry_id IS NOT NULL
-        AND length(btrim(void_reason)) >= 10)),
+        AND length(btrim(void_reason)) >= 10 AND void_reason ~ '[[:alpha:]]')),
   ADD CONSTRAINT b2b_payments_proof_path_format CHECK (
-    proof_path IS NULL OR proof_path ~ '^payments/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|pdf)$');
+    proof_path IS NULL OR proof_path ~ '^payments/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|pdf)$');
 
 -- Un justificatif ne prouve qu'un seul paiement.
 CREATE UNIQUE INDEX b2b_payments_proof_path_key ON public.b2b_payments (proof_path)
@@ -148,15 +163,15 @@ CREATE TRIGGER guard_b2b_payment_immutable
 -- 3. Bucket privé des justificatifs -------------------------------------------
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES ('b2b-payment-proofs', 'b2b-payment-proofs', false, 5 * 1024 * 1024,
-        ARRAY['image/jpeg', 'application/pdf'])
+        ARRAY['image/jpeg', 'image/png', 'application/pdf'])
 ON CONFLICT (id) DO NOTHING;
 
--- Chemin imposé : payments/<client>/<uuid>.<jpg|jpeg|pdf>.
+-- Chemin imposé : payments/<client>/<uuid>.<jpg|jpeg|png|pdf>.
 CREATE POLICY b2b_payment_proofs_insert ON storage.objects
   FOR INSERT TO authenticated
   WITH CHECK (
     bucket_id = 'b2b-payment-proofs'
-    AND name ~ '^payments/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|pdf)$'
+    AND name ~ '^payments/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|pdf)$'
     AND public.has_permission((SELECT auth.uid()), 'b2b.payment.record'));
 
 CREATE POLICY b2b_payment_proofs_select ON storage.objects
@@ -261,8 +276,10 @@ BEGIN
       SELECT metadata->'result' INTO v_result FROM audit_logs
        WHERE action = 'b2b.payment.recorded' AND entity_id = v_existing_row.id
        LIMIT 1;
+      -- Le résultat figé ne sait pas qu'une annulation a pu suivre : `voided` le dit.
       IF v_result IS NOT NULL THEN
-        RETURN v_result || jsonb_build_object('idempotent_replay', TRUE);
+        RETURN v_result || jsonb_build_object('idempotent_replay', TRUE,
+                                              'voided', v_existing_row.voided_at IS NOT NULL);
       END IF;
       -- Compatibilité : les paiements historiques n'ont pas d'enveloppe conservée.
       SELECT b2b_current_balance INTO v_balance_after
@@ -280,7 +297,8 @@ BEGIN
         'unallocated',            v_existing_row.amount - v_existing_alloc,
         'je_id',                  v_existing_row.journal_entry_id,
         'customer_balance_after', COALESCE(v_balance_after, 0),
-        'idempotent_replay',      TRUE
+        'idempotent_replay',      TRUE,
+        'voided',                 v_existing_row.voided_at IS NOT NULL
       );
     END IF;
   END IF;
@@ -318,15 +336,12 @@ BEGIN
     RAISE EXCEPTION 'customer_not_b2b' USING ERRCODE = 'P0001';
   END IF;
 
-  -- Justificatif : chemin du client, objet déjà déposé, jamais réutilisé.
+  -- Justificatif : chemin du client, jamais réutilisé. Son dépôt effectif n'est
+  -- vérifié qu'à la fin, une fois toutes les autres règles passées.
   IF v_proof_path IS NOT NULL THEN
-    IF v_proof_path !~ '^payments/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|pdf)$'
+    IF v_proof_path !~ '^payments/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|pdf)$'
        OR split_part(v_proof_path, '/', 2) <> p_customer_id::text THEN
       RAISE EXCEPTION 'proof_path_invalid' USING ERRCODE = 'P0001';
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM storage.objects o
-                    WHERE o.bucket_id = 'b2b-payment-proofs' AND o.name = v_proof_path) THEN
-      RAISE EXCEPTION 'proof_not_found' USING ERRCODE = 'P0002';
     END IF;
     IF EXISTS (SELECT 1 FROM b2b_payments WHERE proof_path = v_proof_path) THEN
       RAISE EXCEPTION 'proof_already_used' USING ERRCODE = 'P0001';
@@ -477,6 +492,16 @@ BEGIN
             )::text;
   END IF;
 
+  -- Dernière règle : l'objet justificatif doit être déposé. Le refus annule
+  -- toutes les écritures ci-dessus ; le back-office dépose alors le fichier,
+  -- sachant que le reste de la demande est valide, puis rejoue la même clé.
+  -- (Seul le numéro BP tiré de b2b_payment_seq est consommé.)
+  IF v_proof_path IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM storage.objects o
+                      WHERE o.bucket_id = 'b2b-payment-proofs' AND o.name = v_proof_path) THEN
+    RAISE EXCEPTION 'proof_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
   UPDATE b2b_payments SET allocation = v_alloc_json WHERE id = v_payment_id;
 
   v_result := jsonb_build_object(
@@ -489,7 +514,8 @@ BEGIN
     'je_id',                  v_je_id,
     'customer_balance_after', v_balance_after,
     'proof_path',             v_proof_path,
-    'idempotent_replay',      FALSE
+    'idempotent_replay',      FALSE,
+    'voided',                 FALSE
   );
 
   INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, metadata)
@@ -524,7 +550,8 @@ EXCEPTION WHEN unique_violation THEN
    WHERE a.entity_id = v_existing_row.id AND a.action = 'b2b.payment.recorded'
    LIMIT 1;
   IF v_result IS NULL THEN RAISE; END IF;
-  RETURN v_result || jsonb_build_object('idempotent_replay', TRUE);
+  RETURN v_result || jsonb_build_object('idempotent_replay', TRUE,
+                                        'voided', v_existing_row.voided_at IS NOT NULL);
 END $function$;
 
 DROP FUNCTION public.record_b2b_payment_v7(uuid, numeric, payment_method, text, timestamp with time zone, text, uuid, uuid[]);
@@ -579,7 +606,9 @@ BEGIN
   IF p_payment_id IS NULL OR p_idempotency_key IS NULL THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE = 'P0001';
   END IF;
-  IF v_reason IS NULL OR length(v_reason) < 10 OR length(v_reason) > 1000 THEN
+  -- Motif exploitable : 10 à 1000 caractères dont une lettre (comme l'annulation de commande).
+  IF v_reason IS NULL OR length(v_reason) < 10 OR length(v_reason) > 1000
+     OR v_reason !~ '[[:alpha:]]' THEN
     RAISE EXCEPTION 'reason_required' USING ERRCODE = 'P0001';
   END IF;
   IF p_manager_pin IS NULL OR length(p_manager_pin) < 4 THEN
@@ -644,6 +673,25 @@ BEGIN
   IF EXISTS (SELECT 1 FROM journal_entry_lines l JOIN bank_reconciliation_transit t ON t.gl_line_id = l.id
               WHERE l.journal_entry_id = v_pay.journal_entry_id) THEN
     RAISE EXCEPTION 'payment_in_bank_transit_unmark_first' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- Espèces : les sorties du coffre non déposé (dépôt en banque, transfert vers
+  -- le coffre-fort ou la petite caisse, retrait) sont enregistrées en masse par
+  -- record_cash_wallet_movement, sans lien vers un règlement. Dès qu'une telle
+  -- sortie du compte qui a reçu l'espèce est enregistrée après le règlement, ou
+  -- datée de son jour ou après (règlement rétrodaté), l'espèce a pu partir :
+  -- la contre-passation créditerait un coffre qui ne la contient plus.
+  IF v_pay.method = 'cash' AND EXISTS (
+    SELECT 1
+      FROM journal_entries j
+      JOIN journal_entry_lines l ON l.journal_entry_id = j.id
+     WHERE j.reference_type = 'cash_movement'
+       AND j.status IN ('posted', 'locked')
+       AND l.credit > 0
+       AND l.account_id IN (SELECT p.account_id FROM journal_entry_lines p
+                             WHERE p.journal_entry_id = v_pay.journal_entry_id AND p.debit > 0)
+       AND (j.created_at >= v_pay.created_at OR j.entry_date >= v_pay.paid_at::date)) THEN
+    RAISE EXCEPTION 'cash_already_deposited' USING ERRCODE = 'P0001';
   END IF;
 
   -- La contre-passation est datée du jour : période ouverte exigée, et pas de
@@ -856,5 +904,25 @@ END $function$;
 
 REVOKE ALL ON FUNCTION public.get_b2b_payment_reconciliation_v1(uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_b2b_payment_reconciliation_v1(uuid[]) TO authenticated, service_role;
+
+-- 8. Rapprochement bancaire : paire paiement annulé / contre-passation ---------
+-- Helper interne non versionné (même signature, droits conservés) : corps live
+-- repris tel quel, plus l'exclusion de la paire. Les deux écritures se
+-- compensent ; aucune des deux ne peut être rapprochée puisque
+-- void_b2b_payment_v1 refuse un paiement rapproché ou en transit. Leur
+-- contrepartie (_bank_gl_counterparty_v1) n'est appelée que sur les lignes
+-- effectives : elle n'a pas à connaître 'b2b_payment_void'.
+CREATE OR REPLACE FUNCTION public._bank_gl_effective(p_status text, p_reference_type text, p_reference_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+ SELECT p_status IN ('posted','locked') AND NOT (p_reference_type IS NOT DISTINCT FROM 'sale_void'
+  AND EXISTS(SELECT 1 FROM public.journal_entries jr JOIN public.refunds rf ON rf.id=jr.reference_id
+   WHERE jr.reference_type='sale_refund' AND rf.order_id=p_reference_id))
+  AND NOT (coalesce(p_reference_type IN ('b2b_payment','b2b_payment_void'), false)
+  AND EXISTS(SELECT 1 FROM public.b2b_payments bp WHERE bp.id=p_reference_id AND bp.voided_at IS NOT NULL));
+$function$;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;

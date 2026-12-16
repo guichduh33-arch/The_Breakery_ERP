@@ -8,7 +8,8 @@
 --    montre amount_paid = 0 à un compte sans b2b.read ; ses seuls lecteurs sont
 --    les écrans B2B.
 -- 9. orders et order_items : plus aucune écriture directe pour authenticated
---    (ni TRUNCATE, ni INSERT/UPDATE/DELETE). Aucun code applicatif n'écrit ces
+--    (ni TRUNCATE, ni INSERT/UPDATE/DELETE, ni MAINTAIN, ni REFERENCES).
+--    Aucun code applicatif n'écrit ces
 --    tables hors RPC SECURITY DEFINER (vérifié dans apps/, packages/ et
 --    supabase/functions/). Déjà le cas en dev depuis
 --    20261205000005_antifraud_lot2_droits_directs.sql : ces REVOKE sont
@@ -29,8 +30,11 @@ CREATE POLICY b2b_payment_allocations_read ON public.b2b_payment_allocations
   USING (public.has_permission((SELECT auth.uid()), 'b2b.read'));
 
 -- 9. Écritures directes sur les commandes ---------------------------------------
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER ON public.orders FROM authenticated, anon;
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER ON public.order_items FROM authenticated, anon;
+-- MAINTAIN (VACUUM/ANALYZE/REINDEX/REFRESH, PG17) et REFERENCES (poser une FK
+-- vers ces tables) n'ont aucun usage applicatif : seul le propriétaire
+-- (postgres) crée des tables et des FK vers orders/order_items.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN, REFERENCES ON public.orders FROM authenticated, anon;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN, REFERENCES ON public.order_items FROM authenticated, anon;
 
 -- 10. get_b2b_invoice_v4 --------------------------------------------------------
 CREATE FUNCTION public.get_b2b_invoice_v4(p_order_id uuid)

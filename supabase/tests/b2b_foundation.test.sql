@@ -9,7 +9,7 @@
 --   T5  : record_b2b_payment_v1 idempotency replay (même UUID)
 --   T6  : record_b2b_payment_v1 overpayment → RAISE P0011
 --   T7  : record_b2b_payment_v1 non-b2b customer → RAISE P0001
---   T8  : adjust_b2b_balance_v5 happy path positive delta (JE + manager PIN, S50 V2a-i)
+--   T8  : adjust_b2b_balance_v5 refuse une hausse (adjustment_increase_not_supported)
 --   T9  : adjust_b2b_balance_v5 happy path negative delta
 --   T10 : adjust_b2b_balance_v5 underflow → RAISE P0011
 --   T11 : create_b2b_order_v1 happy path → AR augmenté + JE, stock inchangé
@@ -220,35 +220,27 @@ SELECT throws_ok(
   'T7: record_b2b_payment_v1 on retail customer raises customer_not_b2b'
 );
 -- ===========================================================================
--- T8 — adjust_b2b_balance_v1 happy path positive delta
+-- T8 — adjust_b2b_balance_v5 refuse toute hausse (une hausse passe par une
+--      commande B2B, revue 2026-12-16 B1)
 -- ===========================================================================
 DO $t8$
-DECLARE
-  v_admin UUID := current_setting('breakery.admin_uid')::uuid;
-  v_result JSONB;
-  v_balance_after NUMERIC;
+DECLARE v_admin UUID := current_setting('breakery.admin_uid')::uuid;
 BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   UPDATE customers SET b2b_current_balance = 100000
    WHERE id = 'b2bf0001-0000-0000-0000-000000000002';
-  v_result := adjust_b2b_balance_v5(
-    p_customer_id => 'b2bf0001-0000-0000-0000-000000000002',
-    p_delta       => 50000,
-    p_reason      => 'T8 admin adjustment',
-    p_manager_pin => '112233'
-  );
-  SELECT b2b_current_balance INTO v_balance_after
-    FROM customers WHERE id = 'b2bf0001-0000-0000-0000-000000000002';
-
-  PERFORM set_config('breakery.t8_pass',
-    CASE WHEN
-      v_balance_after = 150000
-      AND (v_result->>'balance_after')::numeric = 150000
-      AND (v_result->>'delta')::numeric = 50000
-    THEN 'true' ELSE 'false' END, false);
 END $t8$;
-SELECT ok(current_setting('breakery.t8_pass')::boolean,
-  'T8: adjust_b2b_balance_v1 +50K — balance 100K→150K');
+SELECT throws_ok(
+  $$ SELECT adjust_b2b_balance_v5(
+       p_customer_id => 'b2bf0001-0000-0000-0000-000000000002',
+       p_delta       => 50000,
+       p_reason      => 'T8 admin adjustment',
+       p_manager_pin => '112233'
+     ) $$,
+  'P0001',
+  'adjustment_increase_not_supported',
+  'T8: adjust_b2b_balance_v5 +50K is refused'
+);
 
 -- ===========================================================================
 -- T9 — adjust_b2b_balance_v1 happy path negative delta

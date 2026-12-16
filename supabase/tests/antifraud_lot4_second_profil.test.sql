@@ -155,9 +155,14 @@ BEGIN
     AND EXISTS (SELECT 1 FROM audit_logs WHERE action = 'b2b.balance.adjusted' AND entity_id = customer
                   AND (metadata->>'second_approver_id')::uuid = admin_b));
 
-  envelope := adjust_b2b_balance_v5(customer, 1500000, 'Lot4 recovery', '285741', gen_random_uuid());
-  INSERT INTO lot4s_results VALUES ('T13 a positive B2B adjustment needs no second profile',
-    (envelope->>'balance_after')::numeric = 3000000);
+  -- Revue 2026-12-16 B1 : une hausse est refusée quel que soit le montant (passer par une commande B2B).
+  v_err := NULL;
+  BEGIN
+    PERFORM adjust_b2b_balance_v5(customer, 1500000, 'Lot4 recovery', '285741', gen_random_uuid());
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN v_err := SQLERRM; END;
+  INSERT INTO lot4s_results VALUES ('T13 a positive B2B adjustment is refused',
+    v_err = 'adjustment_increase_not_supported'
+    AND (SELECT b2b_current_balance FROM customers WHERE id = customer) = 1500000);
 
   -- Liste des seconds profils.
   INSERT INTO lot4s_results VALUES ('T14 the approver list excludes the caller and keeps permitted profiles',

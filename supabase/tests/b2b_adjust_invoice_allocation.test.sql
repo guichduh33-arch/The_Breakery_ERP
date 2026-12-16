@@ -3,7 +3,7 @@
 -- Auth simulée via request.jwt.claim.sub (EMP000, SUPER_ADMIN). Fixtures propres.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(20);
+SELECT plan(21);
 
 SELECT set_config('request.jwt.claim.sub', (SELECT auth_user_id::text FROM user_profiles WHERE employee_code='EMP000'), true);
 UPDATE user_profiles SET pin_hash = hash_pin('112233'), locked_until = NULL, failed_login_attempts = 0
@@ -62,21 +62,27 @@ SELECT throws_ok(format($$SELECT adjust_b2b_balance_v5(%L, -20000, 'Goodwill wri
   (SELECT id FROM baa WHERE k='cust'), (SELECT id FROM baa WHERE k='key')),
   'P0001', 'idempotency_key_reused', 'same key with another amount is refused');
 
--- Hausse : comportement v4 conservé, aucune imputation.
-UPDATE baa SET r = adjust_b2b_balance_v5((SELECT id FROM baa WHERE k='cust'), 30000, 'Late fee', '112233', gen_random_uuid())
- WHERE k = 'cust';
-SELECT is((SELECT count(*) FROM b2b_payment_allocations WHERE adjustment_id=(SELECT (r->>'adjustment_id')::uuid FROM baa WHERE k='cust')),
-  0::bigint, 'an increase allocates nothing');
-SELECT is((SELECT delta FROM b2b_balance_adjustments WHERE id=(SELECT (r->>'adjustment_id')::uuid FROM baa WHERE k='cust')),
-  30000::numeric, 'an increase is recorded as an adjustment');
--- Solde 180 000 > factures ouvertes 150 000 : c'est la règle d'imputation qui refuse.
+-- Hausse : aucune facture support, refusée tant que la règle métier n'est pas tranchée.
+SELECT throws_ok(format($$SELECT adjust_b2b_balance_v5(%L, 30000, 'Late fee', '112233', gen_random_uuid())$$,
+  (SELECT id FROM baa WHERE k='cust')),
+  'P0001', 'adjustment_increase_not_supported', 'an increase of what the customer owes is refused');
+SELECT is((SELECT b2b_current_balance FROM customers WHERE id=(SELECT id FROM baa WHERE k='cust'))
+  || '/' || (SELECT count(*) FROM b2b_balance_adjustments WHERE customer_id=(SELECT id FROM baa WHERE k='cust')),
+  '150000.00/1', 'a refused increase changes neither the balance nor the adjustments');
+SELECT throws_ok(format($$INSERT INTO b2b_balance_adjustments(customer_id, delta, reason, journal_entry_id, created_by)
+  SELECT %L, 30000, 'Direct increase', journal_entry_id, created_by FROM b2b_balance_adjustments WHERE id = %L$$,
+  (SELECT id FROM baa WHERE k='cust'), (SELECT (r->>'adjustment_id')::uuid FROM baa WHERE k='key')),
+  '23514', NULL, 'the adjustment table only holds decreases');
+-- Cache de solde au-dessus des factures ouvertes (écart simulé) : c'est la règle d'imputation qui refuse.
+UPDATE customers SET b2b_current_balance = b2b_current_balance + 30000 WHERE id = (SELECT id FROM baa WHERE k='cust');
 SELECT throws_ok(format($$SELECT adjust_b2b_balance_v5(%L, -150001, 'Too large write-off', '112233', gen_random_uuid())$$,
   (SELECT id FROM baa WHERE k='cust')),
   'P0011', 'adjustment_exceeds_open_invoices (open: 150000.00, amount: 150001.00)', 'a decrease above the open invoices is refused, even when the balance allows it');
+UPDATE customers SET b2b_current_balance = b2b_current_balance - 30000 WHERE id = (SELECT id FROM baa WHERE k='cust');
 
--- Une facture couverte par un ajustement ne s'annule pas.
+-- Une facture couverte par un ajustement ne s'annule pas, avec son propre motif.
 SELECT throws_ok(format($$SELECT cancel_b2b_order_v7(%L, 'Customer cancelled the order', '112233', gen_random_uuid())$$,
-  (SELECT id FROM baa WHERE k='inv2')), 'P0011', 'order_has_payments', 'an invoice partly covered by an adjustment cannot be cancelled');
+  (SELECT id FROM baa WHERE k='inv2')), 'P0011', 'order_has_adjustments', 'an invoice partly covered by an adjustment cannot be cancelled');
 
 -- Invariants.
 SELECT throws_ok(format($$INSERT INTO b2b_payment_allocations(invoice_id, amount_applied) VALUES (%L, 1)$$,

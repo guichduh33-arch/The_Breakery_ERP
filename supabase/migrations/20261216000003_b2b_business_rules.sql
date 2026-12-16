@@ -10,10 +10,15 @@
 --    Les lecteurs qui somment les allocations par facture (view_b2b_invoices,
 --    get_ar_aging_v2, get_pos_b2b_debts_v4, règlement FIFO) voient ainsi la
 --    facture soldée ; ceux qui joignent b2b_payments (DSO) l'ignorent.
---    Un ajustement qui AUGMENTE la créance garde le comportement v4 (aucune
---    facture support) : question ouverte transmise au propriétaire.
+--    Un ajustement qui AUGMENTE la créance n'a aucune facture support et
+--    casserait l'invariant « solde client = reste dû des factures » : il est
+--    refusé (`adjustment_increase_not_supported`) tant que la règle métier
+--    n'est pas tranchée par le propriétaire. Une créance supplémentaire passe
+--    par une commande B2B.
 -- 6. cancel_b2b_order v6 -> v7 : PIN obligatoire vérifié avec verrouillage,
---    motif d'au moins 10 caractères contenant une lettre.
+--    motif d'au moins 10 caractères contenant une lettre ; une facture imputée
+--    par un ajustement (`order_has_adjustments`) se distingue d'une facture
+--    réglée par un paiement (`order_has_payments`).
 -- 7. create_b2b_order v11 -> v12 : une clé d'idempotence rejouée avec un autre
 --    client ou un autre panier est refusée (`idempotency_key_reused`).
 --    L'empreinte de la demande est conservée dans l'audit de création ; les
@@ -26,7 +31,7 @@
 CREATE TABLE public.b2b_balance_adjustments (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   customer_id        uuid NOT NULL REFERENCES public.customers(id),
-  delta              numeric(14,2) NOT NULL CHECK (delta <> 0),
+  delta              numeric(14,2) NOT NULL CHECK (delta < 0),
   reason             text NOT NULL CHECK (length(btrim(reason)) >= 3),
   journal_entry_id   uuid NOT NULL REFERENCES public.journal_entries(id),
   created_by         uuid NOT NULL REFERENCES public.user_profiles(id),
@@ -39,7 +44,7 @@ CREATE INDEX b2b_balance_adjustments_customer_idx
   ON public.b2b_balance_adjustments (customer_id, created_at);
 
 COMMENT ON TABLE public.b2b_balance_adjustments IS
-  'Ajustements de créance B2B (adjust_b2b_balance_v5+) : une baisse est imputée sur les factures ouvertes via b2b_payment_allocations.adjustment_id.';
+  'Ajustements de créance B2B (adjust_b2b_balance_v5+) : uniquement des baisses, imputées sur les factures ouvertes via b2b_payment_allocations.adjustment_id.';
 
 ALTER TABLE public.b2b_balance_adjustments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.b2b_balance_adjustments FROM PUBLIC, anon, authenticated;
@@ -308,6 +313,12 @@ BEGIN
         'idempotent_replay', TRUE
       );
     END IF;
+  END IF;
+
+  -- Une hausse n'a aucune facture support : refusée (règle métier non tranchée).
+  -- Contrôlée après le rejeu pour qu'une hausse v4 historique se rejoue encore.
+  IF p_delta > 0 THEN
+    RAISE EXCEPTION 'adjustment_increase_not_supported' USING ERRCODE = 'P0001';
   END IF;
 
   -- ADR-055 règle 6 : un passage en perte au-dessus de 1 000 000 IDR exige un second profil.
@@ -973,8 +984,12 @@ BEGIN
      AND v_role IS DISTINCT FROM 'SUPER_ADMIN' THEN
     RAISE EXCEPTION 'delivered_b2b_cancel_super_admin_only' USING ERRCODE='P0003';
   END IF;
-  IF EXISTS (SELECT 1 FROM b2b_payment_allocations WHERE invoice_id = p_order_id) THEN
+  -- Un paiement se règle par son annulation, un ajustement n'en a pas : deux refus distincts.
+  IF EXISTS (SELECT 1 FROM b2b_payment_allocations WHERE invoice_id = p_order_id AND payment_id IS NOT NULL) THEN
     RAISE EXCEPTION 'order_has_payments' USING ERRCODE='P0011';
+  END IF;
+  IF EXISTS (SELECT 1 FROM b2b_payment_allocations WHERE invoice_id = p_order_id AND adjustment_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'order_has_adjustments' USING ERRCODE='P0011';
   END IF;
 
   IF v_order.b2b_stock_consumed_at IS NOT NULL THEN

@@ -73,11 +73,11 @@ SELECT ok((SELECT qual FROM pg_policies WHERE tablename='b2b_payments' AND polic
 SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE tablename='b2b_payments' AND policyname='pin_session_required' AND permissive='RESTRICTIVE')
   AND EXISTS (SELECT 1 FROM pg_policies WHERE tablename='b2b_payment_allocations' AND policyname='pin_session_required' AND permissive='RESTRICTIVE'),
   'the PIN session guard stays in place');
-SELECT ok(NOT has_table_privilege('authenticated', 'public.orders', 'INSERT, UPDATE, DELETE, TRUNCATE')
-  AND NOT has_table_privilege('authenticated', 'public.order_items', 'INSERT, UPDATE, DELETE, TRUNCATE')
-  AND NOT has_table_privilege('anon', 'public.orders', 'INSERT, UPDATE, DELETE, TRUNCATE')
-  AND NOT has_table_privilege('anon', 'public.order_items', 'INSERT, UPDATE, DELETE, TRUNCATE'),
-  'no direct write on orders and order lines');
+SELECT ok(NOT has_table_privilege('authenticated', 'public.orders', 'INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN, REFERENCES')
+  AND NOT has_table_privilege('authenticated', 'public.order_items', 'INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN, REFERENCES')
+  AND NOT has_table_privilege('anon', 'public.orders', 'INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN, REFERENCES')
+  AND NOT has_table_privilege('anon', 'public.order_items', 'INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN, REFERENCES'),
+  'no direct write, maintenance or reference privilege on orders and order lines');
 SELECT ok(to_regprocedure('public.get_b2b_invoice_v3(uuid)') IS NULL
   AND has_function_privilege('authenticated', 'public.get_b2b_invoice_v4(uuid)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.get_b2b_invoice_v4(uuid)', 'EXECUTE'),

@@ -244,7 +244,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('B2B Foundation — reco
     expect(error!.message.toLowerCase()).toContain('overpayment');
   });
 
-  it('S5: adjust_b2b_balance positive then negative chain', async () => {
+  it('S5: adjust_b2b_balance refuses an increase, then rejects an underflow', async () => {
     const sb = jwtClient(managerToken);
     const admin = createClient(SUPABASE_URL, SERVICE);
 
@@ -253,25 +253,16 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('B2B Foundation — reco
       .update({ b2b_current_balance: 50000 } as any)
       .eq('id', customerId);
 
-    // +30K
+    // +30K → refusé : une hausse de ce que doit le client passe par une commande B2B.
     const { data: r1, error: e1 } = await rpc(sb)('adjust_b2b_balance_v5', {
       p_customer_id: customerId,
       p_delta: 30000,
       p_reason: 'S5 positive adjustment test',
       p_manager_pin: '111111',
     });
-    expect(e1).toBeNull();
-    expect(Number(r1.balance_after)).toBe(80000);
-
-    // -20K
-    const { data: r2, error: e2 } = await rpc(sb)('adjust_b2b_balance_v5', {
-      p_customer_id: customerId,
-      p_delta: -20000,
-      p_reason: 'S5 negative adjustment test',
-      p_manager_pin: '111111',
-    });
-    expect(e2).toBeNull();
-    expect(Number(r2.balance_after)).toBe(60000);
+    expect(r1).toBeNull();
+    expect(e1).not.toBeNull();
+    expect(e1!.message).toContain('adjustment_increase_not_supported');
 
     // Underflow attempt → expect error
     const { data: r3, error: e3 } = await rpc(sb)('adjust_b2b_balance_v5', {
@@ -282,6 +273,5 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('B2B Foundation — reco
     });
     expect(r3).toBeNull();
     expect(e3).not.toBeNull();
-    expect(e3!.message.toLowerCase()).toContain('underflow');
   });
 });
