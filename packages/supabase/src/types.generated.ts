@@ -992,6 +992,7 @@ export type Database = {
           reversal_reason: string | null
           reversed_at: string | null
           reversed_by: string | null
+          unrecorded_sale_amount: number
         }
         Insert: {
           bank_gl_line_id: string
@@ -1010,6 +1011,7 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           reversed_by?: string | null
+          unrecorded_sale_amount?: number
         }
         Update: {
           bank_gl_line_id?: string
@@ -1028,6 +1030,7 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           reversed_by?: string | null
+          unrecorded_sale_amount?: number
         }
         Relationships: [
           {
@@ -10523,7 +10526,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_post_v8: {
+      bank_reconciliation_post_v9: {
         Args: {
           p_bank_gl_line_ids?: string[]
           p_bank_line_ids: string[]
@@ -10536,6 +10539,7 @@ export type Database = {
           p_kind?: string
           p_manager_pin: string
           p_reconciliation_id: string
+          p_unrecorded_sale?: number
         }
         Returns: Json
       }

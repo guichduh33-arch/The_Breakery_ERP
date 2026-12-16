@@ -4,7 +4,7 @@ import { Button, DialogContent, DialogTitle } from '@/components/BackofficeUi.js
 import { FOCUS_RING } from '@/components/focusRing.js';
 import type { BankPostSnapshot } from '@/lib/bankAttemptSchema.js';
 import type { BankAccount, BankLine, BankReconciliation, GlLine } from './contracts.js';
-import { bankMoney, decimalCents, decimalText } from './money.js';
+import { bankMoney, decimalCents, decimalText, localizedBankAmount } from './money.js';
 import { MAX_ROUNDING_CENTS, formatRate, rateBp } from './groupSuggestions.js';
 import { useBankClearing } from './useBankQueries.js';
 
@@ -40,6 +40,8 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
   const lastDate = [...bankLines.map((l) => l.transaction_date), ...glLines.map((l) => l.entry_date)].sort().at(-1) ?? reconciliation.period_end;
   const [date,setDate] = useState(lastDate >= reconciliation.period_start && lastDate <= reconciliation.period_end ? lastDate : reconciliation.period_end);
   const [description,setDescription] = useState(preset?.description ?? '');
+  // ADR-075 : vente encaissée par la banque mais oubliée en caisse ; vide = aucune.
+  const [unrecorded,setUnrecorded] = useState('');
   const [error,setError] = useState('');
   const [day,setDay] = useState('');
   const [dayAccount,setDayAccount] = useState('');
@@ -89,21 +91,29 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
   const usesGl = kind === 'net_fee' || kind === 'rounding';
   const sourceTotal = usesGl ? glLines.reduce((sum,line) => sum + decimalCents(line.amount),0n)
     : presetActive ? decimalCents(preset!.clearingGross!) : chosen.reduce((sum,line) => sum + decimalCents(line.amount),0n);
-  // Le frais n'est jamais saisi : c'est l'écart exact source − banque, que le
-  // serveur recalcule au centime.
-  const computedFee = kind === 'settlement' || kind === 'net_fee' ? sourceTotal - bankTotal : 0n;
+  // Saisie id-ID (30.000) ; -1 marque une saisie illisible.
+  const unrecordedCents = (() => {
+    if (kind !== 'settlement' || !unrecorded.trim()) return 0n;
+    try { const cents = decimalCents(localizedBankAmount(unrecorded,'comma')); return cents > 0n ? cents : -1n; } catch { return -1n; }
+  })();
+  const unrecordedValid = unrecordedCents >= 0n;
+  // Le frais n'est jamais saisi : c'est l'écart exact source (+ vente non saisie)
+  // − banque, que le serveur recalcule au centime.
+  const computedFee = kind === 'settlement' ? sourceTotal + (unrecordedValid ? unrecordedCents : 0n) - bankTotal
+    : kind === 'net_fee' ? sourceTotal - bankTotal : 0n;
   // Arrondi : l'écart signé banque − grand livre, jusqu'à 2 000 IDR (ADR-054) ; le
   // serveur le porte au compte 4960, sans compte à choisir.
   const roundingGap = kind === 'rounding' ? bankTotal - sourceTotal : 0n;
   const roundingAbs = roundingGap < 0n ? -roundingGap : roundingGap;
   const feeAbs = kind === 'fee' || kind === 'interest' ? (bankTotal < 0n ? -bankTotal : bankTotal)
     : kind === 'rounding' ? roundingAbs : computedFee;
-  const rate = sourceTotal === 0n ? 0 : rateBp(computedFee, sourceTotal < 0n ? -sourceTotal : sourceTotal);
+  const rateBase = sourceTotal + (unrecordedCents > 0n ? unrecordedCents : 0n);
+  const rate = rateBase === 0n ? 0 : rateBp(computedFee, rateBase < 0n ? -rateBase : rateBase);
   const needsCounter = kind !== 'rounding' && (kind !== 'settlement' || computedFee > 0n);
   const eligible = accounts.filter((a) => a.account_class === (kind === 'interest' ? 4 : 6));
   const sameDirection = (bankTotal > 0n && sourceTotal > 0n) || (bankTotal < 0n && sourceTotal < 0n);
   const relation = kind === 'fee' ? bankTotal < 0n : kind === 'interest' ? bankTotal > 0n
-    : kind === 'settlement' ? computedFee >= 0n && bankTotal > 0n
+    : kind === 'settlement' ? computedFee >= 0n && bankTotal > 0n && unrecordedValid && unrecordedCents <= bankTotal
     : kind === 'rounding' ? sameDirection && roundingAbs > 0n && roundingAbs <= MAX_ROUNDING_CENTS
     : computedFee > 0n && sameDirection;
   const selectionOkay = kind !== 'settlement' || (selected.length > 0 && selected.length <= 1000 && (presetActive || chosen.length === selected.length));
@@ -117,28 +127,36 @@ export function BankPostDialog({ reconciliation, bankLines, glLines, accounts, c
       clearingIds: kind === 'settlement' ? [...selected].sort() : [], bankGlIds: usesGl ? glLines.map((l) => l.id).sort() : [],
       counterAccountId: needsCounter ? counter : null,
       fee: kind === 'fee' || kind === 'interest' ? '0.00' : kind === 'rounding' ? decimalText(roundingAbs) : decimalText(computedFee),
-      date,description: description.trim() });
+      date,description: description.trim(),
+      ...(kind === 'settlement' && unrecordedCents > 0n ? { unrecordedSale: decimalText(unrecordedCents) } : {}) });
   }
   const relationText = relation ? 'Amounts check out'
-    : kind === 'settlement' ? 'The bank amount must be positive and not exceed the selected sales'
+    : kind === 'settlement' ? (!unrecordedValid ? 'Enter the unrecorded sale as an amount, for example 30.000'
+      : computedFee < 0n ? 'The bank paid more than the selected sales. If a sale was not recorded at the till, enter it below.'
+      : 'The bank amount must be positive and not exceed the selected sales')
     : kind === 'net_fee' ? 'The bank movement must go the same way as the ledger lines and include a fee'
     : kind === 'rounding' ? 'The bank and the ledger lines must go the same way and differ by at most Rp 2,000'
     : kind === 'fee' ? 'Select money going out of the bank' : 'Select money coming into the bank';
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
     <DialogTitle>Prepare bank entry</DialogTitle><DialogDescription>The bank fee is computed from the selected lines. Confirmation requires a manager PIN.</DialogDescription>
     <div className="grid gap-3 sm:grid-cols-2">
-      <label className="space-y-1 text-sm">Entry type<Select value={kind} onChange={(e) => { const k = e.target.value as Kind; setKind(k); setCounter(defaultCounter(k)); setSelected([]); }}>
+      <label className="space-y-1 text-sm">Entry type<Select value={kind} onChange={(e) => { const k = e.target.value as Kind; setKind(k); setCounter(defaultCounter(k)); setSelected([]); setUnrecorded(''); }}>
         {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
       </Select></label>
       <label className="space-y-1 text-sm">Entry date<Input type="date" min={reconciliation.period_start} max={reconciliation.period_end} value={date} onChange={(e) => setDate(e.target.value)} /></label>
       {needsCounter && <label className="space-y-1 text-sm">{kind === 'interest' ? 'Revenue account' : 'Expense account'}<Select value={counter} onChange={(e) => setCounter(e.target.value)}>
         <option value="">Choose counter account</option>{eligible.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</Select></label>}
       <label className="space-y-1 text-sm sm:col-span-2">Description<Input maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+      {kind === 'settlement' && <label className="space-y-1 text-sm sm:col-span-2">Sale not recorded at the till (optional)<Input inputMode="decimal" placeholder="0"
+        value={unrecorded} onChange={(e) => setUnrecorded(e.target.value)} />
+        <span className="block text-xs text-text-secondary">Only when the bank paid more than the recorded sales because a sale was missed at the till. It is posted as a sale, tax included: sales (4100) and PB1 (2110). No order and no stock movement are created.</span></label>}
     </div>
     <dl className="grid gap-3 rounded border border-border-subtle bg-bg-elevated p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-text-secondary">Bank movements ({bankLines.length})</dt><dd className="font-data text-base">{bankMoney(decimalText(bankTotal))}</dd></div>
       {(kind === 'settlement' || usesGl) && <div><dt className="text-text-secondary">{usesGl ? `Ledger lines (${glLines.length})` : `Sales clearing (${lineCount(selected.length)})`}</dt>
         <dd className="font-data text-base">{bankMoney(decimalText(sourceTotal))}</dd></div>}
+      {kind === 'settlement' && unrecordedCents > 0n && <div><dt className="text-text-secondary">Unrecorded sale</dt>
+        <dd className="font-data text-base">{bankMoney(decimalText(unrecordedCents))}</dd></div>}
       <div><dt className="text-text-secondary">{kind === 'interest' ? 'Interest' : kind === 'rounding' ? 'Rounding' : 'Bank fee'}</dt>
         <dd className="font-data text-base">{feeAbs < 0n ? '—' : bankMoney(decimalText(feeAbs))}{(kind === 'settlement' || kind === 'net_fee') && computedFee >= 0n && sourceTotal !== 0n && <span className="ml-2 text-xs text-text-secondary">{formatRate(rate)}</span>}</dd></div>
       <p aria-live="polite" className={`sm:col-span-3 ${relation ? 'text-success' : 'text-danger'}`}>{relationText}</p>

@@ -90,5 +90,36 @@ describe('bank post dialog — grouped payout proposal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review journal entry' }));
     expect(onReady).toHaveBeenCalledWith(expect.objectContaining({ kind: 'settlement', fee: '102210.00', counterAccountId: charges.id,
       clearingIds: [line(9, '2026-10-01', '1116', '0').id], date: '2026-10-02', description: 'Card payout' }));
+    expect(onReady.mock.calls[0]![0]).not.toHaveProperty('unrecordedSale');
+  });
+
+  // ADR-075 : cas réel du 13 décembre, versement QRIS au-dessus des ventes saisies.
+  it('accepts a payout above recorded sales once the sale missed at the till is declared', () => {
+    const onReady = vi.fn();
+    const payout = { ...bankDetailFixture.bank_lines[0]!, amount: '2965368.00', transaction_date: '2026-10-02' };
+    render(<BankPostDialog reconciliation={bankDetailFixture.reconciliation} bankLines={[payout]} glLines={[]} accounts={[charges]}
+      preset={{ kind: 'settlement', clearingIds: [line(9, '2026-10-01', '1115', '0').id], clearingGross: '2952000.00', clearingLabel: 'QRIS sales of 2026-10-01', description: 'QRIS payout' }}
+      onClose={vi.fn()} onReady={onReady} />);
+    expect(screen.getByText(/The bank paid more than the selected sales/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Review journal entry' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Sale not recorded at the till/), { target: { value: 'abc' } });
+    expect(screen.getByText(/Enter the unrecorded sale as an amount/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Sale not recorded at the till/), { target: { value: '30.000' } });
+    expect(screen.getByText('Amounts check out')).toBeInTheDocument();
+    expect(screen.getByText('Rp 16.632')).toBeInTheDocument();
+    expect(screen.getByText('Rp 30.000')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Review journal entry' }));
+    expect(onReady).toHaveBeenCalledWith(expect.objectContaining({ kind: 'settlement', fee: '16632.00', unrecordedSale: '30000.00',
+      counterAccountId: charges.id, description: 'QRIS payout' }));
+  });
+
+  it('never sends a declared sale with another entry type', () => {
+    const onReady = vi.fn();
+    const fee = { ...bankDetailFixture.bank_lines[0]!, amount: '-6500.00' };
+    render(<BankPostDialog reconciliation={bankDetailFixture.reconciliation} bankLines={[fee]} glLines={[]} accounts={[charges]}
+      preset={{ kind: 'fee', description: 'Monthly bank fee' }} onClose={vi.fn()} onReady={onReady} />);
+    expect(screen.queryByLabelText(/Sale not recorded at the till/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Review journal entry' }));
+    expect(onReady.mock.calls[0]![0]).not.toHaveProperty('unrecordedSale');
   });
 });

@@ -33,7 +33,7 @@ DO $$ DECLARE a uuid:=gen_random_uuid();p uuid:=gen_random_uuid();b uuid;inc uui
  UPDATE rev_fixture SET gl_ids=(SELECT array_agg(id ORDER BY id) FROM rev_sources);
 END $$;
 CREATE FUNCTION pg_temp.post_fee(p_key uuid) RETURNS jsonb LANGUAGE sql AS $$
- SELECT public.bank_reconciliation_post_v8(rec,bank_ids,'{}',expense,2000,'2097-02-05',
+ SELECT public.bank_reconciliation_post_v9(rec,bank_ids,'{}',expense,2000,'2097-02-05',
   'Fee on banked B2B payment','285741',p_key,'net_fee',gl_ids) FROM rev_fixture;
 $$;
 CREATE FUNCTION pg_temp.reverse(p_key uuid DEFAULT 'be020000-0000-4000-a000-000000000001',p_reason text DEFAULT 'Fee posted by mistake',
