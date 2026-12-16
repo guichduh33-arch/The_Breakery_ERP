@@ -11,6 +11,8 @@ import { FOCUS_RING } from '@/components/focusRing.js';
 import type { CustomerDetailRow } from '@/features/customers/hooks/useCustomerDetail.js';
 import { useUpdateRetailCreditLimit } from '@/features/customers/hooks/useUpdateRetailCreditLimit.js';
 import { RetailCreditLimitSection } from '@/features/customers/components/RetailCreditLimitSection.js';
+import { B2bCreditTermsSection } from '@/features/customers/components/B2bCreditTermsSection.js';
+import { useUpdateB2bCreditTerms } from '@/features/customers/hooks/useUpdateB2bCreditTerms.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { AdjustB2bBalanceModal } from '@/features/btob/components/AdjustB2bBalanceModal.js';
 import { rp } from './shared.js';
@@ -19,6 +21,9 @@ export function InfoTab({ customer, canEdit }: { customer: CustomerDetailRow; ca
   const updateCreditLimit = useUpdateRetailCreditLimit(customer.id);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canAdjustBalance = customer.customer_type === 'b2b' && hasPermission('b2b.balance.adjust');
+  // Plafond et délai B2B : même gate que la RPC (update_customer_credit_terms_v1).
+  const canEditB2bTerms = customer.customer_type === 'b2b' && hasPermission('customers.b2b.update');
+  const updateB2bTerms = useUpdateB2bCreditTerms(customer.id);
   const [adjustOpen, setAdjustOpen] = useState(false);
 
   return (
@@ -57,7 +62,6 @@ export function InfoTab({ customer, canEdit }: { customer: CustomerDetailRow; ca
           {customer.b2b_tax_id && (
             <div className="text-sm text-text-primary">Tax ID (NPWP): {customer.b2b_tax_id}</div>
           )}
-          <div className="text-sm text-text-primary">Credit limit: <strong className="font-data tabular-nums">{rp(customer.b2b_credit_limit)}</strong></div>
           <div className="flex items-center justify-between text-sm text-text-primary">
             <span>Current balance: <strong className="font-data tabular-nums">{rp(customer.b2b_current_balance)}</strong></span>
             {canAdjustBalance && (
@@ -70,9 +74,14 @@ export function InfoTab({ customer, canEdit }: { customer: CustomerDetailRow; ca
               </button>
             )}
           </div>
-          {customer.b2b_payment_terms_days != null && (
-            <div className="text-xs text-text-muted">Payment terms: {customer.b2b_payment_terms_days} days net</div>
-          )}
+          <B2bCreditTermsSection
+            creditLimit={customer.b2b_credit_limit === null ? null : Number(customer.b2b_credit_limit)}
+            termsDays={customer.b2b_payment_terms_days}
+            canEdit={canEditB2bTerms}
+            saving={updateB2bTerms.isPending}
+            error={updateB2bTerms.error?.message ?? null}
+            onSave={(patch) => { updateB2bTerms.mutate(patch); }}
+          />
         </Card>
       )}
 
