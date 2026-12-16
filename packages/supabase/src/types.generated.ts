@@ -14,628 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      business_day_releases: {
-        Row: {
-          count_id: string
-          day: string
-          released_at: string
-          released_by: string
-        }
-        Insert: {
-          count_id: string
-          day: string
-          released_at?: string
-          released_by: string
-        }
-        Update: {
-          count_id?: string
-          day?: string
-          released_at?: string
-          released_by?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "business_day_releases_count_id_fkey"
-            columns: ["count_id"]
-            isOneToOne: false
-            referencedRelation: "inventory_counts"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "business_day_releases_released_by_fkey"
-            columns: ["released_by"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      business_day_visibility_config: {
-        Row: {
-          activated_on: string
-          id: boolean
-        }
-        Insert: {
-          activated_on?: string
-          id?: boolean
-        }
-        Update: {
-          activated_on?: string
-          id?: boolean
-        }
-        Relationships: []
-      }
-      display_day_closing_items: {
-        Row: {
-          closing_id: string
-          count_mode: Database["public"]["Enums"]["display_count_mode"] | null
-          day_end_rule:
-            | Database["public"]["Enums"]["display_day_end_rule"]
-            | null
-          expected_qty: number
-          id: string
-          product_id: string
-          reference_basis: string
-          remaining_qty: number
-          transfer_qty: number
-          waste_declaration_id: string | null
-          waste_qty: number
-          waste_reason: string | null
-          waste_reason_code: Database["public"]["Enums"]["waste_reason"] | null
-        }
-        Insert: {
-          closing_id: string
-          count_mode?: Database["public"]["Enums"]["display_count_mode"] | null
-          day_end_rule?:
-            | Database["public"]["Enums"]["display_day_end_rule"]
-            | null
-          expected_qty: number
-          id?: string
-          product_id: string
-          reference_basis: string
-          remaining_qty: number
-          transfer_qty?: number
-          waste_declaration_id?: string | null
-          waste_qty: number
-          waste_reason?: string | null
-          waste_reason_code?: Database["public"]["Enums"]["waste_reason"] | null
-        }
-        Update: {
-          closing_id?: string
-          count_mode?: Database["public"]["Enums"]["display_count_mode"] | null
-          day_end_rule?:
-            | Database["public"]["Enums"]["display_day_end_rule"]
-            | null
-          expected_qty?: number
-          id?: string
-          product_id?: string
-          reference_basis?: string
-          remaining_qty?: number
-          transfer_qty?: number
-          waste_declaration_id?: string | null
-          waste_qty?: number
-          waste_reason?: string | null
-          waste_reason_code?: Database["public"]["Enums"]["waste_reason"] | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "display_day_closing_items_closing_id_fkey"
-            columns: ["closing_id"]
-            isOneToOne: false
-            referencedRelation: "display_day_closings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "display_day_closing_items_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "mv_stock_variance"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "display_day_closing_items_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "display_day_closing_items_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "view_recipe_products"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "display_day_closing_items_waste_declaration_id_fkey"
-            columns: ["waste_declaration_id"]
-            isOneToOne: false
-            referencedRelation: "stock_declarations"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      display_day_closings: {
-        Row: {
-          business_day: string
-          correction_reason: string | null
-          id: string
-          idempotency_key: string
-          recorded_at: string
-          recorded_by: string
-          request: Json
-          revision: number
-          supersedes_id: string | null
-        }
-        Insert: {
-          business_day: string
-          correction_reason?: string | null
-          id?: string
-          idempotency_key: string
-          recorded_at?: string
-          recorded_by: string
-          request: Json
-          revision: number
-          supersedes_id?: string | null
-        }
-        Update: {
-          business_day?: string
-          correction_reason?: string | null
-          id?: string
-          idempotency_key?: string
-          recorded_at?: string
-          recorded_by?: string
-          request?: Json
-          revision?: number
-          supersedes_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "display_day_closings_recorded_by_fkey"
-            columns: ["recorded_by"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "display_day_closings_supersedes_id_fkey"
-            columns: ["supersedes_id"]
-            isOneToOne: false
-            referencedRelation: "display_day_closings"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      display_day_count_remarks: {
-        Row: {
-          closing_id: string
-          declaration_id: string
-          id: string
-          idempotency_key: string
-          missing_qty: number
-          note: string
-          product_id: string
-          recorded_at: string
-          recorded_by: string
-          request: Json
-          waste_reason: Database["public"]["Enums"]["waste_reason"]
-        }
-        Insert: {
-          closing_id: string
-          declaration_id: string
-          id?: string
-          idempotency_key: string
-          missing_qty: number
-          note: string
-          product_id: string
-          recorded_at?: string
-          recorded_by: string
-          request: Json
-          waste_reason: Database["public"]["Enums"]["waste_reason"]
-        }
-        Update: {
-          closing_id?: string
-          declaration_id?: string
-          id?: string
-          idempotency_key?: string
-          missing_qty?: number
-          note?: string
-          product_id?: string
-          recorded_at?: string
-          recorded_by?: string
-          request?: Json
-          waste_reason?: Database["public"]["Enums"]["waste_reason"]
-        }
-        Relationships: [
-          {
-            foreignKeyName: "display_day_count_remarks_closing_id_fkey"
-            columns: ["closing_id"]
-            isOneToOne: false
-            referencedRelation: "display_day_closings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "display_day_count_remarks_declaration_id_fkey"
-            columns: ["declaration_id"]
-            isOneToOne: false
-            referencedRelation: "stock_declarations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "display_day_count_remarks_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "mv_stock_variance"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "display_day_count_remarks_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "display_day_count_remarks_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "view_recipe_products"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "display_day_count_remarks_recorded_by_fkey"
-            columns: ["recorded_by"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      display_delight_reserve: {
-        Row: {
-          business_day: string
-          created_at: string
-          id: string
-          product_id: string
-          quantity_expired: number
-          quantity_in: number
-          quantity_sold: number
-          source_closing_id: string | null
-          updated_at: string
-        }
-        Insert: {
-          business_day: string
-          created_at?: string
-          id?: string
-          product_id: string
-          quantity_expired?: number
-          quantity_in?: number
-          quantity_sold?: number
-          source_closing_id?: string | null
-          updated_at?: string
-        }
-        Update: {
-          business_day?: string
-          created_at?: string
-          id?: string
-          product_id?: string
-          quantity_expired?: number
-          quantity_in?: number
-          quantity_sold?: number
-          source_closing_id?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "display_delight_reserve_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "mv_stock_variance"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "display_delight_reserve_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "display_delight_reserve_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "view_recipe_products"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "display_delight_reserve_source_closing_id_fkey"
-            columns: ["source_closing_id"]
-            isOneToOne: false
-            referencedRelation: "display_day_closings"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      invoice_print_templates: {
-        Row: {
-          business_name: string
-          contact_text: string
-          density: Database["public"]["Enums"]["invoice_print_density"]
-          footer_message: string
-          heading: string
-          id: boolean
-          margin_bottom_mm: number
-          margin_left_mm: number
-          margin_right_mm: number
-          margin_top_mm: number
-          offset_x_mm: number
-          offset_y_mm: number
-          paper_height_mm: number
-          paper_width_mm: number
-          payment_instructions: string
-          revision: number
-          show_contact: boolean
-          show_due_date: boolean
-          show_logo: boolean
-          show_unit_prices: boolean
-          updated_at: string
-          updated_by: string | null
-        }
-        Insert: {
-          business_name?: string
-          contact_text?: string
-          density?: Database["public"]["Enums"]["invoice_print_density"]
-          footer_message?: string
-          heading?: string
-          id?: boolean
-          margin_bottom_mm?: number
-          margin_left_mm?: number
-          margin_right_mm?: number
-          margin_top_mm?: number
-          offset_x_mm?: number
-          offset_y_mm?: number
-          paper_height_mm?: number
-          paper_width_mm?: number
-          payment_instructions?: string
-          revision?: number
-          show_contact?: boolean
-          show_due_date?: boolean
-          show_logo?: boolean
-          show_unit_prices?: boolean
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          business_name?: string
-          contact_text?: string
-          density?: Database["public"]["Enums"]["invoice_print_density"]
-          footer_message?: string
-          heading?: string
-          id?: boolean
-          margin_bottom_mm?: number
-          margin_left_mm?: number
-          margin_right_mm?: number
-          margin_top_mm?: number
-          offset_x_mm?: number
-          offset_y_mm?: number
-          paper_height_mm?: number
-          paper_width_mm?: number
-          payment_instructions?: string
-          revision?: number
-          show_contact?: boolean
-          show_due_date?: boolean
-          show_logo?: boolean
-          show_unit_prices?: boolean
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "invoice_print_templates_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      stock_declarations: {
-        Row: {
-          baseline_quantity: number
-          declared_at: string
-          declared_by: string
-          display_withdrawal_applied: boolean
-          id: string
-          idempotency_key: string
-          operation: string
-          product_id: string
-          quantity: number
-          reason: string
-          rejection_reason: string | null
-          result: Json | null
-          reviewed_at: string | null
-          reviewed_by: string | null
-          self_reviewed: boolean
-          source: Database["public"]["Enums"]["stock_declaration_source"]
-          status: string
-          waste_reason: Database["public"]["Enums"]["waste_reason"] | null
-        }
-        Insert: {
-          baseline_quantity: number
-          declared_at?: string
-          declared_by: string
-          display_withdrawal_applied?: boolean
-          id?: string
-          idempotency_key: string
-          operation: string
-          product_id: string
-          quantity: number
-          reason: string
-          rejection_reason?: string | null
-          result?: Json | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          self_reviewed?: boolean
-          source?: Database["public"]["Enums"]["stock_declaration_source"]
-          status?: string
-          waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
-        }
-        Update: {
-          baseline_quantity?: number
-          declared_at?: string
-          declared_by?: string
-          display_withdrawal_applied?: boolean
-          id?: string
-          idempotency_key?: string
-          operation?: string
-          product_id?: string
-          quantity?: number
-          reason?: string
-          rejection_reason?: string | null
-          result?: Json | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          self_reviewed?: boolean
-          source?: Database["public"]["Enums"]["stock_declaration_source"]
-          status?: string
-          waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "stock_declarations_declared_by_fkey"
-            columns: ["declared_by"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "stock_declarations_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "mv_stock_variance"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "stock_declarations_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "stock_declarations_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "view_recipe_products"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "stock_declarations_reviewed_by_fkey"
-            columns: ["reviewed_by"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      b2b_order_edit_keys: {
-        Row: {
-          actor_id: string
-          created_at: string
-          idempotency_key: string
-          order_id: string
-          request: Json
-          result: Json
-        }
-        Insert: {
-          actor_id: string
-          created_at?: string
-          idempotency_key: string
-          order_id: string
-          request: Json
-          result: Json
-        }
-        Update: {
-          actor_id?: string
-          created_at?: string
-          idempotency_key?: string
-          order_id?: string
-          request?: Json
-          result?: Json
-        }
-        Relationships: [
-          {
-            foreignKeyName: "b2b_order_edit_keys_actor_id_fkey"
-            columns: ["actor_id"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "b2b_order_edit_keys_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "orders"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "b2b_order_edit_keys_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "view_b2b_invoices"
-            referencedColumns: ["invoice_id"]
-          },
-        ]
-      }
-      pos_payment_attempt_keys: {
-        Row: {
-          actor_id: string
-          created_at: string
-          key: string
-          order_id: string
-          request: Json
-          result: Json
-        }
-        Insert: {
-          actor_id: string
-          created_at?: string
-          key: string
-          order_id: string
-          request: Json
-          result: Json
-        }
-        Update: {
-          actor_id?: string
-          created_at?: string
-          key?: string
-          order_id?: string
-          request?: Json
-          result?: Json
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pos_payment_attempt_keys_actor_id_fkey"
-            columns: ["actor_id"]
-            isOneToOne: false
-            referencedRelation: "user_profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "pos_payment_attempt_keys_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "orders"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "pos_payment_attempt_keys_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "view_b2b_invoices"
-            referencedColumns: ["invoice_id"]
-          },
-        ]
-      }
       accounting_mappings: {
         Row: {
           account_code: string
@@ -645,6 +23,7 @@ export type Database = {
           mapping_key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_code: string
           created_at?: string
@@ -687,6 +66,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_class: number
           account_type: string
@@ -730,6 +110,7 @@ export type Database = {
           metadata: Json | null
           payload: Json | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -760,29 +141,223 @@ export type Database = {
           },
         ]
       }
+      b2b_balance_adjustments: {
+        Row: {
+          allocation: NonNullable<Json>
+          created_at: string
+          created_by: string
+          customer_id: string
+          delta: number
+          id: string
+          idempotency_key: string | null
+          journal_entry_id: string
+          reason: string
+          second_approver_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allocation?: NonNullable<Json>
+          created_at?: string
+          created_by: string
+          customer_id: string
+          delta: number
+          id?: string
+          idempotency_key?: string | null
+          journal_entry_id: string
+          reason: string
+          second_approver_id?: string | null
+        }
+        Update: {
+          allocation?: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          customer_id?: string
+          delta?: number
+          id?: string
+          idempotency_key?: string | null
+          journal_entry_id?: string
+          reason?: string
+          second_approver_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "b2b_balance_adjustments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_balance_adjustments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_balance_adjustments_journal_entry_id_fkey"
+            columns: ["journal_entry_id"]
+            isOneToOne: false
+            referencedRelation: "journal_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_balance_adjustments_second_approver_id_fkey"
+            columns: ["second_approver_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      b2b_order_edit_keys: {
+        Row: {
+          actor_id: string
+          created_at: string
+          idempotency_key: string
+          order_id: string
+          request: NonNullable<Json>
+          result: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          created_at?: string
+          idempotency_key: string
+          order_id: string
+          request: NonNullable<Json>
+          result: NonNullable<Json>
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          idempotency_key?: string
+          order_id?: string
+          request?: NonNullable<Json>
+          result?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "b2b_order_edit_keys_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_order_edit_keys_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_order_edit_keys_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "view_b2b_invoices"
+            referencedColumns: ["invoice_id"]
+          },
+        ]
+      }
+      b2b_order_stock_consumptions: {
+        Row: {
+          inventory_tracked: boolean
+          legacy: boolean
+          order_id: string
+          product_id: string
+          quantity: number
+          unit: string
+        }
+        ComputedFields: never
+        Insert: {
+          inventory_tracked: boolean
+          legacy?: boolean
+          order_id: string
+          product_id: string
+          quantity: number
+          unit: string
+        }
+        Update: {
+          inventory_tracked?: boolean
+          legacy?: boolean
+          order_id?: string
+          product_id?: string
+          quantity?: number
+          unit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "b2b_order_stock_consumptions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_order_stock_consumptions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "view_b2b_invoices"
+            referencedColumns: ["invoice_id"]
+          },
+          {
+            foreignKeyName: "b2b_order_stock_consumptions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "mv_stock_variance"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "b2b_order_stock_consumptions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_order_stock_consumptions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "view_recipe_products"
+            referencedColumns: ["product_id"]
+          },
+        ]
+      }
       b2b_payment_allocations: {
         Row: {
+          adjustment_id: string | null
           amount_applied: number
           created_at: string
           id: string
           invoice_id: string
-          payment_id: string
+          payment_id: string | null
         }
+        ComputedFields: never
         Insert: {
+          adjustment_id?: string | null
           amount_applied: number
           created_at?: string
           id?: string
           invoice_id: string
-          payment_id: string
+          payment_id?: string | null
         }
         Update: {
+          adjustment_id?: string | null
           amount_applied?: number
           created_at?: string
           id?: string
           invoice_id?: string
-          payment_id?: string
+          payment_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "b2b_payment_allocations_adjustment_id_fkey"
+            columns: ["adjustment_id"]
+            isOneToOne: false
+            referencedRelation: "b2b_balance_adjustments"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "b2b_payment_allocations_invoice_id_fkey"
             columns: ["invoice_id"]
@@ -808,7 +383,7 @@ export type Database = {
       }
       b2b_payments: {
         Row: {
-          allocation: Json
+          allocation: NonNullable<Json>
           amount: number
           created_at: string
           created_by: string
@@ -820,10 +395,16 @@ export type Database = {
           notes: string | null
           paid_at: string
           payment_number: string
+          proof_path: string | null
           reference: string | null
+          void_journal_entry_id: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
+        ComputedFields: never
         Insert: {
-          allocation?: Json
+          allocation?: NonNullable<Json>
           amount: number
           created_at?: string
           created_by: string
@@ -835,10 +416,15 @@ export type Database = {
           notes?: string | null
           paid_at?: string
           payment_number: string
+          proof_path?: string | null
           reference?: string | null
+          void_journal_entry_id?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
-          allocation?: Json
+          allocation?: NonNullable<Json>
           amount?: number
           created_at?: string
           created_by?: string
@@ -850,7 +436,12 @@ export type Database = {
           notes?: string | null
           paid_at?: string
           payment_number?: string
+          proof_path?: string | null
           reference?: string | null
+          void_journal_entry_id?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
           {
@@ -874,21 +465,36 @@ export type Database = {
             referencedRelation: "journal_entries"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "b2b_payments_void_journal_entry_id_fkey"
+            columns: ["void_journal_entry_id"]
+            isOneToOne: false
+            referencedRelation: "journal_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_payments_voided_by_fkey"
+            columns: ["voided_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
         ]
       }
       b2b_settings: {
         Row: {
-          aging_buckets: Json
-          available_payment_terms: Json
+          aging_buckets: NonNullable<Json>
+          available_payment_terms: NonNullable<Json>
           critical_overdue_days: number
           default_payment_terms: string
           id: number
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
-          aging_buckets?: Json
-          available_payment_terms?: Json
+          aging_buckets?: NonNullable<Json>
+          available_payment_terms?: NonNullable<Json>
           critical_overdue_days?: number
           default_payment_terms?: string
           id?: number
@@ -896,8 +502,8 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
-          aging_buckets?: Json
-          available_payment_terms?: Json
+          aging_buckets?: NonNullable<Json>
+          available_payment_terms?: NonNullable<Json>
           critical_overdue_days?: number
           default_payment_terms?: string
           id?: number
@@ -919,6 +525,7 @@ export type Database = {
           bank_line_id: string
           match_id: string
         }
+        ComputedFields: never
         Insert: {
           bank_line_id: string
           match_id: string
@@ -949,6 +556,7 @@ export type Database = {
           bank_entry_id: string
           gl_line_id: string
         }
+        ComputedFields: never
         Insert: {
           bank_entry_id: string
           gl_line_id: string
@@ -994,6 +602,7 @@ export type Database = {
           reversed_by: string | null
           unrecorded_sale_amount: number
         }
+        ComputedFields: never
         Insert: {
           bank_gl_line_id: string
           bank_gl_source_ids?: string[]
@@ -1089,6 +698,7 @@ export type Database = {
           bank_entry_id: string
           bank_line_id: string
         }
+        ComputedFields: never
         Insert: {
           bank_entry_id: string
           bank_line_id: string
@@ -1119,6 +729,7 @@ export type Database = {
           gl_line_id: string
           match_id: string
         }
+        ComputedFields: never
         Insert: {
           gl_line_id: string
           match_id: string
@@ -1157,6 +768,7 @@ export type Database = {
           removed_at: string | null
           removed_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           bank_line_ids: string[]
@@ -1210,6 +822,7 @@ export type Database = {
           bank_entry_id: string
           gl_line_id: string
         }
+        ComputedFields: never
         Insert: {
           bank_entry_id: string
           gl_line_id: string
@@ -1242,15 +855,16 @@ export type Database = {
           idempotency_key: string
           operation: string
           payload_sha256: string
-          result: Json
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
           idempotency_key: string
           operation: string
           payload_sha256: string
-          result: Json
+          result: NonNullable<Json>
         }
         Update: {
           actor_id?: string
@@ -1258,7 +872,7 @@ export type Database = {
           idempotency_key?: string
           operation?: string
           payload_sha256?: string
-          result?: Json
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -1276,6 +890,7 @@ export type Database = {
           reason: string
           reconciliation_id: string
         }
+        ComputedFields: never
         Insert: {
           gl_line_id: string
           reason: string
@@ -1320,6 +935,7 @@ export type Database = {
           snapshot_sha256: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           closing_balance?: number | null
@@ -1389,6 +1005,7 @@ export type Database = {
           sheet_name: string
           source_sha256: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string
@@ -1444,6 +1061,7 @@ export type Database = {
           source_row: number
           transaction_date: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           balance?: number | null
@@ -1491,16 +1109,16 @@ export type Database = {
         Row: {
           alert_email: string | null
           allow_negative_stock: boolean
-          business_hours: Json
+          business_hours: NonNullable<Json>
           created_at: string
           currency: string
           display_count_blocks_close: boolean
           display_count_close_cutoff: string
           display_footer_message: string
           display_show_ready_orders: boolean
-          display_showcase_product_ids: Json
+          display_showcase_product_ids: NonNullable<Json>
           display_slogan: string
-          enabled_payment_methods: Json
+          enabled_payment_methods: NonNullable<Json>
           fiscal_address: string | null
           id: number
           kds_auto_archive_minutes: number
@@ -1518,15 +1136,15 @@ export type Database = {
           name: string
           npwp: string | null
           offline_payments_enabled: boolean
-          payment_method_fees: Json
+          payment_method_fees: NonNullable<Json>
           phone: string | null
           pin_lockout_minutes: number
           pin_max_failed: number
           pos_auto_open_drawer: boolean
           pos_auto_print_receipt: boolean
-          pos_discount_presets: Json
-          pos_opening_cash_presets: Json
-          pos_quick_payment_amounts: Json
+          pos_discount_presets: NonNullable<Json>
+          pos_opening_cash_presets: NonNullable<Json>
+          pos_quick_payment_amounts: NonNullable<Json>
           retail_tab_credit_limit_default: number
           shift_denomination_count_enabled: boolean
           shift_variance_pin_threshold_abs: number
@@ -1539,19 +1157,20 @@ export type Database = {
           timezone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           alert_email?: string | null
           allow_negative_stock?: boolean
-          business_hours?: Json
+          business_hours?: NonNullable<Json>
           created_at?: string
           currency?: string
           display_count_blocks_close?: boolean
           display_count_close_cutoff?: string
           display_footer_message?: string
           display_show_ready_orders?: boolean
-          display_showcase_product_ids?: Json
+          display_showcase_product_ids?: NonNullable<Json>
           display_slogan?: string
-          enabled_payment_methods?: Json
+          enabled_payment_methods?: NonNullable<Json>
           fiscal_address?: string | null
           id?: number
           kds_auto_archive_minutes?: number
@@ -1569,15 +1188,15 @@ export type Database = {
           name?: string
           npwp?: string | null
           offline_payments_enabled?: boolean
-          payment_method_fees?: Json
+          payment_method_fees?: NonNullable<Json>
           phone?: string | null
           pin_lockout_minutes?: number
           pin_max_failed?: number
           pos_auto_open_drawer?: boolean
           pos_auto_print_receipt?: boolean
-          pos_discount_presets?: Json
-          pos_opening_cash_presets?: Json
-          pos_quick_payment_amounts?: Json
+          pos_discount_presets?: NonNullable<Json>
+          pos_opening_cash_presets?: NonNullable<Json>
+          pos_quick_payment_amounts?: NonNullable<Json>
           retail_tab_credit_limit_default?: number
           shift_denomination_count_enabled?: boolean
           shift_variance_pin_threshold_abs?: number
@@ -1593,16 +1212,16 @@ export type Database = {
         Update: {
           alert_email?: string | null
           allow_negative_stock?: boolean
-          business_hours?: Json
+          business_hours?: NonNullable<Json>
           created_at?: string
           currency?: string
           display_count_blocks_close?: boolean
           display_count_close_cutoff?: string
           display_footer_message?: string
           display_show_ready_orders?: boolean
-          display_showcase_product_ids?: Json
+          display_showcase_product_ids?: NonNullable<Json>
           display_slogan?: string
-          enabled_payment_methods?: Json
+          enabled_payment_methods?: NonNullable<Json>
           fiscal_address?: string | null
           id?: number
           kds_auto_archive_minutes?: number
@@ -1620,15 +1239,15 @@ export type Database = {
           name?: string
           npwp?: string | null
           offline_payments_enabled?: boolean
-          payment_method_fees?: Json
+          payment_method_fees?: NonNullable<Json>
           phone?: string | null
           pin_lockout_minutes?: number
           pin_max_failed?: number
           pos_auto_open_drawer?: boolean
           pos_auto_print_receipt?: boolean
-          pos_discount_presets?: Json
-          pos_opening_cash_presets?: Json
-          pos_quick_payment_amounts?: Json
+          pos_discount_presets?: NonNullable<Json>
+          pos_opening_cash_presets?: NonNullable<Json>
+          pos_quick_payment_amounts?: NonNullable<Json>
           retail_tab_credit_limit_default?: number
           shift_denomination_count_enabled?: boolean
           shift_variance_pin_threshold_abs?: number
@@ -1640,6 +1259,59 @@ export type Database = {
           tax_rate?: number
           timezone?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      business_day_releases: {
+        Row: {
+          count_id: string
+          day: string
+          released_at: string
+          released_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          count_id: string
+          day: string
+          released_at?: string
+          released_by: string
+        }
+        Update: {
+          count_id?: string
+          day?: string
+          released_at?: string
+          released_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_day_releases_count_id_fkey"
+            columns: ["count_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_counts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_day_releases_released_by_fkey"
+            columns: ["released_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      business_day_visibility_config: {
+        Row: {
+          activated_on: string
+          id: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          activated_on?: string
+          id?: boolean
+        }
+        Update: {
+          activated_on?: string
+          id?: boolean
         }
         Relationships: []
       }
@@ -1655,6 +1327,7 @@ export type Database = {
           source_name: string
           source_sha256: string
         }
+        ComputedFields: never
         Insert: {
           corrects_je_id?: string | null
           created_at?: string
@@ -1714,6 +1387,7 @@ export type Database = {
           idempotency_key: string
           je_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           idempotency_key: string
@@ -1747,6 +1421,7 @@ export type Database = {
           reason_code: string | null
           session_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           counterparty_account_id?: string | null
@@ -1793,19 +1468,20 @@ export type Database = {
           created_at: string
           created_by: string | null
           key: string
-          report: Json
+          report: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
           key: string
-          report: Json
+          report: NonNullable<Json>
         }
         Update: {
           created_at?: string
           created_by?: string | null
           key?: string
-          report?: Json
+          report?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -1824,6 +1500,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category_type?: string
           created_at?: string
@@ -1864,6 +1541,7 @@ export type Database = {
           sort_order: number
           surcharge: number
         }
+        ComputedFields: never
         Insert: {
           component_product_id: string
           created_at?: string
@@ -1925,6 +1603,7 @@ export type Database = {
           name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           combo_product_id: string
           created_at?: string
@@ -1977,6 +1656,7 @@ export type Database = {
           created_at: string
           key: string
         }
+        ComputedFields: never
         Insert: {
           combo_product_id: string
           created_at?: string
@@ -2000,6 +1680,7 @@ export type Database = {
           removed_at: string | null
           removed_by: string | null
         }
+        ComputedFields: never
         Insert: {
           business_day?: string | null
           control_key: string
@@ -2043,6 +1724,7 @@ export type Database = {
           created_at: string
           order_id: string
         }
+        ComputedFields: never
         Insert: {
           client_uuid: string
           created_at?: string
@@ -2087,6 +1769,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string
@@ -2129,6 +1812,7 @@ export type Database = {
           product_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_id: string
@@ -2188,6 +1872,7 @@ export type Database = {
           reference_type: string | null
           source: string
         }
+        ComputedFields: never
         Insert: {
           balance_after: number
           created_at?: string
@@ -2257,6 +1942,7 @@ export type Database = {
           total_visits: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           b2b_company_name?: string | null
           b2b_credit_limit?: number | null
@@ -2327,6 +2013,7 @@ export type Database = {
           manager_profile_id: string
           scope: string
         }
+        ComputedFields: never
         Insert: {
           consumed_at?: string | null
           consumed_order_id?: string | null
@@ -2368,6 +2055,7 @@ export type Database = {
           updated_at: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           cashier_max_percentage?: number | null
           created_at?: string
@@ -2394,6 +2082,301 @@ export type Database = {
         }
         Relationships: []
       }
+      display_day_closing_items: {
+        Row: {
+          closing_id: string
+          count_mode: Database["public"]["Enums"]["display_count_mode"] | null
+          day_end_rule:
+            | Database["public"]["Enums"]["display_day_end_rule"]
+            | null
+          expected_qty: number
+          id: string
+          product_id: string
+          reference_basis: string
+          remaining_qty: number
+          transfer_qty: number
+          waste_declaration_id: string | null
+          waste_qty: number
+          waste_reason: string | null
+          waste_reason_code: Database["public"]["Enums"]["waste_reason"] | null
+        }
+        ComputedFields: never
+        Insert: {
+          closing_id: string
+          count_mode?: Database["public"]["Enums"]["display_count_mode"] | null
+          day_end_rule?:
+            | Database["public"]["Enums"]["display_day_end_rule"]
+            | null
+          expected_qty: number
+          id?: string
+          product_id: string
+          reference_basis: string
+          remaining_qty: number
+          transfer_qty?: number
+          waste_declaration_id?: string | null
+          waste_qty: number
+          waste_reason?: string | null
+          waste_reason_code?: Database["public"]["Enums"]["waste_reason"] | null
+        }
+        Update: {
+          closing_id?: string
+          count_mode?: Database["public"]["Enums"]["display_count_mode"] | null
+          day_end_rule?:
+            | Database["public"]["Enums"]["display_day_end_rule"]
+            | null
+          expected_qty?: number
+          id?: string
+          product_id?: string
+          reference_basis?: string
+          remaining_qty?: number
+          transfer_qty?: number
+          waste_declaration_id?: string | null
+          waste_qty?: number
+          waste_reason?: string | null
+          waste_reason_code?: Database["public"]["Enums"]["waste_reason"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "display_day_closing_items_closing_id_fkey"
+            columns: ["closing_id"]
+            isOneToOne: false
+            referencedRelation: "display_day_closings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_closing_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "mv_stock_variance"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_day_closing_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_closing_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "view_recipe_products"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_day_closing_items_waste_declaration_id_fkey"
+            columns: ["waste_declaration_id"]
+            isOneToOne: false
+            referencedRelation: "stock_declarations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      display_day_closings: {
+        Row: {
+          business_day: string
+          correction_reason: string | null
+          id: string
+          idempotency_key: string
+          recorded_at: string
+          recorded_by: string
+          request: NonNullable<Json>
+          revision: number
+          supersedes_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          business_day: string
+          correction_reason?: string | null
+          id?: string
+          idempotency_key: string
+          recorded_at?: string
+          recorded_by: string
+          request: NonNullable<Json>
+          revision: number
+          supersedes_id?: string | null
+        }
+        Update: {
+          business_day?: string
+          correction_reason?: string | null
+          id?: string
+          idempotency_key?: string
+          recorded_at?: string
+          recorded_by?: string
+          request?: NonNullable<Json>
+          revision?: number
+          supersedes_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "display_day_closings_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_closings_supersedes_id_fkey"
+            columns: ["supersedes_id"]
+            isOneToOne: false
+            referencedRelation: "display_day_closings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      display_day_count_remarks: {
+        Row: {
+          closing_id: string
+          declaration_id: string
+          id: string
+          idempotency_key: string
+          missing_qty: number
+          note: string
+          product_id: string
+          recorded_at: string
+          recorded_by: string
+          request: NonNullable<Json>
+          waste_reason: Database["public"]["Enums"]["waste_reason"]
+        }
+        ComputedFields: never
+        Insert: {
+          closing_id: string
+          declaration_id: string
+          id?: string
+          idempotency_key: string
+          missing_qty: number
+          note: string
+          product_id: string
+          recorded_at?: string
+          recorded_by: string
+          request: NonNullable<Json>
+          waste_reason: Database["public"]["Enums"]["waste_reason"]
+        }
+        Update: {
+          closing_id?: string
+          declaration_id?: string
+          id?: string
+          idempotency_key?: string
+          missing_qty?: number
+          note?: string
+          product_id?: string
+          recorded_at?: string
+          recorded_by?: string
+          request?: NonNullable<Json>
+          waste_reason?: Database["public"]["Enums"]["waste_reason"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "display_day_count_remarks_closing_id_fkey"
+            columns: ["closing_id"]
+            isOneToOne: false
+            referencedRelation: "display_day_closings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_declaration_id_fkey"
+            columns: ["declaration_id"]
+            isOneToOne: false
+            referencedRelation: "stock_declarations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "mv_stock_variance"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "view_recipe_products"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_day_count_remarks_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      display_delight_reserve: {
+        Row: {
+          business_day: string
+          created_at: string
+          id: string
+          product_id: string
+          quantity_expired: number
+          quantity_in: number
+          quantity_sold: number
+          source_closing_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_day: string
+          created_at?: string
+          id?: string
+          product_id: string
+          quantity_expired?: number
+          quantity_in?: number
+          quantity_sold?: number
+          source_closing_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_day?: string
+          created_at?: string
+          id?: string
+          product_id?: string
+          quantity_expired?: number
+          quantity_in?: number
+          quantity_sold?: number
+          source_closing_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "display_delight_reserve_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "mv_stock_variance"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_delight_reserve_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "display_delight_reserve_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "view_recipe_products"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "display_delight_reserve_source_closing_id_fkey"
+            columns: ["source_closing_id"]
+            isOneToOne: false
+            referencedRelation: "display_day_closings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       display_movements: {
         Row: {
           created_at: string
@@ -2407,6 +2390,7 @@ export type Database = {
           reference_id: string | null
           reference_type: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -2474,6 +2458,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -2504,6 +2489,7 @@ export type Database = {
           quantity: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           product_id: string
           quantity?: number
@@ -2548,6 +2534,7 @@ export type Database = {
           window_end: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           bucket_key: string
           function_name: string
@@ -2578,8 +2565,9 @@ export type Database = {
           is_active: boolean
           subject: string
           updated_at: string
-          variables: Json
+          variables: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           body_html: string
           body_text: string
@@ -2589,7 +2577,7 @@ export type Database = {
           is_active?: boolean
           subject: string
           updated_at?: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Update: {
           body_html?: string
@@ -2600,7 +2588,7 @@ export type Database = {
           is_active?: boolean
           subject?: string
           updated_at?: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -2611,16 +2599,17 @@ export type Database = {
           category_id: string | null
           created_at: string
           id: string
-          steps: Json
+          steps: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_max: number
           amount_min?: number
           category_id?: string | null
           created_at?: string
           id?: string
-          steps: Json
+          steps: NonNullable<Json>
           updated_at?: string
         }
         Update: {
@@ -2629,7 +2618,7 @@ export type Database = {
           category_id?: string | null
           created_at?: string
           id?: string
-          steps?: Json
+          steps?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: [
@@ -2650,6 +2639,7 @@ export type Database = {
           id: string
           step: number
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string
           approver_user_id: string
@@ -2692,6 +2682,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           code: string
@@ -2729,6 +2720,7 @@ export type Database = {
           expense_id: string
           idempotency_key: string
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
@@ -2764,24 +2756,25 @@ export type Database = {
           created_at: string
           expense_id: string
           idempotency_key: string
-          request_payload: Json
-          result: Json
+          request_payload: NonNullable<Json>
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
           expense_id: string
           idempotency_key: string
-          request_payload: Json
-          result: Json
+          request_payload: NonNullable<Json>
+          result: NonNullable<Json>
         }
         Update: {
           actor_id?: string
           created_at?: string
           expense_id?: string
           idempotency_key?: string
-          request_payload?: Json
-          result?: Json
+          request_payload?: NonNullable<Json>
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -2806,6 +2799,7 @@ export type Database = {
           label_key: string
           term_id: string
         }
+        ComputedFields: never
         Insert: {
           label: string
           label_key: string
@@ -2835,6 +2829,7 @@ export type Database = {
           is_active: boolean
           name: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           code: string
@@ -2904,6 +2899,7 @@ export type Database = {
           vat_amount: number
           vendor_name: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           approval_notes?: string | null
@@ -3062,6 +3058,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           closed_at?: string | null
           closed_by?: string | null
@@ -3122,6 +3119,7 @@ export type Database = {
           status: Database["public"]["Enums"]["fixed_asset_depreciation_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           asset_id: string
@@ -3200,6 +3198,7 @@ export type Database = {
           updated_at: string
           useful_life_months: number
         }
+        ComputedFields: never
         Insert: {
           asset_account_id: string
           asset_number: string
@@ -3319,7 +3318,7 @@ export type Database = {
           grn_number: string
           id: string
           idempotency_key: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           notes: string | null
           payment_terms: string
           po_id: string
@@ -3329,6 +3328,7 @@ export type Database = {
           total: number
           vat_amount: number
         }
+        ComputedFields: never
         Insert: {
           cancel_idempotency_key?: string | null
           cancel_reason?: string | null
@@ -3338,7 +3338,7 @@ export type Database = {
           grn_number: string
           id?: string
           idempotency_key?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           notes?: string | null
           payment_terms?: string
           po_id: string
@@ -3357,7 +3357,7 @@ export type Database = {
           grn_number?: string
           id?: string
           idempotency_key?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           notes?: string | null
           payment_terms?: string
           po_id?: string
@@ -3397,6 +3397,7 @@ export type Database = {
           created_at: string
           order_id: string
         }
+        ComputedFields: never
         Insert: {
           client_uuid: string
           created_at?: string
@@ -3432,6 +3433,7 @@ export type Database = {
           native_payment_id: string
           payment_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           document_id: string
@@ -3483,12 +3485,13 @@ export type Database = {
           receipt_date: string | null
           run_id: string
           source_hash: string
-          source_payload: Json
+          source_payload: NonNullable<Json>
           source_reference: string
           source_system: string
           time_precision: string
           total_amount: number
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           counterparty_id?: string | null
@@ -3501,7 +3504,7 @@ export type Database = {
           receipt_date?: string | null
           run_id: string
           source_hash: string
-          source_payload: Json
+          source_payload: NonNullable<Json>
           source_reference: string
           source_system: string
           time_precision: string
@@ -3519,7 +3522,7 @@ export type Database = {
           receipt_date?: string | null
           run_id?: string
           source_hash?: string
-          source_payload?: Json
+          source_payload?: NonNullable<Json>
           source_reference?: string
           source_system?: string
           time_precision?: string
@@ -3553,11 +3556,12 @@ export type Database = {
           payment_date: string
           run_id: string
           source_hash: string
-          source_payload: Json
+          source_payload: NonNullable<Json>
           source_reference: string
           source_system: string
           time_precision: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -3568,7 +3572,7 @@ export type Database = {
           payment_date: string
           run_id: string
           source_hash: string
-          source_payload: Json
+          source_payload: NonNullable<Json>
           source_reference: string
           source_system: string
           time_precision: string
@@ -3583,7 +3587,7 @@ export type Database = {
           payment_date?: string
           run_id?: string
           source_hash?: string
-          source_payload?: Json
+          source_payload?: NonNullable<Json>
           source_reference?: string
           source_system?: string
           time_precision?: string
@@ -3614,6 +3618,7 @@ export type Database = {
           status: string
           transaction_id: number
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           backend_pid?: number
@@ -3676,6 +3681,7 @@ export type Database = {
           unit_cost: number | null
           unit_cost_representation_delta: number | null
         }
+        ComputedFields: never
         Insert: {
           acquisition_amount?: number | null
           consumed?: boolean
@@ -3782,6 +3788,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date: string
@@ -3812,21 +3819,22 @@ export type Database = {
           created_by: string | null
           entity: string
           key: string
-          report: Json
+          report: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
           entity: string
           key: string
-          report: Json
+          report: NonNullable<Json>
         }
         Update: {
           created_at?: string
           created_by?: string | null
           entity?: string
           key?: string
-          report?: Json
+          report?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -3845,6 +3853,7 @@ export type Database = {
           updated_at: string
           variance: number | null
         }
+        ComputedFields: never
         Insert: {
           count_id: string
           counted_by?: string | null
@@ -3857,7 +3866,7 @@ export type Database = {
           product_id: string
           unit: string
           updated_at?: string
-          variance?: number | null
+          variance?: never
         }
         Update: {
           count_id?: string
@@ -3871,7 +3880,7 @@ export type Database = {
           product_id?: string
           unit?: string
           updated_at?: string
-          variance?: number | null
+          variance?: never
         }
         Relationships: [
           {
@@ -3924,13 +3933,14 @@ export type Database = {
           finalized_by: string | null
           id: string
           idempotency_key: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           notes: string | null
           section_id: string | null
           started_at: string
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_day?: string | null
           cancel_reason?: string | null
@@ -3943,7 +3953,7 @@ export type Database = {
           finalized_by?: string | null
           id?: string
           idempotency_key?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           notes?: string | null
           section_id?: string | null
           started_at?: string
@@ -3962,7 +3972,7 @@ export type Database = {
           finalized_by?: string | null
           id?: string
           idempotency_key?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           notes?: string | null
           section_id?: string | null
           started_at?: string
@@ -4000,11 +4010,96 @@ export type Database = {
           },
         ]
       }
+      invoice_print_templates: {
+        Row: {
+          business_name: string
+          contact_text: string
+          density: Database["public"]["Enums"]["invoice_print_density"]
+          footer_message: string
+          heading: string
+          id: boolean
+          margin_bottom_mm: number
+          margin_left_mm: number
+          margin_right_mm: number
+          margin_top_mm: number
+          offset_x_mm: number
+          offset_y_mm: number
+          paper_height_mm: number
+          paper_width_mm: number
+          payment_instructions: string
+          revision: number
+          show_contact: boolean
+          show_due_date: boolean
+          show_logo: boolean
+          show_unit_prices: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          business_name?: string
+          contact_text?: string
+          density?: Database["public"]["Enums"]["invoice_print_density"]
+          footer_message?: string
+          heading?: string
+          id?: boolean
+          margin_bottom_mm?: number
+          margin_left_mm?: number
+          margin_right_mm?: number
+          margin_top_mm?: number
+          offset_x_mm?: number
+          offset_y_mm?: number
+          paper_height_mm?: number
+          paper_width_mm?: number
+          payment_instructions?: string
+          revision?: number
+          show_contact?: boolean
+          show_due_date?: boolean
+          show_logo?: boolean
+          show_unit_prices?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          business_name?: string
+          contact_text?: string
+          density?: Database["public"]["Enums"]["invoice_print_density"]
+          footer_message?: string
+          heading?: string
+          id?: boolean
+          margin_bottom_mm?: number
+          margin_left_mm?: number
+          margin_right_mm?: number
+          margin_top_mm?: number
+          offset_x_mm?: number
+          offset_y_mm?: number
+          paper_height_mm?: number
+          paper_width_mm?: number
+          payment_instructions?: string
+          revision?: number
+          show_contact?: boolean
+          show_due_date?: boolean
+          show_logo?: boolean
+          show_unit_prices?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_print_templates_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_sequences: {
         Row: {
           last_number: number
           year: number
         }
+        ComputedFields: never
         Insert: {
           last_number?: number
           year: number
@@ -4023,7 +4118,7 @@ export type Database = {
           entry_date: string
           entry_number: string
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           reference_id: string | null
           reference_type: string | null
           status: string
@@ -4031,6 +4126,7 @@ export type Database = {
           total_debit: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -4038,7 +4134,7 @@ export type Database = {
           entry_date: string
           entry_number: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           reference_id?: string | null
           reference_type?: string | null
           status?: string
@@ -4053,7 +4149,7 @@ export type Database = {
           entry_date?: string
           entry_number?: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           reference_id?: string | null
           reference_type?: string | null
           status?: string
@@ -4081,6 +4177,7 @@ export type Database = {
           id: string
           journal_entry_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string
@@ -4123,6 +4220,7 @@ export type Database = {
           last_number: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date: string
@@ -4149,6 +4247,7 @@ export type Database = {
           revoked_at: string | null
           secret_hash: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -4192,6 +4291,7 @@ export type Database = {
           rotated_out_at: string | null
           scope: string
         }
+        ComputedFields: never
         Insert: {
           created_by?: string | null
           id?: string
@@ -4226,16 +4326,17 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          request: Json
+          request: NonNullable<Json>
           response: Json | null
           section_id: string
           transaction_id: number
           user_profile_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id: string
-          request: Json
+          request: NonNullable<Json>
           response?: Json | null
           section_id: string
           transaction_id?: number
@@ -4244,7 +4345,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          request?: Json
+          request?: NonNullable<Json>
           response?: Json | null
           section_id?: string
           transaction_id?: number
@@ -4272,6 +4373,7 @@ export type Database = {
           section_id: string
           user_profile_id: string
         }
+        ComputedFields: never
         Insert: {
           section_id: string
           user_profile_id: string
@@ -4308,6 +4410,7 @@ export type Database = {
           revoked_at: string | null
           secret_hash: string | null
         }
+        ComputedFields: never
         Insert: {
           created_by: string
           device_id: string
@@ -4347,7 +4450,7 @@ export type Database = {
       }
       lan_devices: {
         Row: {
-          capabilities: Json
+          capabilities: NonNullable<Json>
           code: string
           created_at: string
           deleted_at: string | null
@@ -4361,8 +4464,9 @@ export type Database = {
           port: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          capabilities?: Json
+          capabilities?: NonNullable<Json>
           code: string
           created_at?: string
           deleted_at?: string | null
@@ -4377,7 +4481,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          capabilities?: Json
+          capabilities?: NonNullable<Json>
           code?: string
           created_at?: string
           deleted_at?: string | null
@@ -4400,17 +4504,18 @@ export type Database = {
           customer_id: string
           idempotency_key: string
           operation: string
-          payload: Json
-          result: Json
+          payload: NonNullable<Json>
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
           customer_id: string
           idempotency_key: string
           operation: string
-          payload: Json
-          result: Json
+          payload: NonNullable<Json>
+          result: NonNullable<Json>
         }
         Update: {
           actor_id?: string
@@ -4418,8 +4523,8 @@ export type Database = {
           customer_id?: string
           idempotency_key?: string
           operation?: string
-          payload?: Json
-          result?: Json
+          payload?: NonNullable<Json>
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -4451,6 +4556,7 @@ export type Database = {
           points_balance_after: number
           transaction_type: Database["public"]["Enums"]["loyalty_txn_type"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -4522,6 +4628,7 @@ export type Database = {
           target_margin_pct: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
@@ -4601,6 +4708,7 @@ export type Database = {
           template_code: string
           variables: Json | null
         }
+        ComputedFields: never
         Insert: {
           body: string
           channel: string
@@ -4655,8 +4763,9 @@ export type Database = {
           is_active: boolean
           subject_template: string | null
           updated_at: string
-          variables: Json
+          variables: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           body_template: string
           channel: string
@@ -4666,7 +4775,7 @@ export type Database = {
           is_active?: boolean
           subject_template?: string | null
           updated_at?: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Update: {
           body_template?: string
@@ -4677,7 +4786,7 @@ export type Database = {
           is_active?: boolean
           subject_template?: string | null
           updated_at?: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -4687,21 +4796,22 @@ export type Database = {
           created_at: string
           key: string
           order_id: string
-          result: Json
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
           key: string
           order_id: string
-          result: Json
+          result: NonNullable<Json>
         }
         Update: {
           action?: string
           created_at?: string
           key?: string
           order_id?: string
-          result?: Json
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -4726,21 +4836,22 @@ export type Database = {
           created_at: string
           idempotency_key: string
           order_id: string
-          result: Json
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
           idempotency_key: string
           order_id: string
-          result: Json
+          result: NonNullable<Json>
         }
         Update: {
           actor_id?: string
           created_at?: string
           idempotency_key?: string
           order_id?: string
-          result?: Json
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -4756,6 +4867,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_item_extras_idempotency_keys_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "view_b2b_invoices"
+            referencedColumns: ["invoice_id"]
           },
         ]
       }
@@ -4782,7 +4900,7 @@ export type Database = {
           kitchen_status: string
           line_total: number
           modifier_ingredients_deducted: Json | null
-          modifiers: Json
+          modifiers: NonNullable<Json>
           modifiers_total: number
           name_snapshot: string
           order_id: string
@@ -4796,6 +4914,7 @@ export type Database = {
           served_by: string | null
           unit_price: number
         }
+        ComputedFields: never
         Insert: {
           bumped_at?: string | null
           cancel_idempotency_key?: string | null
@@ -4818,7 +4937,7 @@ export type Database = {
           kitchen_status?: string
           line_total: number
           modifier_ingredients_deducted?: Json | null
-          modifiers?: Json
+          modifiers?: NonNullable<Json>
           modifiers_total?: number
           name_snapshot: string
           order_id: string
@@ -4854,7 +4973,7 @@ export type Database = {
           kitchen_status?: string
           line_total?: number
           modifier_ingredients_deducted?: Json | null
-          modifiers?: Json
+          modifiers?: NonNullable<Json>
           modifiers_total?: number
           name_snapshot?: string
           order_id?: string
@@ -4939,6 +5058,7 @@ export type Database = {
           reference: string | null
           session_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           cash_received?: number | null
@@ -4990,6 +5110,7 @@ export type Database = {
           date: string
           last_number: number
         }
+        ComputedFields: never
         Insert: {
           date: string
           last_number?: number
@@ -5003,6 +5124,7 @@ export type Database = {
       orders: {
         Row: {
           b2b_delivered_at: string | null
+          b2b_stock_consumed_at: string | null
           created_at: string
           created_via: string
           customer_id: string | null
@@ -5042,10 +5164,11 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
           waiter_id: string | null
-          b2b_stock_consumed_at: string | null
         }
+        ComputedFields: never
         Insert: {
           b2b_delivered_at?: string | null
+          b2b_stock_consumed_at?: string | null
           created_at?: string
           created_via?: string
           customer_id?: string | null
@@ -5085,10 +5208,10 @@ export type Database = {
           voided_at?: string | null
           voided_by?: string | null
           waiter_id?: string | null
-          b2b_stock_consumed_at?: string | null
         }
         Update: {
           b2b_delivered_at?: string | null
+          b2b_stock_consumed_at?: string | null
           created_at?: string
           created_via?: string
           customer_id?: string | null
@@ -5128,7 +5251,6 @@ export type Database = {
           voided_at?: string | null
           voided_by?: string | null
           waiter_id?: string | null
-          b2b_stock_consumed_at?: string | null
         }
         Relationships: [
           {
@@ -5199,6 +5321,7 @@ export type Database = {
           session_closed: boolean
           session_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           corrected_by: string
@@ -5282,6 +5405,7 @@ export type Database = {
           deduction_id: string
           order_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           deduction_id: string
@@ -5328,10 +5452,11 @@ export type Database = {
           idempotency_key: string
           journal_entry_id: string
           note: string
-          request: Json
-          result: Json
+          request: NonNullable<Json>
+          result: NonNullable<Json>
           total: number
         }
+        ComputedFields: never
         Insert: {
           approved_by?: string | null
           created_at?: string
@@ -5343,8 +5468,8 @@ export type Database = {
           idempotency_key: string
           journal_entry_id: string
           note: string
-          request: Json
-          result: Json
+          request: NonNullable<Json>
+          result: NonNullable<Json>
           total: number
         }
         Update: {
@@ -5358,8 +5483,8 @@ export type Database = {
           idempotency_key?: string
           journal_entry_id?: string
           note?: string
-          request?: Json
-          result?: Json
+          request?: NonNullable<Json>
+          result?: NonNullable<Json>
           total?: number
         }
         Relationships: [
@@ -5408,6 +5533,7 @@ export type Database = {
           description: string | null
           module: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           code: string
@@ -5430,24 +5556,25 @@ export type Database = {
           created_at: string
           idempotency_key: string
           po_id: string
-          request_payload: Json
-          result: Json
+          request_payload: NonNullable<Json>
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
           idempotency_key: string
           po_id: string
-          request_payload: Json
-          result: Json
+          request_payload: NonNullable<Json>
+          result: NonNullable<Json>
         }
         Update: {
           actor_id?: string
           created_at?: string
           idempotency_key?: string
           po_id?: string
-          request_payload?: Json
-          result?: Json
+          request_payload?: NonNullable<Json>
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -5479,6 +5606,7 @@ export type Database = {
           registered_at: string | null
           registered_by: string | null
         }
+        ComputedFields: never
         Insert: {
           device_token: string
           first_seen_at?: string
@@ -5518,12 +5646,13 @@ export type Database = {
           order_id: string | null
           order_item_id: string | null
           order_number_snap: string | null
-          payload: Json
+          payload: NonNullable<Json>
           reason: string | null
           recorded_at: string
           session_id: string | null
           synced_by: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           amount?: number | null
@@ -5536,7 +5665,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5554,7 +5683,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5575,12 +5704,13 @@ export type Database = {
           order_id: string | null
           order_item_id: string | null
           order_number_snap: string | null
-          payload: Json
+          payload: NonNullable<Json>
           reason: string | null
           recorded_at: string
           session_id: string | null
           synced_by: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           amount?: number | null
@@ -5593,7 +5723,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5611,7 +5741,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5632,12 +5762,13 @@ export type Database = {
           order_id: string | null
           order_item_id: string | null
           order_number_snap: string | null
-          payload: Json
+          payload: NonNullable<Json>
           reason: string | null
           recorded_at: string
           session_id: string | null
           synced_by: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           amount?: number | null
@@ -5650,7 +5781,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5668,7 +5799,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5689,12 +5820,13 @@ export type Database = {
           order_id: string | null
           order_item_id: string | null
           order_number_snap: string | null
-          payload: Json
+          payload: NonNullable<Json>
           reason: string | null
           recorded_at: string
           session_id: string | null
           synced_by: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           amount?: number | null
@@ -5707,7 +5839,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5725,7 +5857,297 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Relationships: []
+      }
+      pos_events_2026_10: {
+        Row: {
+          actor_id: string | null
+          amount: number | null
+          client_event_id: string
+          device_id: string
+          device_seq: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id: string
+          occurred_at: string
+          order_id: string | null
+          order_item_id: string | null
+          order_number_snap: string | null
+          payload: NonNullable<Json>
+          reason: string | null
+          recorded_at: string
+          session_id: string | null
+          synced_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id: string
+          device_id: string
+          device_seq?: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id?: string
+          device_id?: string
+          device_seq?: number | null
+          event_type?: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at?: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Relationships: []
+      }
+      pos_events_2026_11: {
+        Row: {
+          actor_id: string | null
+          amount: number | null
+          client_event_id: string
+          device_id: string
+          device_seq: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id: string
+          occurred_at: string
+          order_id: string | null
+          order_item_id: string | null
+          order_number_snap: string | null
+          payload: NonNullable<Json>
+          reason: string | null
+          recorded_at: string
+          session_id: string | null
+          synced_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id: string
+          device_id: string
+          device_seq?: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id?: string
+          device_id?: string
+          device_seq?: number | null
+          event_type?: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at?: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Relationships: []
+      }
+      pos_events_2026_12: {
+        Row: {
+          actor_id: string | null
+          amount: number | null
+          client_event_id: string
+          device_id: string
+          device_seq: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id: string
+          occurred_at: string
+          order_id: string | null
+          order_item_id: string | null
+          order_number_snap: string | null
+          payload: NonNullable<Json>
+          reason: string | null
+          recorded_at: string
+          session_id: string | null
+          synced_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id: string
+          device_id: string
+          device_seq?: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id?: string
+          device_id?: string
+          device_seq?: number | null
+          event_type?: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at?: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Relationships: []
+      }
+      pos_events_2027_01: {
+        Row: {
+          actor_id: string | null
+          amount: number | null
+          client_event_id: string
+          device_id: string
+          device_seq: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id: string
+          occurred_at: string
+          order_id: string | null
+          order_item_id: string | null
+          order_number_snap: string | null
+          payload: NonNullable<Json>
+          reason: string | null
+          recorded_at: string
+          session_id: string | null
+          synced_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id: string
+          device_id: string
+          device_seq?: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id?: string
+          device_id?: string
+          device_seq?: number | null
+          event_type?: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at?: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Relationships: []
+      }
+      pos_events_2027_02: {
+        Row: {
+          actor_id: string | null
+          amount: number | null
+          client_event_id: string
+          device_id: string
+          device_seq: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id: string
+          occurred_at: string
+          order_id: string | null
+          order_item_id: string | null
+          order_number_snap: string | null
+          payload: NonNullable<Json>
+          reason: string | null
+          recorded_at: string
+          session_id: string | null
+          synced_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id: string
+          device_id: string
+          device_seq?: number | null
+          event_type: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
+          reason?: string | null
+          recorded_at?: string
+          session_id?: string | null
+          synced_by?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number | null
+          client_event_id?: string
+          device_id?: string
+          device_seq?: number | null
+          event_type?: Database["public"]["Enums"]["pos_event_type"]
+          id?: string
+          occurred_at?: string
+          order_id?: string | null
+          order_item_id?: string | null
+          order_number_snap?: string | null
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5746,12 +6168,13 @@ export type Database = {
           order_id: string | null
           order_item_id: string | null
           order_number_snap: string | null
-          payload: Json
+          payload: NonNullable<Json>
           reason: string | null
           recorded_at: string
           session_id: string | null
           synced_by: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           amount?: number | null
@@ -5764,7 +6187,7 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
@@ -5782,13 +6205,63 @@ export type Database = {
           order_id?: string | null
           order_item_id?: string | null
           order_number_snap?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           reason?: string | null
           recorded_at?: string
           session_id?: string | null
           synced_by?: string | null
         }
         Relationships: []
+      }
+      pos_payment_attempt_keys: {
+        Row: {
+          actor_id: string
+          created_at: string
+          key: string
+          order_id: string
+          request: NonNullable<Json>
+          result: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          created_at?: string
+          key: string
+          order_id: string
+          request: NonNullable<Json>
+          result: NonNullable<Json>
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          key?: string
+          order_id?: string
+          request?: NonNullable<Json>
+          result?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_payment_attempt_keys_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pos_payment_attempt_keys_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pos_payment_attempt_keys_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "view_b2b_invoices"
+            referencedColumns: ["invoice_id"]
+          },
+        ]
       }
       pos_sessions: {
         Row: {
@@ -5816,6 +6289,7 @@ export type Database = {
           variance_approved_by: string | null
           variance_total: number | null
         }
+        ComputedFields: never
         Insert: {
           cash_in_total?: number
           cash_out_total?: number
@@ -5905,6 +6379,7 @@ export type Database = {
           product_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_category_id: string
@@ -5960,7 +6435,7 @@ export type Database = {
           group_sort_order: number
           group_type: Database["public"]["Enums"]["modifier_group_type"]
           id: string
-          ingredients_to_deduct: Json
+          ingredients_to_deduct: NonNullable<Json>
           is_active: boolean
           is_default: boolean
           option_icon: string | null
@@ -5970,6 +6445,7 @@ export type Database = {
           product_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           created_at?: string
@@ -5979,7 +6455,7 @@ export type Database = {
           group_sort_order?: number
           group_type?: Database["public"]["Enums"]["modifier_group_type"]
           id?: string
-          ingredients_to_deduct?: Json
+          ingredients_to_deduct?: NonNullable<Json>
           is_active?: boolean
           is_default?: boolean
           option_icon?: string | null
@@ -5998,7 +6474,7 @@ export type Database = {
           group_sort_order?: number
           group_type?: Database["public"]["Enums"]["modifier_group_type"]
           id?: string
-          ingredients_to_deduct?: Json
+          ingredients_to_deduct?: NonNullable<Json>
           is_active?: boolean
           is_default?: boolean
           option_icon?: string | null
@@ -6046,6 +6522,7 @@ export type Database = {
           product_id: string
           section_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           is_primary?: boolean
@@ -6101,6 +6578,7 @@ export type Database = {
           tags: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -6157,6 +6635,7 @@ export type Database = {
           stock_opname_unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           product_id: string
@@ -6213,6 +6692,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_number: string
           completed_at?: string | null
@@ -6279,6 +6759,7 @@ export type Database = {
           yield_variance_pct: number | null
           yield_variance_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           actual_yield_qty?: number | null
           batch_id?: string | null
@@ -6305,7 +6786,7 @@ export type Database = {
           stock_updated?: boolean
           updated_at?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
-          yield_variance_pct?: number | null
+          yield_variance_pct?: never
           yield_variance_reason?: string | null
         }
         Update: {
@@ -6334,7 +6815,7 @@ export type Database = {
           stock_updated?: boolean
           updated_at?: string
           waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
-          yield_variance_pct?: number | null
+          yield_variance_pct?: never
           yield_variance_reason?: string | null
         }
         Relationships: [
@@ -6439,6 +6920,7 @@ export type Database = {
           visible_on_pos: boolean
           wholesale_price: number | null
         }
+        ComputedFields: never
         Insert: {
           available_for_sale?: boolean
           category_id: string
@@ -6563,6 +7045,7 @@ export type Database = {
           order_id: string
           promotion_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -6647,6 +7130,7 @@ export type Database = {
           type: Database["public"]["Enums"]["promotion_type"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bogo_buy_quantity?: number | null
           bogo_get_product_id?: string | null
@@ -6784,7 +7268,7 @@ export type Database = {
           corrections: Json | null
           created_at: string
           extraction: Json | null
-          findings: Json
+          findings: NonNullable<Json>
           id: string
           idempotency_key: string
           invoice_path: string
@@ -6797,12 +7281,13 @@ export type Database = {
           seq: number
           status: string
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           corrections?: Json | null
           created_at?: string
           extraction?: Json | null
-          findings?: Json
+          findings?: NonNullable<Json>
           id?: string
           idempotency_key: string
           invoice_path: string
@@ -6820,7 +7305,7 @@ export type Database = {
           corrections?: Json | null
           created_at?: string
           extraction?: Json | null
-          findings?: Json
+          findings?: NonNullable<Json>
           id?: string
           idempotency_key?: string
           invoice_path?: string
@@ -6866,6 +7351,7 @@ export type Database = {
           unit_factor_to_base: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           discount_amount?: number
@@ -6875,7 +7361,7 @@ export type Database = {
           product_id: string
           quantity: number
           received_quantity?: number
-          subtotal?: number | null
+          subtotal?: never
           unit: string
           unit_cost: number
           unit_factor_to_base?: number
@@ -6890,7 +7376,7 @@ export type Database = {
           product_id?: string
           quantity?: number
           received_quantity?: number
-          subtotal?: number | null
+          subtotal?: never
           unit?: string
           unit_cost?: number
           unit_factor_to_base?: number
@@ -6940,12 +7426,12 @@ export type Database = {
           expected_date: string | null
           financial_import_document_id: string | null
           id: string
-          invoice_exempt: boolean
-          invoice_path: string | null
           idempotency_key: string | null
           import_reference: string | null
+          invoice_exempt: boolean
+          invoice_path: string | null
           is_historical_import: boolean
-          metadata: Json
+          metadata: NonNullable<Json>
           notes: string | null
           order_date: string
           payment_terms: string
@@ -6958,7 +7444,10 @@ export type Database = {
           total_amount: number
           updated_at: string
           vat_amount: number
+          po_paid_amount: number | null
+          po_payment_status: string | null
         }
+        ComputedFields: "po_paid_amount" | "po_payment_status"
         Insert: {
           cancel_reason?: string | null
           cancelled_at?: string | null
@@ -6971,12 +7460,12 @@ export type Database = {
           expected_date?: string | null
           financial_import_document_id?: string | null
           id?: string
-          invoice_exempt?: boolean
-          invoice_path?: string | null
           idempotency_key?: string | null
           import_reference?: string | null
+          invoice_exempt?: boolean
+          invoice_path?: string | null
           is_historical_import?: boolean
-          metadata?: Json
+          metadata?: NonNullable<Json>
           notes?: string | null
           order_date?: string
           payment_terms?: string
@@ -7002,12 +7491,12 @@ export type Database = {
           expected_date?: string | null
           financial_import_document_id?: string | null
           id?: string
-          invoice_exempt?: boolean
-          invoice_path?: string | null
           idempotency_key?: string | null
           import_reference?: string | null
+          invoice_exempt?: boolean
+          invoice_path?: string | null
           is_historical_import?: boolean
-          metadata?: Json
+          metadata?: NonNullable<Json>
           notes?: string | null
           order_date?: string
           payment_terms?: string
@@ -7074,6 +7563,7 @@ export type Database = {
           reversal_of_id: string | null
           reversal_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -7140,6 +7630,7 @@ export type Database = {
           show_qr: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           custom_css?: string | null
@@ -7175,16 +7666,17 @@ export type Database = {
           created_by: string | null
           id: string
           product_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           version_number: number
         }
+        ComputedFields: never
         Insert: {
           change_note?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           product_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           version_number: number
         }
         Update: {
@@ -7193,7 +7685,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           product_id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           version_number?: number
         }
         Relationships: [
@@ -7243,6 +7735,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           baker_percentage?: number | null
           created_at?: string
@@ -7326,6 +7819,7 @@ export type Database = {
           qty: number
           refund_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           id?: string
@@ -7366,6 +7860,7 @@ export type Database = {
           reference: string | null
           refund_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -7397,6 +7892,7 @@ export type Database = {
           date: string
           last_number: number
         }
+        ComputedFields: never
         Insert: {
           date: string
           last_number?: number
@@ -7426,6 +7922,7 @@ export type Database = {
           tax_refunded: number
           total: number
         }
+        ComputedFields: never
         Insert: {
           authorized_by: string
           created_at?: string
@@ -7521,6 +8018,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -7565,6 +8063,7 @@ export type Database = {
           permission_code: string
           role_code: string
         }
+        ComputedFields: never
         Insert: {
           granted_at?: string
           granted_by?: string | null
@@ -7612,6 +8111,7 @@ export type Database = {
           name: string
           session_timeout_minutes: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -7642,6 +8142,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -7676,6 +8177,7 @@ export type Database = {
           settled_at: string | null
           settlement_je_id: string | null
         }
+        ComputedFields: never
         Insert: {
           issued_je_id?: string | null
           opening_float: number
@@ -7736,6 +8238,7 @@ export type Database = {
           session_id: string
           usage: Json | null
         }
+        ComputedFields: never
         Insert: {
           content: string
           context?: Json | null
@@ -7787,6 +8290,106 @@ export type Database = {
           },
         ]
       }
+      stock_declarations: {
+        Row: {
+          baseline_quantity: number
+          declared_at: string
+          declared_by: string
+          display_withdrawal_applied: boolean
+          id: string
+          idempotency_key: string
+          operation: string
+          product_id: string
+          quantity: number
+          reason: string
+          rejection_reason: string | null
+          result: Json | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          self_reviewed: boolean
+          source: Database["public"]["Enums"]["stock_declaration_source"]
+          status: string
+          waste_reason: Database["public"]["Enums"]["waste_reason"] | null
+        }
+        ComputedFields: never
+        Insert: {
+          baseline_quantity: number
+          declared_at?: string
+          declared_by: string
+          display_withdrawal_applied?: boolean
+          id?: string
+          idempotency_key: string
+          operation: string
+          product_id: string
+          quantity: number
+          reason: string
+          rejection_reason?: string | null
+          result?: Json | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          self_reviewed?: boolean
+          source?: Database["public"]["Enums"]["stock_declaration_source"]
+          status?: string
+          waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
+        }
+        Update: {
+          baseline_quantity?: number
+          declared_at?: string
+          declared_by?: string
+          display_withdrawal_applied?: boolean
+          id?: string
+          idempotency_key?: string
+          operation?: string
+          product_id?: string
+          quantity?: number
+          reason?: string
+          rejection_reason?: string | null
+          result?: Json | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          self_reviewed?: boolean
+          source?: Database["public"]["Enums"]["stock_declaration_source"]
+          status?: string
+          waste_reason?: Database["public"]["Enums"]["waste_reason"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_declarations_declared_by_fkey"
+            columns: ["declared_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_declarations_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "mv_stock_variance"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "stock_declarations_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_declarations_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "view_recipe_products"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "stock_declarations_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_lots: {
         Row: {
           batch_number: string | null
@@ -7795,7 +8398,7 @@ export type Database = {
           id: string
           idempotency_key: string | null
           location_id: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           product_id: string
           quantity: number
           received_at: string
@@ -7803,6 +8406,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_number?: string | null
           created_at?: string
@@ -7810,7 +8414,7 @@ export type Database = {
           id?: string
           idempotency_key?: string | null
           location_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           product_id: string
           quantity: number
           received_at?: string
@@ -7825,7 +8429,7 @@ export type Database = {
           id?: string
           idempotency_key?: string | null
           location_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           product_id?: string
           quantity?: number
           received_at?: string
@@ -7865,7 +8469,7 @@ export type Database = {
           id: string
           idempotency_key: string | null
           lot_id: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           movement_type: Database["public"]["Enums"]["movement_type"]
           product_id: string
           quantity: number
@@ -7877,6 +8481,7 @@ export type Database = {
           unit: string
           unit_cost: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -7884,7 +8489,7 @@ export type Database = {
           id?: string
           idempotency_key?: string | null
           lot_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           movement_type: Database["public"]["Enums"]["movement_type"]
           product_id: string
           quantity: number
@@ -7903,7 +8508,7 @@ export type Database = {
           id?: string
           idempotency_key?: string | null
           lot_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           movement_type?: Database["public"]["Enums"]["movement_type"]
           product_id?: string
           quantity?: number
@@ -7989,6 +8594,7 @@ export type Database = {
           payment_terms_days: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           code: string
@@ -8029,6 +8635,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -8055,6 +8662,7 @@ export type Database = {
           created_at: string
           order_id: string
         }
+        ComputedFields: never
         Insert: {
           client_uuid: string
           created_at?: string
@@ -8087,6 +8695,7 @@ export type Database = {
           revision: string
           topic: string
         }
+        ComputedFields: never
         Insert: {
           revision?: string
           topic: string
@@ -8105,6 +8714,7 @@ export type Database = {
           notes: string | null
           to_unit: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           factor: number
@@ -8131,6 +8741,7 @@ export type Database = {
           label: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -8157,21 +8768,22 @@ export type Database = {
           created_at: string
           key: string
           order_id: string
-          result: Json
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
           key: string
           order_id: string
-          result: Json
+          result: NonNullable<Json>
         }
         Update: {
           actor_id?: string
           created_at?: string
           key?: string
           order_id?: string
-          result?: Json
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -8207,6 +8819,7 @@ export type Database = {
           reason: string
           user_profile_id: string
         }
+        ComputedFields: never
         Insert: {
           expires_at?: string | null
           granted_at?: string
@@ -8265,6 +8878,7 @@ export type Database = {
           role_code: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_user_id?: string | null
           created_at?: string
@@ -8320,6 +8934,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           device_type: string
@@ -8369,6 +8984,7 @@ export type Database = {
           ssid: string
           valid_until: string
         }
+        ComputedFields: never
         Insert: {
           batch_label: string
           claimed_at?: string | null
@@ -8414,12 +9030,13 @@ export type Database = {
           shift_id: string
           signed_at: string | null
           signed_by: string | null
-          snapshot: Json
+          snapshot: NonNullable<Json>
           status: Database["public"]["Enums"]["z_report_status"]
           void_reason: string | null
           voided_at: string | null
           voided_by: string | null
         }
+        ComputedFields: never
         Insert: {
           generated_at?: string
           id?: string
@@ -8427,7 +9044,7 @@ export type Database = {
           shift_id: string
           signed_at?: string | null
           signed_by?: string | null
-          snapshot: Json
+          snapshot: NonNullable<Json>
           status?: Database["public"]["Enums"]["z_report_status"]
           void_reason?: string | null
           voided_at?: string | null
@@ -8440,7 +9057,7 @@ export type Database = {
           shift_id?: string
           signed_at?: string | null
           signed_by?: string | null
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           status?: Database["public"]["Enums"]["z_report_status"]
           void_reason?: string | null
           voided_at?: string | null
@@ -8470,69 +9087,6 @@ export type Database = {
           },
         ]
       }
-      b2b_order_stock_consumptions: {
-        Row: {
-          inventory_tracked: boolean
-          legacy: boolean
-          order_id: string
-          product_id: string
-          quantity: number
-          unit: string
-        }
-        Insert: {
-          inventory_tracked: boolean
-          legacy?: boolean
-          order_id: string
-          product_id: string
-          quantity: number
-          unit: string
-        }
-        Update: {
-          inventory_tracked?: boolean
-          legacy?: boolean
-          order_id?: string
-          product_id?: string
-          quantity?: number
-          unit?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "b2b_order_stock_consumptions_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "orders"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "b2b_order_stock_consumptions_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "view_b2b_invoices"
-            referencedColumns: ["invoice_id"]
-          },
-          {
-            foreignKeyName: "b2b_order_stock_consumptions_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "mv_stock_variance"
-            referencedColumns: ["product_id"]
-          },
-          {
-            foreignKeyName: "b2b_order_stock_consumptions_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "b2b_order_stock_consumptions_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "view_recipe_products"
-            referencedColumns: ["product_id"]
-          },
-        ]
-      }
     }
     Views: {
       mv_stock_variance: {
@@ -8547,6 +9101,7 @@ export type Database = {
           sold: number | null
           variance: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       pg_all_foreign_keys: {
@@ -8568,6 +9123,7 @@ export type Database = {
           pk_table_name: unknown
           pk_table_oid: unknown
         }
+        ComputedFields: never
         Relationships: []
       }
       tap_funky: {
@@ -8586,6 +9142,7 @@ export type Database = {
           schema: unknown
           volatility: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       view_ar_aging: {
@@ -8599,6 +9156,7 @@ export type Database = {
           min_age_days: number | null
           total_outstanding: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "orders_customer_id_fkey"
@@ -8628,6 +9186,7 @@ export type Database = {
           paid_at: string | null
           pickup_date: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "orders_customer_id_fkey"
@@ -8658,6 +9217,7 @@ export type Database = {
           unit: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "recipes_material_id_fkey"
@@ -8714,1169 +9274,11 @@ export type Database = {
           sku: string | null
           unit: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
-      close_shift_v15: {
-        Args: {
-          p_approver_id?: string
-          p_counted_card?: number
-          p_counted_cash: number
-          p_counted_qris?: number
-          p_denominations?: Json
-          p_idempotency_key?: string
-          p_manager_pin?: string
-          p_notes?: string
-          p_session_id: string
-        }
-        Returns: Json
-      }
-      close_shift_v16: {
-        Args: {
-          p_approver_id?: string
-          p_counted_card?: number
-          p_counted_cash: number
-          p_counted_qris?: number
-          p_denominations?: Json
-          p_idempotency_key?: string
-          p_manager_pin?: string
-          p_notes?: string
-          p_session_id: string
-        }
-        Returns: Json
-      }
-      close_shift_v17: {
-        Args: {
-          p_approver_id?: string
-          p_counted_card?: number
-          p_counted_cash: number
-          p_counted_qris?: number
-          p_denominations?: Json
-          p_idempotency_key?: string
-          p_manager_pin?: string
-          p_notes?: string
-          p_session_id: string
-        }
-        Returns: Json
-      }
-      get_invoice_print_template_v1: {
-        Args: never
-        Returns: {
-          business_name: string
-          contact_text: string
-          density: Database["public"]["Enums"]["invoice_print_density"]
-          footer_message: string
-          heading: string
-          id: boolean
-          margin_bottom_mm: number
-          margin_left_mm: number
-          margin_right_mm: number
-          margin_top_mm: number
-          offset_x_mm: number
-          offset_y_mm: number
-          paper_height_mm: number
-          paper_width_mm: number
-          payment_instructions: string
-          revision: number
-          show_contact: boolean
-          show_due_date: boolean
-          show_logo: boolean
-          show_unit_prices: boolean
-          updated_at: string
-          updated_by: string | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "invoice_print_templates"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
-      get_pos_sessions_report_v5: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_pos_transaction_history_v2: {
-        Args: { p_order_number?: string; p_session_id: string }
-        Returns: Json
-      }
-      _dashboard_cash_on_hand_v3: { Args: never; Returns: Json }
-      _dashboard_cost_mtd_v3: {
-        Args: { p_today: string; p_tz: string }
-        Returns: Json
-      }
-      _dashboard_hourly_v2: {
-        Args: { p_today: string; p_tz: string }
-        Returns: Json
-      }
-      _dashboard_kpis_v3: {
-        Args: { p_today: string; p_tz: string }
-        Returns: Json
-      }
-      _dashboard_revenue_series_v2: {
-        Args: { p_today: string; p_tz: string }
-        Returns: Json
-      }
-      _dashboard_share_payments_v4: {
-        Args: { p_today: string; p_tz: string }
-        Returns: Json
-      }
-      add_display_stock_v4: {
-        Args: {
-          p_idempotency_key?: string
-          p_product_id: string
-          p_quantity: number
-          p_reason?: string
-        }
-        Returns: Json
-      }
-      add_display_stock_v5: {
-        Args: {
-          p_idempotency_key?: string
-          p_product_id: string
-          p_quantity: number
-          p_reason?: string
-        }
-        Returns: Json
-      }
-      add_opname_item_v4: {
-        Args: { p_count_id: string; p_notes?: string; p_product_id: string }
-        Returns: Json
-      }
-      adjust_display_stock_v6: {
-        Args: {
-          p_idempotency_key?: string
-          p_new_qty: number
-          p_product_id: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      adjust_display_stock_v7: {
-        Args: {
-          p_idempotency_key?: string
-          p_new_qty: number
-          p_product_id: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      adjust_stock_v5: {
-        Args: {
-          p_idempotency_key?: string
-          p_new_qty: number
-          p_product_id: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      approve_stock_declaration_v6: {
-        Args: { p_declaration_id: string }
-        Returns: Json
-      }
-      assert_business_days_visible_v2: {
-        Args: { p_end: string; p_start: string }
-        Returns: undefined
-      }
-      assert_statements_visible_v1: { Args: never; Returns: undefined }
-      assert_stock_visible_v1: { Args: never; Returns: undefined }
-      calculate_pb1_payable_v6: {
-        Args: { p_period_end: string; p_period_start: string }
-        Returns: Json
-      }
-      can_upload_expense_invoice_v1: {
-        Args: { p_expense_id: string }
-        Returns: boolean
-      }
-      can_upload_po_invoice_v3: { Args: { p_po_id: string }; Returns: boolean }
-      can_view_business_day_v2: { Args: { p_day: string }; Returns: boolean }
-      can_view_financial_entry_v2: {
-        Args: { p_detail?: boolean; p_entry_id: string }
-        Returns: boolean
-      }
-      can_view_financial_shift_v1: {
-        Args: { p_session_id: string }
-        Returns: boolean
-      }
-      can_view_order_v2: { Args: { p_order_id: string }; Returns: boolean }
-      can_view_sales_day_v1: { Args: { p_day: string }; Returns: boolean }
-      can_view_statements_v1: { Args: never; Returns: boolean }
-      can_view_stock_v1: { Args: never; Returns: boolean }
-      can_view_stock_v2: { Args: never; Returns: boolean }
-      complete_order_with_payment_v33: {
-        Args: {
-          p_customer_id?: string
-          p_discount_amount?: number
-          p_discount_auth_id?: string
-          p_discount_authorized_by?: string
-          p_discount_reason?: string
-          p_discount_type?: string
-          p_discount_value?: number
-          p_idempotency_key?: string
-          p_items: Json
-          p_loyalty_points_redeemed?: number
-          p_order_type: Database["public"]["Enums"]["order_type"]
-          p_payment?: Json
-          p_payments?: Json
-          p_promotions?: Json
-          p_session_id: string
-          p_source_code?: string
-          p_table_number?: string
-        }
-        Returns: Json
-      }
-      control_explanation_remove_v1: {
-        Args: { p_id: string }
-        Returns: boolean
-      }
-      control_explanation_set_v1: {
-        Args: { p_business_day?: string; p_control_key: string; p_note: string }
-        Returns: string
-      }
-      controls_conforming_v1: { Args: never; Returns: Json }
-      controls_daily_v2: { Args: { p_day?: string }; Returns: Json }
-      controls_weekly_v1: { Args: { p_end?: string }; Returns: Json }
-      correct_display_day_count_v2: {
-        Args: {
-          p_closing_id: string
-          p_counts: Json
-          p_idempotency_key: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      correct_display_day_count_v3: {
-        Args: {
-          p_closing_id: string
-          p_counts: Json
-          p_idempotency_key: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      correct_display_day_count_v4: {
-        Args: {
-          p_closing_id: string
-          p_counts: Json
-          p_idempotency_key: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      correct_order_payment_method_v1: {
-        Args: {
-          p_idempotency_key: string
-          p_manager_pin: string
-          p_new_method: Database["public"]["Enums"]["payment_method"]
-          p_payment_id: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      create_opname_v3: {
-        Args: {
-          p_business_day?: string
-          p_idempotency_key?: string
-          p_notes?: string
-        }
-        Returns: Json
-      }
-      create_product_v5: { Args: { p_payload: Json }; Returns: Json }
-      finalize_opname_v8: {
-        Args: { p_count_id: string; p_idempotency_key?: string }
-        Returns: Json
-      }
-      find_customers_by_phone_v2: {
-        Args: { p_phone: string }
-        Returns: {
-          category: Json
-          category_id: string
-          created_at: string
-          customer_type: Database["public"]["Enums"]["customer_type"]
-          deleted_at: string
-          email: string
-          id: string
-          last_visit_at: string
-          lifetime_points: number
-          loyalty_points: number
-          name: string
-          phone: string
-          store_credit_balance: number
-          total_spent: number
-          total_visits: number
-          updated_at: string
-        }[]
-      }
-      fire_counter_order_v15: {
-        Args: {
-          p_client_uuid: string
-          p_customer_id?: string
-          p_discount_auth_id?: string
-          p_discount_authorized_by?: string
-          p_items: Json
-          p_offline_replay?: boolean
-          p_order_id?: string
-          p_order_type?: Database["public"]["Enums"]["order_type"]
-          p_session_id: string
-          p_source_code?: string
-          p_table_number?: string
-          p_tolerate_unsellable?: boolean
-        }
-        Returns: Json
-      }
-      get_ar_aging_v2: { Args: never; Returns: Json }
-      get_b2b_invoice_v3: { Args: { p_order_id: string }; Returns: Json }
-      get_balance_sheet_v7: { Args: { p_as_of_date: string }; Returns: Json }
-      get_basket_analysis_v7: {
-        Args: {
-          p_date_end: string
-          p_date_start: string
-          p_filters?: Json
-          p_top_n?: number
-        }
-        Returns: {
-          co_occurrence_count: number
-          confidence: number
-          lift: number
-          product_a_name: string
-          product_b_name: string
-          product_id_a: string
-          product_id_b: string
-          support_a: number
-          support_b: number
-          support_pair: number
-        }[]
-      }
-      get_business_day_visibility_v2: { Args: { p_day: string }; Returns: Json }
-      get_cash_flow_v6: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_cash_wallet_analysis_v3: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_cash_wallet_balances_v5: {
-        Args: never
-        Returns: {
-          account_code: string
-          account_name: string
-          balance: number
-        }[]
-      }
-      get_cash_wallet_ledger_v5: {
-        Args: {
-          p_account_code: string
-          p_date_end: string
-          p_date_start: string
-        }
-        Returns: {
-          category: string
-          description: string
-          in_amount: number
-          out_amount: number
-          ref_type: string
-          remark: string
-          row_date: string
-          saldo: number
-          supplier: string
-        }[]
-      }
-      get_cashier_variance_v3: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_combo_sales_v5: {
-        Args: { p_end_date: string; p_filters?: Json; p_start_date: string }
-        Returns: Json
-      }
-      get_customer_cohort_v2: {
-        Args: { p_cohort_month: string; p_lookback_months?: number }
-        Returns: {
-          cohort_month: string
-          months_since_signup: number
-          retained_customers: number
-          retention_pct: number
-          total_revenue: number
-        }[]
-      }
-      get_customer_recognized_orders_v2: {
-        Args: { p_customer_id: string }
-        Returns: {
-          id: string
-          order_type: Database["public"]["Enums"]["order_type"]
-          recognized_at: string
-          status: Database["public"]["Enums"]["order_status"]
-          total: number
-        }[]
-      }
-      get_customer_segments_v2: {
-        Args: { p_segment_type?: string }
-        Returns: {
-          avg_orders: number
-          customer_count: number
-          segment: string
-          total_spent: number
-        }[]
-      }
-      get_daily_sales_v5: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_dashboard_action_queue_v4: { Args: never; Returns: Json }
-      get_dashboard_open_orders_v4: { Args: never; Returns: Json }
-      get_dashboard_overview_v9: { Args: never; Returns: Json }
-      get_delight_reserve_availability_v1: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      get_discounts_loyalty_v3: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_display_day_closing_v2: {
-        Args: { p_business_day: string }
-        Returns: Json
-      }
-      get_display_day_closing_v3: {
-        Args: { p_business_day: string }
-        Returns: Json
-      }
-      get_display_day_review_v1: {
-        Args: { p_business_day: string }
-        Returns: Json
-      }
-      get_display_stock_activity_v4: { Args: never; Returns: Json }
-      get_general_ledger_v5: {
-        Args: {
-          p_account_id: string
-          p_cursor?: Json
-          p_date_end: string
-          p_date_start: string
-          p_limit?: number
-        }
-        Returns: Json
-      }
-      get_gross_margin_by_product_v6: {
-        Args: {
-          p_category_id?: string
-          p_end_date: string
-          p_start_date: string
-        }
-        Returns: Json
-      }
-      get_low_stock_v5: {
-        Args: never
-        Returns: {
-          current_qty: number
-          min_stock_threshold: number
-          product_id: string
-          product_name: string
-          product_sku: string
-          shortfall: number
-          unit: string
-        }[]
-      }
-      get_movement_aggregates_v6: {
-        Args: {
-          p_date_end?: string
-          p_date_start?: string
-          p_movement_type?: string
-          p_product_id?: string
-          p_section_id?: string
-        }
-        Returns: Json
-      }
-      get_off_hours_sales_v2: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_operational_products_v2: { Args: never; Returns: Json }
-      get_operational_products_v3: { Args: never; Returns: Json }
-      get_operational_products_v4: { Args: never; Returns: Json }
-      get_opname_items_v1: { Args: { p_count_id: string }; Returns: Json }
-      get_orders_counters_v6: {
-        Args: { p_end: string; p_filters?: Json; p_start: string }
-        Returns: Json
-      }
-      get_orders_list_v8: {
-        Args: {
-          p_cursor_id?: string
-          p_cursor_val?: string
-          p_dir?: string
-          p_end: string
-          p_filters?: Json
-          p_limit?: number
-          p_sort?: string
-          p_start: string
-        }
-        Returns: Json
-      }
-      get_payments_by_method_v5: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_payroll_deduction_context_v1: {
-        Args: { p_customer_id: string }
-        Returns: Json
-      }
-      get_pb1_report_v8: {
-        Args: { p_period_month: number; p_period_year: number }
-        Returns: Json
-      }
-      get_pos_activity_v3: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_pos_events_v3: {
-        Args: {
-          p_actor_id?: string
-          p_cursor?: string
-          p_device_id?: string
-          p_end_date: string
-          p_event_types?: string[]
-          p_limit?: number
-          p_order_id?: string
-          p_start_date: string
-        }
-        Returns: Json
-      }
-      get_pos_margin_v4: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_pos_order_snapshot_v5: { Args: { p_order_id: string }; Returns: Json }
-      get_pos_order_type_category_mix_v4: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_pos_payment_breakdown_v3: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_pos_sales_overview_v3: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_pos_top_products_v4: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_pos_voids_refunds_v3: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_product_analytics_v5: {
-        Args: { p_days?: number; p_product_id: string }
-        Returns: Json
-      }
-      get_product_dashboard_v9: {
-        Args: { p_days?: number; p_product_id: string }
-        Returns: Json
-      }
-      get_product_performance_v4: {
-        Args: { p_days?: number; p_product_id: string }
-        Returns: Json
-      }
-      get_product_sales_lines_v7: {
-        Args: {
-          p_cursor?: string
-          p_end_date: string
-          p_filters?: Json
-          p_limit?: number
-          p_product_id: string
-          p_start_date: string
-        }
-        Returns: Json
-      }
-      get_production_suggestions_v5: {
-        Args: {
-          p_lookback_days?: number
-          p_priority_high?: number
-          p_priority_medium?: number
-        }
-        Returns: {
-          avg_daily_sales: number
-          current_stock: number
-          days_of_stock: number
-          priority: string
-          product_id: string
-          product_name: string
-          product_sku: string
-          production_rounding_step: number
-          suggested_quantity: number
-        }[]
-      }
-      get_production_vs_sales_v5: {
-        Args: {
-          p_category_id?: string
-          p_end_date: string
-          p_product_id?: string
-          p_start_date: string
-        }
-        Returns: Json
-      }
-      get_profit_loss_v6: {
-        Args: {
-          p_date_end: string
-          p_date_start: string
-          p_section_id?: string
-        }
-        Returns: Json
-      }
-      get_promo_roi_v2: {
-        Args: {
-          p_date_end: string
-          p_date_start: string
-          p_promotion_id: string
-        }
-        Returns: Json
-      }
-      get_refunds_report_v3: {
-        Args: { p_end_date: string; p_start_date: string }
-        Returns: Json
-      }
-      get_reorder_suggestions_v4: {
-        Args: { p_buffer_days?: number; p_lookback_days?: number }
-        Returns: {
-          avg_daily_usage: number
-          current_stock: number
-          days_of_stock: number
-          last_purchase_at: string
-          min_stock_threshold: number
-          product_id: string
-          product_name: string
-          product_sku: string
-          suggested_order_qty: number
-          supplier_id: string
-          supplier_name: string
-          unit: string
-        }[]
-      }
-      get_sales_by_category_v7: {
-        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
-        Returns: {
-          category_id: string
-          category_name: string
-          qty: number
-          total: number
-        }[]
-      }
-      get_sales_by_customer_v4: {
-        Args: {
-          p_churn_min_orders?: number
-          p_customer_type?: string
-          p_end_date: string
-          p_filters?: Json
-          p_start_date: string
-        }
-        Returns: Json
-      }
-      get_sales_by_hour_range_v1: {
-        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
-        Returns: {
-          dow: number
-          hour: number
-          order_count: number
-          total: number
-        }[]
-      }
-      get_sales_by_hour_v5: {
-        Args: { p_date: string }
-        Returns: {
-          hour: number
-          order_count: number
-          total: number
-        }[]
-      }
-      get_sales_by_origin_v4: {
-        Args: { p_end_date: string; p_filters?: Json; p_start_date: string }
-        Returns: Json
-      }
-      get_sales_by_product_v6: {
-        Args: {
-          p_category_id?: string
-          p_end_date: string
-          p_filters?: Json
-          p_start_date: string
-        }
-        Returns: Json
-      }
-      get_sales_by_staff_v6: {
-        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
-        Returns: {
-          avg_basket: number
-          order_count: number
-          staff_id: string
-          staff_name: string
-          total: number
-        }[]
-      }
-      get_sales_by_table_v4: {
-        Args: { p_end_date: string; p_filters?: Json; p_start_date: string }
-        Returns: Json
-      }
-      get_shift_close_preview_v2: {
-        Args: { p_session_id: string }
-        Returns: Json
-      }
-      get_staff_assistant_conversation_v1: {
-        Args: { p_conversation_id: string }
-        Returns: Json
-      }
-      get_staff_performance_v4: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_stock_config_issues_v5: {
-        Args: never
-        Returns: {
-          category_name: string
-          current_stock: number
-          deduct_stock: boolean
-          issue_type: string
-          name: string
-          product_id: string
-          recipe_lines: number
-          severity: string
-          sku: string
-          track_inventory: boolean
-        }[]
-      }
-      get_stock_counters_v4: {
-        Args: { p_category_id?: string; p_search?: string }
-        Returns: {
-          low_count: number
-          negative_count: number
-          total_count: number
-          untracked_count: number
-          zero_count: number
-        }[]
-      }
-      get_stock_declarations_v1: { Args: never; Returns: Json }
-      get_stock_levels_v7: {
-        Args: {
-          p_bucket?: Database["public"]["Enums"]["stock_bucket"]
-          p_category_id?: string
-          p_limit?: number
-          p_offset?: number
-          p_search?: string
-          p_sort?: string
-          p_sort_dir?: string
-        }
-        Returns: {
-          category_id: string
-          category_name: string
-          current_stock: number
-          last_movement_at: string
-          min_stock_threshold: number
-          name: string
-          product_id: string
-          sku: string
-          stock_value: number
-          track_inventory: boolean
-          unit: string
-        }[]
-      }
-      get_stock_movement_ledger_v6: {
-        Args: {
-          p_end: string
-          p_limit?: number
-          p_movement_type?: string
-          p_product_id?: string
-          p_section_id?: string
-          p_start: string
-        }
-        Returns: Json
-      }
-      get_stock_movements_v7: {
-        Args: {
-          p_cursor?: string
-          p_end: string
-          p_limit?: number
-          p_movement_type?: string
-          p_product_id?: string
-          p_start: string
-        }
-        Returns: Json
-      }
-      get_stock_position_v4: { Args: { p_as_of?: string }; Returns: Json }
-      get_stock_variance_v7: {
-        Args: { p_date_end?: string; p_date_start?: string }
-        Returns: {
-          closing: number
-          consumed: number
-          corrected: number
-          current_qty: number
-          opening: number
-          other: number
-          product_id: string
-          product_name: string
-          sku: string
-          sold: number
-          stock_in: number
-          unit: string
-          unit_cost: number
-          wasted: number
-        }[]
-      }
-      get_trial_balance_v6: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_wastage_report_v6: {
-        Args: { p_date_end: string; p_date_start: string }
-        Returns: Json
-      }
-      get_zreport_snapshot_v3: { Args: { p_zreport_id: string }; Returns: Json }
-      is_business_owner_v1: { Args: never; Returns: boolean }
-      open_shift_v1: {
-        Args: {
-          p_opening_cash: number
-          p_opening_denominations?: Json
-          p_opening_notes?: string
-          p_terminal_id: string
-        }
-        Returns: Json
-      }
-      pay_existing_order_v27: {
-        Args: {
-          p_customer_id?: string
-          p_discount_amount?: number
-          p_discount_auth_id?: string
-          p_discount_authorized_by?: string
-          p_discount_reason?: string
-          p_discount_type?: string
-          p_discount_value?: number
-          p_idempotency_key?: string
-          p_loyalty_points_redeemed?: number
-          p_offline_replay?: boolean
-          p_order_id: string
-          p_outstanding?: boolean
-          p_payment?: Json
-          p_payments?: Json
-          p_promotions?: Json
-          p_session_id?: string
-        }
-        Returns: Json
-      }
-      receive_purchase_order_v9: {
-        Args: {
-          p_idempotency_key?: string
-          p_po_id: string
-          p_received_items: Json
-        }
-        Returns: Json
-      }
-      recipe_bom_full_v6: {
-        Args: { p_max_depth?: number; p_product_id: string }
-        Returns: {
-          cost_price: number
-          current_stock: number
-          line_cost: number
-          material_id: string
-          material_name: string
-          material_unit: string
-          qty_in_base: number
-          qty_per_unit: number
-          recipe_unit: string
-        }[]
-      }
-      recipe_direct_cost_v4: {
-        Args: { p_product_id: string }
-        Returns: {
-          cost_price: number
-          current_stock: number
-          line_cost: number
-          material_id: string
-          material_name: string
-          material_unit: string
-          qty_in_base: number
-          qty_per_unit: number
-          recipe_unit: string
-        }[]
-      }
-      record_batch_production_v14: {
-        Args: { p_batch: Json; p_items: Json }
-        Returns: Json
-      }
-      record_incoming_stock_v6: {
-        Args: {
-          p_idempotency_key?: string
-          p_product_id: string
-          p_quantity: number
-          p_reason?: string
-          p_supplier_id?: string
-          p_unit_cost?: number
-        }
-        Returns: Json
-      }
-      record_kitchen_production_v7: { Args: { p_request: Json }; Returns: Json }
-      record_production_v12: {
-        Args: {
-          p_actual_yield_qty?: number
-          p_batch_number?: string
-          p_expected_yield_qty?: number
-          p_force_negative?: boolean
-          p_idempotency_key?: string
-          p_notes?: string
-          p_product_id: string
-          p_quantity_produced: number
-          p_quantity_waste?: number
-          p_recurse_subrecipes?: boolean
-          p_section_id: string
-          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
-          p_yield_variance_reason?: string
-        }
-        Returns: Json
-      }
-      reject_stock_declaration_v2: {
-        Args: { p_declaration_id: string; p_reason: string }
-        Returns: Json
-      }
-      release_business_day_v1: {
-        Args: { p_count_id: string; p_day: string }
-        Returns: Json
-      }
-      reopen_held_order_v11: {
-        Args: { p_order_id: string; p_session_id?: string }
-        Returns: Json
-      }
-      return_display_to_kitchen_v4: {
-        Args: {
-          p_idempotency_key?: string
-          p_product_id: string
-          p_quantity: number
-          p_reason?: string
-        }
-        Returns: Json
-      }
-      return_display_to_kitchen_v5: {
-        Args: {
-          p_idempotency_key?: string
-          p_product_id: string
-          p_quantity: number
-          p_reason?: string
-        }
-        Returns: Json
-      }
-      reverse_manual_je_v1: {
-        Args: {
-          p_idempotency_key: string
-          p_je_id: string
-          p_manager_pin: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      revert_production_v5: {
-        Args: { p_production_id: string; p_reason: string }
-        Returns: Json
-      }
-      revert_production_v6: {
-        Args: { p_production_id: string; p_reason: string }
-        Returns: Json
-      }
-      search_ingredients_v4: {
-        Args: { p_kind?: string; p_limit?: number; p_query?: string }
-        Returns: {
-          cost_price: number
-          current_stock: number
-          has_recipe: boolean
-          kind: string
-          name: string
-          product_id: string
-          sku: string
-          unit: string
-        }[]
-      }
-      search_orders_v3: {
-        Args: { p_limit?: number; p_query: string }
-        Returns: {
-          created_at: string
-          customer_name: string
-          id: string
-          order_number: string
-          order_type: Database["public"]["Enums"]["order_type"]
-          status: Database["public"]["Enums"]["order_status"]
-          total: number
-        }[]
-      }
-      set_delight_combo_v1: {
-        Args: { p_combo_id: string; p_is_delight: boolean }
-        Returns: Json
-      }
-      set_kot_copies_waiter_v1: {
-        Args: { p_copies: number }
-        Returns: undefined
-      }
-      set_loyalty_settings_v1: {
-        Args: {
-          p_points_per_voucher: number
-          p_tranche_amount: number
-          p_voucher_value: number
-        }
-        Returns: Json
-      }
-      set_opname_count_v3: {
-        Args: {
-          p_count_item_id: string
-          p_counted_qty: number
-          p_notes?: string
-        }
-        Returns: Json
-      }
-      set_product_base_unit_v4: {
-        Args: { p_new_unit: string; p_product_id: string }
-        Returns: Json
-      }
-      set_product_display_settings_v1: {
-        Args: {
-          p_count_mode: Database["public"]["Enums"]["display_count_mode"]
-          p_day_end_rule: Database["public"]["Enums"]["display_day_end_rule"]
-          p_feed: Database["public"]["Enums"]["display_feed"]
-          p_max_age_hours: number
-          p_product_id: string
-        }
-        Returns: Json
-      }
-      submit_display_day_closing_v2: {
-        Args: {
-          p_business_day: string
-          p_idempotency_key: string
-          p_items: Json
-        }
-        Returns: Json
-      }
-      submit_display_day_closing_v3: {
-        Args: {
-          p_business_day: string
-          p_idempotency_key: string
-          p_items: Json
-        }
-        Returns: Json
-      }
-      submit_display_day_closing_v4: {
-        Args: {
-          p_business_day: string
-          p_idempotency_key: string
-          p_items: Json
-        }
-        Returns: Json
-      }
-      submit_display_day_closing_v5: {
-        Args: {
-          p_business_day: string
-          p_idempotency_key: string
-          p_items: Json
-        }
-        Returns: Json
-      }
-      submit_stock_declaration_v3: {
-        Args: {
-          p_idempotency_key: string
-          p_operation: string
-          p_product_id: string
-          p_quantity: number
-          p_reason: string
-          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
-        }
-        Returns: Json
-      }
-      submit_stock_declaration_v4: {
-        Args: {
-          p_idempotency_key: string
-          p_operation: string
-          p_product_id: string
-          p_quantity: number
-          p_reason: string
-          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
-        }
-        Returns: Json
-      }
-      submit_stock_declaration_v5: {
-        Args: {
-          p_idempotency_key: string
-          p_operation: string
-          p_product_id: string
-          p_quantity: number
-          p_reason: string
-          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
-        }
-        Returns: Json
-      }
-      undo_shift_close_v2: {
-        Args: { p_manager_pin: string; p_reason?: string; p_session_id: string }
-        Returns: Json
-      }
-      update_invoice_print_template_v1: {
-        Args: { p_expected_revision: number; p_settings: Json }
-        Returns: {
-          business_name: string
-          contact_text: string
-          density: Database["public"]["Enums"]["invoice_print_density"]
-          footer_message: string
-          heading: string
-          id: boolean
-          margin_bottom_mm: number
-          margin_left_mm: number
-          margin_right_mm: number
-          margin_top_mm: number
-          offset_x_mm: number
-          offset_y_mm: number
-          paper_height_mm: number
-          paper_width_mm: number
-          payment_instructions: string
-          revision: number
-          show_contact: boolean
-          show_due_date: boolean
-          show_logo: boolean
-          show_unit_prices: boolean
-          updated_at: string
-          updated_by: string | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "invoice_print_templates"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
-      update_product_v6: {
-        Args: { p_patch: Json; p_product_id: string }
-        Returns: Json
-      }
-      waste_display_stock_v5: {
-        Args: {
-          p_idempotency_key?: string
-          p_note?: string
-          p_product_id: string
-          p_quantity: number
-          p_waste_reason: Database["public"]["Enums"]["waste_reason"]
-        }
-        Returns: Json
-      }
-      waste_display_stock_v6: {
-        Args: {
-          p_idempotency_key?: string
-          p_note?: string
-          p_product_id: string
-          p_quantity: number
-          p_waste_reason: Database["public"]["Enums"]["waste_reason"]
-        }
-        Returns: Json
-      }
-      waste_stock_v5: {
-        Args: {
-          p_idempotency_key?: string
-          p_note?: string
-          p_product_id: string
-          p_quantity: number
-          p_waste_reason: Database["public"]["Enums"]["waste_reason"]
-        }
-        Returns: Json
-      }
       _apply_po_patch_v1: {
         Args: {
           p_audit_action: string
@@ -9907,9 +9309,21 @@ export type Database = {
         Args: { p_product_id: string }
         Returns: undefined
       }
+      _assert_pos_credit_v1: {
+        Args: { p_customer_id: string; p_due: number; p_order_id: string }
+        Returns: undefined
+      }
+      _assert_pos_credit_v2: {
+        Args: { p_customer_id: string; p_due: number; p_order_id: string }
+        Returns: undefined
+      }
       _assert_product_sellable_v1: {
         Args: { p_is_combo_component?: boolean; p_product_id: string }
         Returns: undefined
+      }
+      _b2b_order_request_fingerprint_v1: {
+        Args: { p_customer_id: string; p_items: Json }
+        Returns: string
       }
       _bank_actor: { Args: { p_permission: string }; Returns: string }
       _bank_audit: {
@@ -9973,7 +9387,7 @@ export type Database = {
         }
         Returns: Json
       }
-      _cleanup: { Args: never; Returns: boolean }
+      _cleanup: { Args: Record<PropertyKey, never>; Returns: boolean }
       _combo_groups_assignable_v1: {
         Args: { p_combo_product_id: string; p_pieces: string[] }
         Returns: boolean
@@ -9983,14 +9397,42 @@ export type Database = {
         Args: { p_day: string; p_findings: Json }
         Returns: Json
       }
-      _controls_owner_v1: { Args: never; Returns: string }
+      _controls_owner_v1: { Args: Record<PropertyKey, never>; Returns: string }
       _create_cash_import_expense_v2: {
         Args: { p_entry: Json; p_je: string; p_profile: string }
         Returns: string
       }
-      _current_profile_id: { Args: never; Returns: string }
-      _currtest: { Args: never; Returns: number }
-      _db_privs: { Args: never; Returns: unknown[] }
+      _create_fixed_assets_from_expense_v1: {
+        Args: { p_actor: string; p_expense_id: string }
+        Returns: number
+      }
+      _current_profile_id: { Args: Record<PropertyKey, never>; Returns: string }
+      _currtest: { Args: Record<PropertyKey, never>; Returns: number }
+      _dashboard_cash_on_hand_v3: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      _dashboard_cost_mtd_v3: {
+        Args: { p_today: string; p_tz: string }
+        Returns: Json
+      }
+      _dashboard_hourly_v2: {
+        Args: { p_today: string; p_tz: string }
+        Returns: Json
+      }
+      _dashboard_kpis_v3: {
+        Args: { p_today: string; p_tz: string }
+        Returns: Json
+      }
+      _dashboard_revenue_series_v2: {
+        Args: { p_today: string; p_tz: string }
+        Returns: Json
+      }
+      _dashboard_share_payments_v4: {
+        Args: { p_today: string; p_tz: string }
+        Returns: Json
+      }
+      _db_privs: { Args: Record<PropertyKey, never>; Returns: unknown[] }
       _delight_sale_source_v1: {
         Args: { p_combo_id: string; p_component_id: string }
         Returns: string
@@ -10019,12 +9461,31 @@ export type Database = {
         Args: { p_method: string }
         Returns: string
       }
-      _extensions: { Args: never; Returns: unknown[] }
+      _extensions: { Args: Record<PropertyKey, never>; Returns: unknown[] }
+      _fixed_asset_account_key_v1: {
+        Args: { p_type: Database["public"]["Enums"]["fixed_asset_type"] }
+        Returns: string
+      }
+      _fixed_asset_life_months_v1: {
+        Args: { p_group: Database["public"]["Enums"]["fixed_asset_tax_group"] }
+        Returns: number
+      }
+      _fixed_asset_month_amount_v1: {
+        Args: { p_cost: number; p_index: number; p_life: number }
+        Returns: number
+      }
+      _fixed_asset_month_index_v1: {
+        Args: { p_in_service: string; p_month: string }
+        Returns: number
+      }
       _get: { Args: { "": string }; Returns: number }
       _get_latest: { Args: { "": string }; Returns: number[] }
       _get_note: { Args: { "": string }; Returns: string }
       _historical_import_actor_v1: { Args: { p_kind: string }; Returns: string }
-      _historical_import_context_v1: { Args: never; Returns: string }
+      _historical_import_context_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       _historical_import_date_v1: { Args: { p_value: Json }; Returns: string }
       _historical_import_document_v2: {
         Args: { p_accounts: Json; p_plan: Json; p_run: string; p_source: Json }
@@ -10081,7 +9542,28 @@ export type Database = {
         Args: { p_value: Json }
         Returns: number
       }
-      _is_verbose: { Args: never; Returns: boolean }
+      _imported_before_invoice_cutoff_v1: {
+        Args: { p_id: string; p_kind: string }
+        Returns: boolean
+      }
+      _insert_fixed_asset_v1: {
+        Args: {
+          p_actor: string
+          p_cost: number
+          p_expense_id: string
+          p_group: Database["public"]["Enums"]["fixed_asset_tax_group"]
+          p_idempotency_key: string
+          p_in_service_date: string
+          p_name: string
+          p_opening_accumulated: number
+          p_opening_as_of: string
+          p_origin: Database["public"]["Enums"]["fixed_asset_origin"]
+          p_type: Database["public"]["Enums"]["fixed_asset_type"]
+          p_unit_index: number
+        }
+        Returns: string
+      }
+      _is_verbose: { Args: Record<PropertyKey, never>; Returns: boolean }
       _kitchen_assert_section_v1: {
         Args: { p_section_id: string }
         Returns: string
@@ -10090,7 +9572,7 @@ export type Database = {
         Args: { p_product_id?: string; p_section_id: string }
         Returns: boolean
       }
-      _kitchen_profile_v1: { Args: never; Returns: string }
+      _kitchen_profile_v1: { Args: Record<PropertyKey, never>; Returns: string }
       _loyalty_before_card_v1: { Args: { p_at: string }; Returns: boolean }
       _loyalty_eligible_amount_v1: {
         Args: { p_order_id: string }
@@ -10100,12 +9582,18 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: number
       }
-      _loyalty_points_per_voucher_v1: { Args: never; Returns: number }
+      _loyalty_points_per_voucher_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       _loyalty_redemption_value_v1: {
         Args: { p_points: number }
         Returns: number
       }
-      _next_b2b_invoice_number_v1: { Args: never; Returns: string }
+      _next_b2b_invoice_number_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       _notif_substitute: {
         Args: { p_source: string; p_vars: Json }
         Returns: string
@@ -10113,6 +9601,10 @@ export type Database = {
       _payment_gift_items_v1: {
         Args: { p_evaluation: Json; p_promotions: Json }
         Returns: Json
+      }
+      _payment_invoice_valid_v1: {
+        Args: { p_bucket: string; p_path: string; p_prefix: string }
+        Returns: boolean
       }
       _pb1_split_v1: {
         Args: { p_items_total: number }
@@ -10128,6 +9620,19 @@ export type Database = {
       }
       _phone_national_digits_v2: { Args: { p_phone: string }; Returns: string }
       _po_content_fingerprint_v1: { Args: { p_po_id: string }; Returns: string }
+      _po_cost_allocation_v1: {
+        Args: { p_po_id: string }
+        Returns: {
+          discount_share: number
+          fee_share: number
+          line_discount: number
+          line_gross: number
+          line_net: number
+          line_total: number
+          po_item_id: string
+          vat_share: number
+        }[]
+      }
       _po_invoice_check_actor_v1: {
         Args: { p_session_id: string }
         Returns: {
@@ -10145,6 +9650,22 @@ export type Database = {
       _pos_order_snapshot_data_v1: {
         Args: { p_order_id: string }
         Returns: Json
+      }
+      _post_fixed_asset_depreciation_v1: {
+        Args: { p_actor: string; p_asset_id: string; p_through_month: string }
+        Returns: Json
+      }
+      _post_pos_outstanding_v1: {
+        Args: { p_actor: string; p_order_id: string }
+        Returns: undefined
+      }
+      _post_pos_outstanding_v2: {
+        Args: { p_actor: string; p_order_id: string }
+        Returns: undefined
+      }
+      _post_pos_outstanding_v3: {
+        Args: { p_actor: string; p_order_id: string }
+        Returns: undefined
       }
       _prokind: { Args: { p_oid: unknown }; Returns: unknown }
       _query: { Args: { "": string }; Returns: string }
@@ -10172,6 +9693,17 @@ export type Database = {
         Returns: Json
       }
       _recalc_order_totals: { Args: { p_order_id: string }; Returns: undefined }
+      _receive_pos_outstanding_v1: {
+        Args: {
+          p_actor: string
+          p_customer_id: string
+          p_defer: boolean
+          p_key: string
+          p_order_id: string
+          p_payments: Json
+        }
+        Returns: Json
+      }
       _record_cancel_waste_stock_v1: {
         Args: {
           p_created_by: string
@@ -10335,6 +9867,15 @@ export type Database = {
         Returns: undefined
       }
       _retval: { Args: { "": string }; Returns: string }
+      _reverse_shift_journal_entry_v1: {
+        Args: {
+          p_actor: string
+          p_description: string
+          p_je_id: string
+          p_metadata: Json
+        }
+        Returns: string
+      }
       _revoke_user_sessions_v1: {
         Args: { p_profile_id: string }
         Returns: number
@@ -10351,6 +9892,10 @@ export type Database = {
         Args: { p_change_note: string; p_product_id: string; p_profile: string }
         Returns: string
       }
+      _split_pro_rata_v1: {
+        Args: { p_amount: number; p_weights: number[] }
+        Returns: number[]
+      }
       _staff_assistant_context_v1: {
         Args: {
           p_auth: string
@@ -10360,10 +9905,17 @@ export type Database = {
         }
         Returns: Json
       }
-      _staff_assistant_owner_gate_v1: { Args: never; Returns: undefined }
-      _table_privs: { Args: never; Returns: unknown[] }
+      _staff_assistant_owner_gate_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      _stock_inventory_mapping_key_v1: {
+        Args: { p_product_id: string }
+        Returns: string
+      }
+      _table_privs: { Args: Record<PropertyKey, never>; Returns: unknown[] }
       _temptypes: { Args: { "": string }; Returns: string }
-      _todo: { Args: never; Returns: string }
+      _todo: { Args: Record<PropertyKey, never>; Returns: string }
       _try_complete_order_v1: {
         Args: { p_order_id: string }
         Returns: undefined
@@ -10389,12 +9941,30 @@ export type Database = {
         Args: { p_business_day: string }
         Returns: Json
       }
-      add_order_item_extras_v1: {
+      add_display_stock_v4: {
         Args: {
-          p_extras: Json
-          p_idempotency_key: string
-          p_order_id: string
+          p_idempotency_key?: string
+          p_product_id: string
+          p_quantity: number
+          p_reason?: string
         }
+        Returns: Json
+      }
+      add_display_stock_v5: {
+        Args: {
+          p_idempotency_key?: string
+          p_product_id: string
+          p_quantity: number
+          p_reason?: string
+        }
+        Returns: Json
+      }
+      add_opname_item_v4: {
+        Args: { p_count_id: string; p_notes?: string; p_product_id: string }
+        Returns: Json
+      }
+      add_order_item_extras_v1: {
+        Args: { p_extras: Json; p_idempotency_key: string; p_order_id: string }
         Returns: Json
       }
       add_order_item_v6: {
@@ -10407,7 +9977,7 @@ export type Database = {
         }
         Returns: Json
       }
-      adjust_b2b_balance_v4: {
+      adjust_b2b_balance_v5: {
         Args: {
           p_approver_id?: string
           p_approver_pin?: string
@@ -10419,12 +9989,39 @@ export type Database = {
         }
         Returns: Json
       }
+      adjust_display_stock_v6: {
+        Args: {
+          p_idempotency_key?: string
+          p_new_qty: number
+          p_product_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      adjust_display_stock_v7: {
+        Args: {
+          p_idempotency_key?: string
+          p_new_qty: number
+          p_product_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       adjust_loyalty_points_v4: {
         Args: {
           p_authorization_id?: string
           p_customer_id: string
           p_delta: number
           p_idempotency_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      adjust_stock_v5: {
+        Args: {
+          p_idempotency_key?: string
+          p_new_qty: number
+          p_product_id: string
           p_reason: string
         }
         Returns: Json
@@ -10440,6 +10037,22 @@ export type Database = {
       approve_expense_v5: {
         Args: { p_expense_id: string; p_manager_pin: string }
         Returns: Json
+      }
+      approve_stock_declaration_v6: {
+        Args: { p_declaration_id: string }
+        Returns: Json
+      }
+      assert_business_days_visible_v2: {
+        Args: { p_end: string; p_start: string }
+        Returns: undefined
+      }
+      assert_statements_visible_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      assert_stock_visible_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       attach_tab_customer_v4: {
         Args: { p_customer_id: string; p_order_id: string }
@@ -10465,6 +10078,10 @@ export type Database = {
         Args: { p_expense_id: string; p_session_id: string }
         Returns: string
       }
+      authorize_po_invoice_download_v1: {
+        Args: { p_po_id: string; p_session_id: string }
+        Returns: string
+      }
       bank_reconciliation_balances_v2: {
         Args: {
           p_closing_balance: number
@@ -10474,7 +10091,10 @@ export type Database = {
         }
         Returns: Json
       }
-      bank_reconciliation_catalog_v1: { Args: never; Returns: Json }
+      bank_reconciliation_catalog_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       bank_reconciliation_clearing_days_v1: {
         Args: { p_reconciliation_id: string }
         Returns: Json
@@ -10576,10 +10196,6 @@ export type Database = {
         }
         Returns: Json
       }
-      calculate_recipe_cost_v1: {
-        Args: { p_max_depth?: number; p_product_id: string }
-        Returns: Json
-      }
       begin_staff_assistant_turn_v1: {
         Args: {
           p_client_context: Json
@@ -10590,6 +10206,45 @@ export type Database = {
           p_question: string
           p_route: string
           p_session_id: string
+        }
+        Returns: Json
+      }
+      calculate_pb1_payable_v6: {
+        Args: { p_period_end: string; p_period_start: string }
+        Returns: Json
+      }
+      calculate_recipe_cost_v1: {
+        Args: { p_max_depth?: number; p_product_id: string }
+        Returns: Json
+      }
+      can_upload_expense_invoice_v1: {
+        Args: { p_expense_id: string }
+        Returns: boolean
+      }
+      can_upload_po_invoice_v3: { Args: { p_po_id: string }; Returns: boolean }
+      can_view_business_day_v2: { Args: { p_day: string }; Returns: boolean }
+      can_view_financial_entry_v2: {
+        Args: { p_detail?: boolean; p_entry_id: string }
+        Returns: boolean
+      }
+      can_view_financial_shift_v1: {
+        Args: { p_session_id: string }
+        Returns: boolean
+      }
+      can_view_order_v2: { Args: { p_order_id: string }; Returns: boolean }
+      can_view_sales_day_v1: { Args: { p_day: string }; Returns: boolean }
+      can_view_statements_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      can_view_stock_v1: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_view_stock_v2: { Args: Record<PropertyKey, never>; Returns: boolean }
+      cancel_b2b_order_v7: {
+        Args: {
+          p_idempotency_key?: string
+          p_manager_pin: string
+          p_order_id: string
+          p_reason: string
         }
         Returns: Json
       }
@@ -10638,12 +10293,17 @@ export type Database = {
         }
         Returns: Json
       }
+      check_b2b_stock_availability_v1: {
+        Args: { p_items: Json }
+        Returns: Json
+      }
       check_fiscal_period_open: { Args: { p_date: string }; Returns: undefined }
       claim_wifi_voucher_v1: { Args: { p_order_id: string }; Returns: Json }
       close_cancelled_tablet_order_v1: {
         Args: { p_order_id: string; p_reason?: string }
         Returns: {
           b2b_delivered_at: string | null
+          b2b_stock_consumed_at: string | null
           created_at: string
           created_via: string
           customer_id: string | null
@@ -10665,6 +10325,7 @@ export type Database = {
           notes: string | null
           order_number: string
           order_type: Database["public"]["Enums"]["order_type"]
+          outstanding_at: string | null
           paid_at: string | null
           pickup_date: string | null
           promotion_total: number
@@ -10682,7 +10343,6 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
           waiter_id: string | null
-          b2b_stock_consumed_at: string | null
         }
         SetofOptions: {
           from: "*"
@@ -10704,6 +10364,48 @@ export type Database = {
         Args: { p_fiscal_year: number; p_manager_pin: string }
         Returns: Json
       }
+      close_shift_v10: {
+        Args: {
+          p_approver_id?: string
+          p_counted_card?: number
+          p_counted_cash: number
+          p_counted_qris?: number
+          p_denominations?: Json
+          p_idempotency_key?: string
+          p_manager_pin?: string
+          p_notes?: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
+      close_shift_v11: {
+        Args: {
+          p_approver_id?: string
+          p_counted_card?: number
+          p_counted_cash: number
+          p_counted_qris?: number
+          p_denominations?: Json
+          p_idempotency_key?: string
+          p_manager_pin?: string
+          p_notes?: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
+      close_shift_v12: {
+        Args: {
+          p_approver_id?: string
+          p_counted_card?: number
+          p_counted_cash: number
+          p_counted_qris?: number
+          p_denominations?: Json
+          p_idempotency_key?: string
+          p_manager_pin?: string
+          p_notes?: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
       close_shift_v13: {
         Args: {
           p_approver_id?: string
@@ -10718,46 +10420,35 @@ export type Database = {
         }
         Returns: Json
       }
-      refund_order_rpc_v16: {
+      close_shift_v15: {
         Args: {
-          p_acting_auth_user_id: string
-          p_authorized_by: string
-          p_idempotency_key: string
-          p_lines: Json
-          p_order_id: string
-          p_reason: string
-          p_refund_source?: string
-          p_session_id?: string
-          p_tenders: Json
-        }
-        Returns: Json
-      }
-      register_existing_fixed_asset_v1: {
-        Args: {
-          p_accumulated: number
-          p_accumulated_as_of: string
-          p_asset_type: Database["public"]["Enums"]["fixed_asset_type"]
-          p_cost: number
-          p_idempotency_key: string
-          p_in_service_date: string
-          p_name: string
-          p_tax_group: Database["public"]["Enums"]["fixed_asset_tax_group"]
-        }
-        Returns: Json
-      }
-      void_order_rpc_v15: {
-        Args: {
-          p_acting_auth_user_id: string
-          p_authorized_by: string
+          p_approver_id?: string
+          p_counted_card?: number
+          p_counted_cash: number
+          p_counted_qris?: number
+          p_denominations?: Json
           p_idempotency_key?: string
-          p_order_id: string
-          p_reason: string
-          p_refund_source?: string
-          p_session_id?: string
+          p_manager_pin?: string
+          p_notes?: string
+          p_session_id: string
         }
         Returns: Json
       }
-      close_shift_v12: {
+      close_shift_v16: {
+        Args: {
+          p_approver_id?: string
+          p_counted_card?: number
+          p_counted_cash: number
+          p_counted_qris?: number
+          p_denominations?: Json
+          p_idempotency_key?: string
+          p_manager_pin?: string
+          p_notes?: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
+      close_shift_v17: {
         Args: {
           p_approver_id?: string
           p_counted_card?: number
@@ -10807,6 +10498,42 @@ export type Database = {
             }
             Returns: string
           }
+      complete_order_with_payment_v33: {
+        Args: {
+          p_customer_id?: string
+          p_discount_amount?: number
+          p_discount_auth_id?: string
+          p_discount_authorized_by?: string
+          p_discount_reason?: string
+          p_discount_type?: string
+          p_discount_value?: number
+          p_idempotency_key?: string
+          p_items: Json
+          p_loyalty_points_redeemed?: number
+          p_order_type: Database["public"]["Enums"]["order_type"]
+          p_payment?: Json
+          p_payments?: Json
+          p_promotions?: Json
+          p_session_id: string
+          p_source_code?: string
+          p_table_number?: string
+        }
+        Returns: Json
+      }
+      control_explanation_remove_v1: {
+        Args: { p_id: string }
+        Returns: boolean
+      }
+      control_explanation_set_v1: {
+        Args: { p_business_day?: string; p_control_key: string; p_note: string }
+        Returns: string
+      }
+      controls_conforming_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      controls_daily_v2: { Args: { p_day?: string }; Returns: Json }
+      controls_weekly_v1: { Args: { p_end?: string }; Returns: Json }
       convert_baker_recipe_to_absolute_v1: {
         Args: { p_product_id: string; p_target_flour_qty: number }
         Returns: Json
@@ -10835,6 +10562,53 @@ export type Database = {
       convert_quantity: {
         Args: { p_from_unit: string; p_qty: number; p_to_unit: string }
         Returns: number
+      }
+      correct_display_day_count_v2: {
+        Args: {
+          p_closing_id: string
+          p_counts: Json
+          p_idempotency_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      correct_display_day_count_v3: {
+        Args: {
+          p_closing_id: string
+          p_counts: Json
+          p_idempotency_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      correct_display_day_count_v4: {
+        Args: {
+          p_closing_id: string
+          p_counts: Json
+          p_idempotency_key: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      correct_order_payment_method_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_new_method: Database["public"]["Enums"]["payment_method"]
+          p_payment_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      create_b2b_order_v12: {
+        Args: {
+          p_customer_id: string
+          p_delivery_date?: string
+          p_idempotency_key?: string
+          p_items: Json
+          p_notes?: string
+        }
+        Returns: Json
       }
       create_category_v2: { Args: { p_payload: Json }; Returns: Json }
       create_customer_category_v1: {
@@ -10943,27 +10717,19 @@ export type Database = {
         }
         Returns: Json
       }
+      create_opname_v3: {
+        Args: {
+          p_business_day?: string
+          p_idempotency_key?: string
+          p_notes?: string
+        }
+        Returns: Json
+      }
       create_pos_events_partition_v2: {
         Args: { p_month: string }
         Returns: string
       }
-      _po_cost_allocation_v1: {
-        Args: { p_po_id: string }
-        Returns: {
-          discount_share: number
-          fee_share: number
-          line_discount: number
-          line_gross: number
-          line_net: number
-          line_total: number
-          po_item_id: string
-          vat_share: number
-        }[]
-      }
-      _split_pro_rata_v1: {
-        Args: { p_amount: number; p_weights: number[] }
-        Returns: number[]
-      }
+      create_product_v5: { Args: { p_payload: Json }; Returns: Json }
       create_purchase_order_v4: {
         Args: {
           p_delivery_fee?: number
@@ -11071,8 +10837,26 @@ export type Database = {
         }
         Returns: string
       }
-      current_pb1_rate: { Args: never; Returns: number }
+      current_pb1_rate: { Args: Record<PropertyKey, never>; Returns: number }
       deactivate_recipe_v1: { Args: { p_recipe_id: string }; Returns: string }
+      defer_pos_order_v6: {
+        Args: {
+          p_customer_id: string
+          p_discount_amount?: number
+          p_discount_auth_id?: string
+          p_discount_authorized_by?: string
+          p_discount_reason?: string
+          p_discount_type?: string
+          p_discount_value?: number
+          p_idempotency_key: string
+          p_loyalty_points_redeemed?: number
+          p_order_id: string
+          p_payments?: Json
+          p_promotions?: Json
+          p_session_id: string
+        }
+        Returns: Json
+      }
       delete_category_v2: {
         Args: { p_category_id: string; p_idempotency_key?: string }
         Returns: Json
@@ -11143,7 +10927,7 @@ export type Database = {
         Returns: Json
       }
       do_tap:
-        | { Args: never; Returns: string[] }
+        | { Args: Record<PropertyKey, never>; Returns: string[] }
         | { Args: { "": string }; Returns: string[] }
       duplicate_recipe_v1: {
         Args: {
@@ -11153,7 +10937,20 @@ export type Database = {
         }
         Returns: Json
       }
-      enforce_pin_session_v2: { Args: never; Returns: undefined }
+      edit_b2b_order_v5: {
+        Args: {
+          p_expected_updated_at: string
+          p_idempotency_key: string
+          p_items: Json
+          p_notes: string
+          p_order_id: string
+        }
+        Returns: Json
+      }
+      enforce_pin_session_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       enqueue_notification_v2: {
         Args: {
           p_channel?: string
@@ -11173,10 +10970,13 @@ export type Database = {
         }
         Returns: Json
       }
-      expire_store_credit_v1: { Args: never; Returns: number }
-      export_catalog_v1: { Args: never; Returns: Json }
+      expire_store_credit_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      export_catalog_v1: { Args: Record<PropertyKey, never>; Returns: Json }
       export_customers_v1: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           b2b_company_name: string
           b2b_credit_limit: number
@@ -11192,10 +10992,52 @@ export type Database = {
         }[]
       }
       fail:
-        | { Args: never; Returns: string }
+        | { Args: Record<PropertyKey, never>; Returns: string }
         | { Args: { "": string }; Returns: string }
+      finalize_opname_v8: {
+        Args: { p_count_id: string; p_idempotency_key?: string }
+        Returns: Json
+      }
+      find_customers_by_phone_v2: {
+        Args: { p_phone: string }
+        Returns: {
+          category: Json
+          category_id: string
+          created_at: string
+          customer_type: Database["public"]["Enums"]["customer_type"]
+          deleted_at: string
+          email: string
+          id: string
+          last_visit_at: string
+          lifetime_points: number
+          loyalty_points: number
+          name: string
+          phone: string
+          store_credit_balance: number
+          total_spent: number
+          total_visits: number
+          updated_at: string
+        }[]
+      }
       findfuncs: { Args: { "": string }; Returns: string[] }
       finish: { Args: { exception_on_failure?: boolean }; Returns: string[] }
+      fire_counter_order_v15: {
+        Args: {
+          p_client_uuid: string
+          p_customer_id?: string
+          p_discount_auth_id?: string
+          p_discount_authorized_by?: string
+          p_items: Json
+          p_offline_replay?: boolean
+          p_order_id?: string
+          p_order_type?: Database["public"]["Enums"]["order_type"]
+          p_session_id: string
+          p_source_code?: string
+          p_table_number?: string
+          p_tolerate_unsellable?: boolean
+        }
+        Returns: Json
+      }
       format_type_string: { Args: { "": string }; Returns: string }
       get_activity_logs_v4: {
         Args: {
@@ -11229,6 +11071,7 @@ export type Database = {
           source: string
         }[]
       }
+      get_ar_aging_v2: { Args: Record<PropertyKey, never>; Returns: Json }
       get_audit_logs_v4: {
         Args: {
           p_action?: string
@@ -11250,21 +11093,139 @@ export type Database = {
           metadata: Json
         }[]
       }
-      get_b2b_dashboard_counters_v1: { Args: never; Returns: Json }
-      get_b2b_settings_v1: { Args: never; Returns: Json }
+      get_b2b_dashboard_counters_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_b2b_invoice_v4: { Args: { p_order_id: string }; Returns: Json }
+      get_b2b_payment_reconciliation_v1: {
+        Args: { p_payment_ids: string[] }
+        Returns: {
+          bank_amount: number
+          bank_line_ids: string[]
+          bank_reference: string
+          bank_transaction_date: string
+          in_transit: boolean
+          match_kind: string
+          method: Database["public"]["Enums"]["payment_method"]
+          payment_id: string
+          payment_number: string
+          reconciled: boolean
+          reconciliation_id: string
+          reconciliation_status: string
+          voided: boolean
+        }[]
+      }
+      get_b2b_settings_v1: { Args: Record<PropertyKey, never>; Returns: Json }
+      get_balance_sheet_v7: { Args: { p_as_of_date: string }; Returns: Json }
+      get_basket_analysis_v7: {
+        Args: {
+          p_date_end: string
+          p_date_start: string
+          p_filters?: Json
+          p_top_n?: number
+        }
+        Returns: {
+          co_occurrence_count: number
+          confidence: number
+          lift: number
+          product_a_name: string
+          product_b_name: string
+          product_id_a: string
+          product_id_b: string
+          support_a: number
+          support_b: number
+          support_pair: number
+        }[]
+      }
+      get_business_day_visibility_v2: { Args: { p_day: string }; Returns: Json }
+      get_cash_flow_v6: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
       get_cash_movement_counterparties_v2: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           code: string
           is_cash: boolean
           name: string
         }[]
       }
-      get_current_profile_id: { Args: never; Returns: string }
-      get_current_role: { Args: never; Returns: string }
+      get_cash_wallet_analysis_v3: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_cash_wallet_balances_v5: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_code: string
+          account_name: string
+          balance: number
+        }[]
+      }
+      get_cash_wallet_ledger_v5: {
+        Args: {
+          p_account_code: string
+          p_date_end: string
+          p_date_start: string
+        }
+        Returns: {
+          category: string
+          description: string
+          in_amount: number
+          out_amount: number
+          ref_type: string
+          remark: string
+          row_date: string
+          saldo: number
+          supplier: string
+        }[]
+      }
+      get_cashier_variance_v3: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_combo_sales_v5: {
+        Args: { p_end_date: string; p_filters?: Json; p_start_date: string }
+        Returns: Json
+      }
+      get_current_profile_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_current_role: { Args: Record<PropertyKey, never>; Returns: string }
+      get_customer_cohort_v2: {
+        Args: { p_cohort_month: string; p_lookback_months?: number }
+        Returns: {
+          cohort_month: string
+          months_since_signup: number
+          retained_customers: number
+          retention_pct: number
+          total_revenue: number
+        }[]
+      }
       get_customer_product_price: {
         Args: { p_customer_id?: string; p_product_id: string }
         Returns: number
+      }
+      get_customer_recognized_orders_v2: {
+        Args: { p_customer_id: string }
+        Returns: {
+          id: string
+          order_type: Database["public"]["Enums"]["order_type"]
+          recognized_at: string
+          status: Database["public"]["Enums"]["order_status"]
+          total: number
+        }[]
+      }
+      get_customer_segments_v2: {
+        Args: { p_segment_type?: string }
+        Returns: {
+          avg_orders: number
+          customer_count: number
+          segment: string
+          total_spent: number
+        }[]
       }
       get_customer_v3: {
         Args: { p_id: string }
@@ -11286,7 +11247,50 @@ export type Database = {
           updated_at: string
         }[]
       }
-      get_expense_categories_admin_v1: { Args: never; Returns: Json }
+      get_daily_sales_v5: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_dashboard_action_queue_v4: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_dashboard_open_orders_v4: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_dashboard_overview_v9: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_delight_reserve_availability_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_discounts_loyalty_v3: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_display_day_closing_v2: {
+        Args: { p_business_day: string }
+        Returns: Json
+      }
+      get_display_day_closing_v3: {
+        Args: { p_business_day: string }
+        Returns: Json
+      }
+      get_display_day_review_v1: {
+        Args: { p_business_day: string }
+        Returns: Json
+      }
+      get_display_stock_activity_v4: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_expense_categories_admin_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_expense_terms_v1: {
         Args: { p_include_inactive?: boolean }
         Returns: Json
@@ -11301,8 +11305,59 @@ export type Database = {
         Returns: Json
       }
       get_fixed_asset_v1: { Args: { p_asset_id: string }; Returns: Json }
-      get_fixed_assets_v1: { Args: never; Returns: Json }
-      get_kiosk_display_v1: { Args: never; Returns: Json }
+      get_fixed_assets_v1: { Args: Record<PropertyKey, never>; Returns: Json }
+      get_general_ledger_v5: {
+        Args: {
+          p_account_id: string
+          p_cursor?: Json
+          p_date_end: string
+          p_date_start: string
+          p_limit?: number
+        }
+        Returns: Json
+      }
+      get_gross_margin_by_product_v6: {
+        Args: {
+          p_category_id?: string
+          p_end_date: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
+      get_invoice_print_template_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          business_name: string
+          contact_text: string
+          density: Database["public"]["Enums"]["invoice_print_density"]
+          footer_message: string
+          heading: string
+          id: boolean
+          margin_bottom_mm: number
+          margin_left_mm: number
+          margin_right_mm: number
+          margin_top_mm: number
+          offset_x_mm: number
+          offset_y_mm: number
+          paper_height_mm: number
+          paper_width_mm: number
+          payment_instructions: string
+          revision: number
+          show_contact: boolean
+          show_due_date: boolean
+          show_logo: boolean
+          show_unit_prices: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invoice_print_templates"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      get_kiosk_display_v1: { Args: Record<PropertyKey, never>; Returns: Json }
       get_kitchen_history_v1: {
         Args: {
           p_before_id?: string
@@ -11313,23 +11368,98 @@ export type Database = {
         Returns: Json
       }
       get_kitchen_products_v1: { Args: { p_section_id: string }; Returns: Json }
-      get_kitchen_stations_v1: { Args: never; Returns: Json }
+      get_kitchen_stations_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_kitchen_submission_v1: {
         Args: { p_idempotency_key: string }
         Returns: Json
       }
-      get_lan_registry_v1: { Args: never; Returns: Json }
+      get_lan_registry_v1: { Args: Record<PropertyKey, never>; Returns: Json }
+      get_low_stock_v5: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          current_qty: number
+          min_stock_threshold: number
+          product_id: string
+          product_name: string
+          product_sku: string
+          shortfall: number
+          unit: string
+        }[]
+      }
       get_loyalty_multiplier: {
         Args: { p_lifetime_points: number }
         Returns: number
       }
       get_loyalty_tier: { Args: { p_lifetime_points: number }; Returns: string }
+      get_movement_aggregates_v6: {
+        Args: {
+          p_date_end?: string
+          p_date_start?: string
+          p_movement_type?: string
+          p_product_id?: string
+          p_section_id?: string
+        }
+        Returns: Json
+      }
+      get_off_hours_sales_v2: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_operational_products_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_operational_products_v3: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_operational_products_v4: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_opname_items_v1: { Args: { p_count_id: string }; Returns: Json }
+      get_orders_counters_v6: {
+        Args: { p_end: string; p_filters?: Json; p_start: string }
+        Returns: Json
+      }
+      get_orders_list_v8: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_val?: string
+          p_dir?: string
+          p_end: string
+          p_filters?: Json
+          p_limit?: number
+          p_sort?: string
+          p_start: string
+        }
+        Returns: Json
+      }
+      get_payments_by_method_v5: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_payroll_deduction_context_v1: {
+        Args: { p_customer_id: string }
+        Returns: Json
+      }
+      get_pb1_report_v8: {
+        Args: { p_period_month: number; p_period_year: number }
+        Returns: Json
+      }
       get_permission_changes_v3: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
       get_po_invoice_verification_v1: {
         Args: { p_po_id: string }
+        Returns: Json
+      }
+      get_pos_activity_v3: {
+        Args: { p_end_date: string; p_start_date: string }
         Returns: Json
       }
       get_pos_b2b_debts_v4: {
@@ -11349,9 +11479,55 @@ export type Database = {
           total: number
         }[]
       }
+      get_pos_events_v3: {
+        Args: {
+          p_actor_id?: string
+          p_cursor?: string
+          p_device_id?: string
+          p_end_date: string
+          p_event_types?: string[]
+          p_limit?: number
+          p_order_id?: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
+      get_pos_margin_v4: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_pos_order_snapshot_v5: { Args: { p_order_id: string }; Returns: Json }
+      get_pos_order_type_category_mix_v4: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_pos_payment_breakdown_v3: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
       get_pos_product_price_v1: {
         Args: { p_customer_id?: string; p_product_id: string }
         Returns: number
+      }
+      get_pos_sales_overview_v3: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_pos_sessions_report_v5: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_pos_top_products_v4: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_pos_transaction_history_v2: {
+        Args: { p_order_number?: string; p_session_id: string }
+        Returns: Json
+      }
+      get_pos_voids_refunds_v3: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
       }
       get_price_changes_v1: {
         Args: {
@@ -11361,12 +11537,78 @@ export type Database = {
         }
         Returns: Json
       }
+      get_product_analytics_v5: {
+        Args: { p_days?: number; p_product_id: string }
+        Returns: Json
+      }
+      get_product_dashboard_v9: {
+        Args: { p_days?: number; p_product_id: string }
+        Returns: Json
+      }
+      get_product_performance_v4: {
+        Args: { p_days?: number; p_product_id: string }
+        Returns: Json
+      }
+      get_product_sales_lines_v7: {
+        Args: {
+          p_cursor?: string
+          p_end_date: string
+          p_filters?: Json
+          p_limit?: number
+          p_product_id: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
       get_production_efficiency_v1: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
       get_production_report_v1: {
         Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_production_suggestions_v5: {
+        Args: {
+          p_lookback_days?: number
+          p_priority_high?: number
+          p_priority_medium?: number
+        }
+        Returns: {
+          avg_daily_sales: number
+          current_stock: number
+          days_of_stock: number
+          priority: string
+          product_id: string
+          product_name: string
+          product_sku: string
+          production_rounding_step: number
+          suggested_quantity: number
+        }[]
+      }
+      get_production_vs_sales_v5: {
+        Args: {
+          p_category_id?: string
+          p_end_date: string
+          p_product_id?: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
+      get_profit_loss_v6: {
+        Args: {
+          p_date_end: string
+          p_date_start: string
+          p_section_id?: string
+        }
+        Returns: Json
+      }
+      get_promo_roi_v2: {
+        Args: {
+          p_date_end: string
+          p_date_start: string
+          p_promotion_id: string
+        }
         Returns: Json
       }
       get_purchase_by_date_v1: {
@@ -11425,19 +11667,258 @@ export type Database = {
         }
         Returns: Json
       }
+      get_refunds_report_v3: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_reorder_suggestions_v4: {
+        Args: { p_buffer_days?: number; p_lookback_days?: number }
+        Returns: {
+          avg_daily_usage: number
+          current_stock: number
+          days_of_stock: number
+          last_purchase_at: string
+          min_stock_threshold: number
+          product_id: string
+          product_name: string
+          product_sku: string
+          suggested_order_qty: number
+          supplier_id: string
+          supplier_name: string
+          unit: string
+        }[]
+      }
+      get_sales_by_category_v7: {
+        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
+        Returns: {
+          category_id: string
+          category_name: string
+          qty: number
+          total: number
+        }[]
+      }
+      get_sales_by_customer_v4: {
+        Args: {
+          p_churn_min_orders?: number
+          p_customer_type?: string
+          p_end_date: string
+          p_filters?: Json
+          p_start_date: string
+        }
+        Returns: Json
+      }
+      get_sales_by_hour_range_v1: {
+        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
+        Returns: {
+          dow: number
+          hour: number
+          order_count: number
+          total: number
+        }[]
+      }
+      get_sales_by_hour_v5: {
+        Args: { p_date: string }
+        Returns: {
+          hour: number
+          order_count: number
+          total: number
+        }[]
+      }
+      get_sales_by_origin_v4: {
+        Args: { p_end_date: string; p_filters?: Json; p_start_date: string }
+        Returns: Json
+      }
+      get_sales_by_product_v6: {
+        Args: {
+          p_category_id?: string
+          p_end_date: string
+          p_filters?: Json
+          p_start_date: string
+        }
+        Returns: Json
+      }
+      get_sales_by_staff_v6: {
+        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
+        Returns: {
+          avg_basket: number
+          order_count: number
+          staff_id: string
+          staff_name: string
+          total: number
+        }[]
+      }
+      get_sales_by_table_v4: {
+        Args: { p_end_date: string; p_filters?: Json; p_start_date: string }
+        Returns: Json
+      }
       get_settings_by_category_v10: {
         Args: { p_category: string }
         Returns: Json
       }
-      get_settings_hub_summary_v1: { Args: never; Returns: Json }
+      get_settings_hub_summary_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_shift_close_preview_v2: {
+        Args: { p_session_id: string }
+        Returns: Json
+      }
+      get_shift_close_print_v1: {
+        Args: { p_session_id: string }
+        Returns: Json
+      }
+      get_staff_assistant_conversation_v1: {
+        Args: { p_conversation_id: string }
+        Returns: Json
+      }
+      get_staff_performance_v4: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_stock_config_issues_v5: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          category_name: string
+          current_stock: number
+          deduct_stock: boolean
+          issue_type: string
+          name: string
+          product_id: string
+          recipe_lines: number
+          severity: string
+          sku: string
+          track_inventory: boolean
+        }[]
+      }
+      get_stock_counters_v4: {
+        Args: { p_category_id?: string; p_search?: string }
+        Returns: {
+          low_count: number
+          negative_count: number
+          total_count: number
+          untracked_count: number
+          zero_count: number
+        }[]
+      }
+      get_stock_declarations_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_stock_levels_v7: {
+        Args: {
+          p_bucket?: Database["public"]["Enums"]["stock_bucket"]
+          p_category_id?: string
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+          p_sort?: string
+          p_sort_dir?: string
+        }
+        Returns: {
+          category_id: string
+          category_name: string
+          current_stock: number
+          last_movement_at: string
+          min_stock_threshold: number
+          name: string
+          product_id: string
+          sku: string
+          stock_value: number
+          track_inventory: boolean
+          unit: string
+        }[]
+      }
+      get_stock_movement_ledger_v5: {
+        Args: {
+          p_end: string
+          p_limit?: number
+          p_movement_type?: string
+          p_product_id?: string
+          p_section_id?: string
+          p_start: string
+        }
+        Returns: Json
+      }
+      get_stock_movement_ledger_v6: {
+        Args: {
+          p_end: string
+          p_limit?: number
+          p_movement_type?: string
+          p_product_id?: string
+          p_section_id?: string
+          p_start: string
+        }
+        Returns: Json
+      }
+      get_stock_movements_v7: {
+        Args: {
+          p_cursor?: string
+          p_end: string
+          p_limit?: number
+          p_movement_type?: string
+          p_product_id?: string
+          p_start: string
+        }
+        Returns: Json
+      }
+      get_stock_position_v4: { Args: { p_as_of?: string }; Returns: Json }
+      get_stock_variance_v6: {
+        Args: { p_date_end?: string; p_date_start?: string }
+        Returns: {
+          closing: number
+          consumed: number
+          corrected: number
+          current_qty: number
+          opening: number
+          other: number
+          product_id: string
+          product_name: string
+          sku: string
+          sold: number
+          stock_in: number
+          wasted: number
+        }[]
+      }
+      get_stock_variance_v7: {
+        Args: { p_date_end?: string; p_date_start?: string }
+        Returns: {
+          closing: number
+          consumed: number
+          corrected: number
+          current_qty: number
+          opening: number
+          other: number
+          product_id: string
+          product_name: string
+          sku: string
+          sold: number
+          stock_in: number
+          unit: string
+          unit_cost: number
+          wasted: number
+        }[]
+      }
       get_supplier_payments_v2: {
         Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_trial_balance_v6: {
+        Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
       get_user_kitchen_access_v1: {
         Args: { p_user_profile_id: string }
         Returns: Json
       }
+      get_wastage_report_v4: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_wastage_report_v6: {
+        Args: { p_date_end: string; p_date_start: string }
+        Returns: Json
+      }
+      get_zreport_snapshot_v3: { Args: { p_zreport_id: string }; Returns: Json }
       grant_store_credit_v1: {
         Args: {
           p_amount: number
@@ -11520,8 +12001,12 @@ export type Database = {
         }
         Returns: number
       }
-      in_todo: { Args: never; Returns: boolean }
-      is_authenticated: { Args: never; Returns: boolean }
+      in_todo: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_authenticated: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_business_owner_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_empty: { Args: { "": string }; Returns: string }
       is_pin_session_active_v1: {
         Args: { p_auth_user_id: string; p_session_id: string }
@@ -11552,7 +12037,7 @@ export type Database = {
           kitchen_status: string
           line_total: number
           modifier_ingredients_deducted: Json | null
-          modifiers: Json
+          modifiers: NonNullable<Json>
           modifiers_total: number
           name_snapshot: string
           order_id: string
@@ -11605,7 +12090,7 @@ export type Database = {
           kitchen_status: string
           line_total: number
           modifier_ingredients_deducted: Json | null
-          modifiers: Json
+          modifiers: NonNullable<Json>
           modifiers_total: number
           name_snapshot: string
           order_id: string
@@ -11650,7 +12135,7 @@ export type Database = {
           kitchen_status: string
           line_total: number
           modifier_ingredients_deducted: Json | null
-          modifiers: Json
+          modifiers: NonNullable<Json>
           modifiers_total: number
           name_snapshot: string
           order_id: string
@@ -11672,11 +12157,25 @@ export type Database = {
         }
       }
       list_login_users_v1: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           display_name: string
           id: string
           role: string
+        }[]
+      }
+      list_pos_outstanding_v1: {
+        Args: { p_limit?: number; p_offset?: number; p_search?: string }
+        Returns: {
+          created_at: string
+          customer_id: string
+          customer_name: string
+          due: number
+          order_id: string
+          order_number: string
+          paid: number
+          total: number
+          total_count: number
         }[]
       }
       list_recipes_v1: { Args: { p_product_id: string }; Returns: Json[] }
@@ -11740,7 +12239,7 @@ export type Database = {
           kitchen_status: string
           line_total: number
           modifier_ingredients_deducted: Json | null
-          modifiers: Json
+          modifiers: NonNullable<Json>
           modifiers_total: number
           name_snapshot: string
           order_id: string
@@ -11761,13 +12260,25 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      next_count_number: { Args: never; Returns: string }
+      next_count_number: { Args: Record<PropertyKey, never>; Returns: string }
       next_expense_number: { Args: { p_date?: string }; Returns: string }
       next_journal_entry_number: { Args: { p_date: string }; Returns: string }
-      no_plan: { Args: never; Returns: boolean[] }
-      notify_birthday_customers_v2: { Args: never; Returns: number }
-      num_failed: { Args: never; Returns: number }
-      os_name: { Args: never; Returns: string }
+      no_plan: { Args: Record<PropertyKey, never>; Returns: boolean[] }
+      notify_birthday_customers_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      num_failed: { Args: Record<PropertyKey, never>; Returns: number }
+      open_shift_v1: {
+        Args: {
+          p_opening_cash: number
+          p_opening_denominations?: Json
+          p_opening_notes?: string
+          p_terminal_id: string
+        }
+        Returns: Json
+      }
+      os_name: { Args: Record<PropertyKey, never>; Returns: string }
       override_po_invoice_check_v1: {
         Args: {
           p_idempotency_key: string
@@ -11778,15 +12289,36 @@ export type Database = {
         Returns: Json
       }
       pass:
-        | { Args: never; Returns: string }
+        | { Args: Record<PropertyKey, never>; Returns: string }
         | { Args: { "": string }; Returns: string }
+      pay_existing_order_v27: {
+        Args: {
+          p_customer_id?: string
+          p_discount_amount?: number
+          p_discount_auth_id?: string
+          p_discount_authorized_by?: string
+          p_discount_reason?: string
+          p_discount_type?: string
+          p_discount_value?: number
+          p_idempotency_key?: string
+          p_loyalty_points_redeemed?: number
+          p_offline_replay?: boolean
+          p_order_id: string
+          p_outstanding?: boolean
+          p_payment?: Json
+          p_payments?: Json
+          p_promotions?: Json
+          p_session_id?: string
+        }
+        Returns: Json
+      }
       pay_expense_v6: {
         Args: { p_expense_id: string; p_payment_method?: string }
         Returns: Json
       }
-      pg_version: { Args: never; Returns: string }
-      pg_version_num: { Args: never; Returns: number }
-      pgtap_version: { Args: never; Returns: number }
+      pg_version: { Args: Record<PropertyKey, never>; Returns: string }
+      pg_version_num: { Args: Record<PropertyKey, never>; Returns: number }
+      pgtap_version: { Args: Record<PropertyKey, never>; Returns: number }
       pick_notifications_batch_v2: {
         Args: { p_limit?: number }
         Returns: {
@@ -11806,6 +12338,7 @@ export type Database = {
         Args: { p_order_id: string; p_session_id: string }
         Returns: {
           b2b_delivered_at: string | null
+          b2b_stock_consumed_at: string | null
           created_at: string
           created_via: string
           customer_id: string | null
@@ -11827,6 +12360,7 @@ export type Database = {
           notes: string | null
           order_number: string
           order_type: Database["public"]["Enums"]["order_type"]
+          outstanding_at: string | null
           paid_at: string | null
           pickup_date: string | null
           promotion_total: number
@@ -11844,7 +12378,6 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
           waiter_id: string | null
-          b2b_stock_consumed_at: string | null
         }
         SetofOptions: {
           from: "*"
@@ -11853,11 +12386,59 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      po_paid_amount: {
+        Args: {
+          po: Omit<
+            Database["public"]["Tables"]["purchase_orders"]["Row"],
+            Database["public"]["Tables"]["purchase_orders"]["ComputedFields"]
+          >
+        }
+        Returns: number
+      }
+      po_payment_status: {
+        Args: {
+          po: Omit<
+            Database["public"]["Tables"]["purchase_orders"]["Row"],
+            Database["public"]["Tables"]["purchase_orders"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      post_bank_books_import_v1: {
+        Args: { p_actor?: string; p_dry_run?: boolean; p_entries: Json }
+        Returns: Json
+      }
+      post_stock_chain_catchup_v2: {
+        Args: { p_actor?: string; p_dry_run?: boolean }
+        Returns: Json
+      }
       preview_cash_journal_import_v3: {
         Args: { p_payload: Json }
         Returns: Json
       }
       preview_historical_import_v4: { Args: { p_payload: Json }; Returns: Json }
+      receive_purchase_order_v9: {
+        Args: {
+          p_idempotency_key?: string
+          p_po_id: string
+          p_received_items: Json
+        }
+        Returns: Json
+      }
+      recipe_bom_full_v6: {
+        Args: { p_max_depth?: number; p_product_id: string }
+        Returns: {
+          cost_price: number
+          current_stock: number
+          line_cost: number
+          material_id: string
+          material_name: string
+          material_unit: string
+          qty_in_base: number
+          qty_per_unit: number
+          recipe_unit: string
+        }[]
+      }
       recipe_cost_history_v1: {
         Args: { p_from: string; p_product_id?: string; p_to: string }
         Returns: {
@@ -11872,6 +12453,24 @@ export type Database = {
           version_number: number
         }[]
       }
+      recipe_direct_cost_v4: {
+        Args: { p_product_id: string }
+        Returns: {
+          cost_price: number
+          current_stock: number
+          line_cost: number
+          material_id: string
+          material_name: string
+          material_unit: string
+          qty_in_base: number
+          qty_per_unit: number
+          recipe_unit: string
+        }[]
+      }
+      reclass_boss_withdrawals_to_safe_v1: {
+        Args: { p_actor?: string; p_dry_run?: boolean; p_entry_ids: string[] }
+        Returns: Json
+      }
       recompute_all_recipe_costs_v3: {
         Args: { p_max_plausible?: number }
         Returns: Json
@@ -11880,7 +12479,10 @@ export type Database = {
         Args: { p_max_plausible?: number; p_product_id: string }
         Returns: Json
       }
-      recompute_recipe_margins_v1: { Args: never; Returns: Json }
+      recompute_recipe_margins_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       reconcile_b2b_balance_v1: {
         Args: { p_customer_id?: string }
         Returns: {
@@ -11892,20 +12494,22 @@ export type Database = {
           has_drift: boolean
         }[]
       }
-      record_b2b_payment_v7: {
+      record_b2b_payment_v8: {
         Args: {
           p_amount: number
+          p_confirm_backdate?: boolean
           p_customer_id: string
           p_idempotency_key?: string
           p_invoice_ids?: string[]
           p_method: Database["public"]["Enums"]["payment_method"]
           p_notes?: string
           p_paid_at?: string
+          p_proof_path?: string
           p_reference?: string
         }
         Returns: Json
       }
-      record_batch_production_v10: {
+      record_batch_production_v14: {
         Args: { p_batch: Json; p_items: Json }
         Returns: Json
       }
@@ -11934,7 +12538,18 @@ export type Database = {
         }
         Returns: Json
       }
-      record_kitchen_production_v3: { Args: { p_request: Json }; Returns: Json }
+      record_incoming_stock_v6: {
+        Args: {
+          p_idempotency_key?: string
+          p_product_id: string
+          p_quantity: number
+          p_reason?: string
+          p_supplier_id?: string
+          p_unit_cost?: number
+        }
+        Returns: Json
+      }
+      record_kitchen_production_v7: { Args: { p_request: Json }; Returns: Json }
       record_pin_failure_v2: {
         Args: { p_source?: string; p_user_id: string }
         Returns: Json
@@ -11967,41 +12582,11 @@ export type Database = {
         }
         Returns: Json
       }
-      record_supplier_payment_v3: {
-        Args: {
-          p_amount: number
-          p_idempotency_key?: string
-          p_method: string
-          p_paid_at?: string
-          p_po_ids: string[]
-          p_reference?: string
-          p_supplier_id: string
-        }
-        Returns: Json
-      }
-      reverse_po_payment_v1: {
-        Args: {
-          p_idempotency_key: string
-          p_manager_pin: string
-          p_payment_id: string
-          p_reason: string
-        }
-        Returns: Json
-      }
-      start_po_correction_v1: {
-        Args: {
-          p_idempotency_key: string
-          p_manager_pin: string
-          p_po_id: string
-          p_reason: string
-        }
-        Returns: Json
-      }
       record_pos_events_v1: {
         Args: { p_device_token: string; p_events: Json }
         Returns: Json
       }
-      record_production_v8: {
+      record_production_v12: {
         Args: {
           p_actual_yield_qty?: number
           p_batch_number?: string
@@ -12062,7 +12647,22 @@ export type Database = {
         }
         Returns: Json
       }
-      refresh_mv_stock_variance: { Args: never; Returns: undefined }
+      record_supplier_payment_v3: {
+        Args: {
+          p_amount: number
+          p_idempotency_key?: string
+          p_method: string
+          p_paid_at?: string
+          p_po_ids: string[]
+          p_reference?: string
+          p_supplier_id: string
+        }
+        Returns: Json
+      }
+      refresh_mv_stock_variance: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       refund_order_rpc_v14: {
         Args: {
           p_acting_auth_user_id: string
@@ -12075,6 +12675,33 @@ export type Database = {
         }
         Returns: Json
       }
+      refund_order_rpc_v16: {
+        Args: {
+          p_acting_auth_user_id: string
+          p_authorized_by: string
+          p_idempotency_key: string
+          p_lines: Json
+          p_order_id: string
+          p_reason: string
+          p_refund_source?: string
+          p_session_id?: string
+          p_tenders: Json
+        }
+        Returns: Json
+      }
+      register_existing_fixed_asset_v1: {
+        Args: {
+          p_accumulated: number
+          p_accumulated_as_of: string
+          p_asset_type: Database["public"]["Enums"]["fixed_asset_type"]
+          p_cost: number
+          p_idempotency_key: string
+          p_in_service_date: string
+          p_name: string
+          p_tax_group: Database["public"]["Enums"]["fixed_asset_tax_group"]
+        }
+        Returns: Json
+      }
       register_pos_device_v1: {
         Args: { p_device_token: string; p_kind: string; p_label: string }
         Returns: string
@@ -12083,85 +12710,24 @@ export type Database = {
         Args: { p_expense_id: string; p_reason: string }
         Returns: undefined
       }
+      reject_stock_declaration_v2: {
+        Args: { p_declaration_id: string; p_reason: string }
+        Returns: Json
+      }
+      release_business_day_v1: {
+        Args: { p_count_id: string; p_day: string }
+        Returns: Json
+      }
       remove_order_item_v4: {
         Args: { p_idempotency_key: string; p_order_item_id: string }
         Returns: Json
       }
-      list_pos_outstanding_v1: {
-        Args: { p_limit?: number; p_offset?: number; p_search?: string }
-        Returns: {
-          created_at: string
-          customer_id: string
-          customer_name: string
-          due: number
-          order_id: string
-          order_number: string
-          paid: number
-          total: number
-          total_count: number
-        }[]
-      }
-      get_shift_close_print_v1: {
-        Args: { p_session_id: string }
-        Returns: Json
-      }
-      defer_pos_order_v6: {
-        Args: {
-          p_customer_id: string
-          p_discount_amount?: number
-          p_discount_auth_id?: string
-          p_discount_authorized_by?: string
-          p_discount_reason?: string
-          p_discount_type?: string
-          p_discount_value?: number
-          p_idempotency_key: string
-          p_loyalty_points_redeemed?: number
-          p_order_id: string
-          p_payments?: Json
-          p_promotions?: Json
-          p_session_id: string
-        }
-        Returns: Json
-      }
-      settle_outstanding_by_payroll_v1: {
-        Args: {
-          p_approver_id?: string
-          p_approver_pin?: string
-          p_customer_id: string
-          p_employee_id: string
-          p_entry_date: string
-          p_idempotency_key: string
-          p_manager_pin: string
-          p_note: string
-          p_order_ids: string[]
-        }
-        Returns: Json
-      }
-      settle_pos_outstanding_v2: {
-        Args: {
-          p_amount: number
-          p_expected_paid?: number
-          p_idempotency_key: string
-          p_method: Database["public"]["Enums"]["payment_method"]
-          p_order_id: string
-          p_session_id?: string
-        }
-        Returns: Json
-      }
-      post_bank_books_import_v1: {
-        Args: { p_actor?: string; p_dry_run?: boolean; p_entries: Json }
-        Returns: Json
-      }
-      post_stock_chain_catchup_v2: {
-        Args: { p_actor?: string; p_dry_run?: boolean }
-        Returns: Json
-      }
-      _stock_inventory_mapping_key_v1: {
-        Args: { p_product_id: string }
-        Returns: string
-      }
       reopen_fiscal_period_v2: {
         Args: { p_manager_pin: string; p_period_id: string; p_reason: string }
+        Returns: Json
+      }
+      reopen_held_order_v11: {
+        Args: { p_order_id: string; p_session_id?: string }
         Returns: Json
       }
       reorder_categories_v2: {
@@ -12187,7 +12753,10 @@ export type Database = {
         }
         Returns: Json
       }
-      request_has_active_pin_session_v1: { Args: never; Returns: boolean }
+      request_has_active_pin_session_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       reset_user_pin_v2: {
         Args: { p_new_pin: string; p_user_id: string }
         Returns: undefined
@@ -12204,11 +12773,62 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: Json
       }
+      return_display_to_kitchen_v4: {
+        Args: {
+          p_idempotency_key?: string
+          p_product_id: string
+          p_quantity: number
+          p_reason?: string
+        }
+        Returns: Json
+      }
+      return_display_to_kitchen_v5: {
+        Args: {
+          p_idempotency_key?: string
+          p_product_id: string
+          p_quantity: number
+          p_reason?: string
+        }
+        Returns: Json
+      }
+      reverse_manual_je_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_je_id: string
+          p_manager_pin: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      reverse_po_payment_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_payment_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      revert_production_v5: {
+        Args: { p_production_id: string; p_reason: string }
+        Returns: Json
+      }
+      revert_production_v6: {
+        Args: { p_production_id: string; p_reason: string }
+        Returns: Json
+      }
       round_idr: { Args: { amount: number }; Returns: number }
+      run_fixed_asset_depreciation_v1: {
+        Args: { p_as_of?: string }
+        Returns: Json
+      }
       runtests:
-        | { Args: never; Returns: string[] }
+        | { Args: Record<PropertyKey, never>; Returns: string[] }
         | { Args: { "": string }; Returns: string[] }
-      sales_day_visible_before_v1: { Args: never; Returns: string }
+      sales_day_visible_before_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       save_expense_term_v1: {
         Args: {
           p_aliases?: string[]
@@ -12241,6 +12861,31 @@ export type Database = {
           updated_at: string
         }[]
       }
+      search_ingredients_v4: {
+        Args: { p_kind?: string; p_limit?: number; p_query?: string }
+        Returns: {
+          cost_price: number
+          current_stock: number
+          has_recipe: boolean
+          kind: string
+          name: string
+          product_id: string
+          sku: string
+          unit: string
+        }[]
+      }
+      search_orders_v3: {
+        Args: { p_limit?: number; p_query: string }
+        Returns: {
+          created_at: string
+          customer_name: string
+          id: string
+          order_number: string
+          order_type: Database["public"]["Enums"]["order_type"]
+          status: Database["public"]["Enums"]["order_status"]
+          total: number
+        }[]
+      }
       send_items_to_kitchen: {
         Args: { p_item_ids: string[] }
         Returns: {
@@ -12265,7 +12910,7 @@ export type Database = {
           kitchen_status: string
           line_total: number
           modifier_ingredients_deducted: Json | null
-          modifiers: Json
+          modifiers: NonNullable<Json>
           modifiers_total: number
           name_snapshot: string
           order_id: string
@@ -12286,6 +12931,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      set_delight_combo_v1: {
+        Args: { p_combo_id: string; p_is_delight: boolean }
+        Returns: Json
+      }
       set_expense_equipment_v1: {
         Args: {
           p_asset_name?: string
@@ -12305,15 +12954,6 @@ export type Database = {
         }
         Returns: Json
       }
-      set_po_invoice_v3: {
-        Args: {
-          p_expected_path?: string
-          p_idempotency_key?: string
-          p_po_id: string
-          p_storage_path?: string
-        }
-        Returns: Json
-      }
       set_expense_threshold_v4: {
         Args: {
           p_amount_max?: number
@@ -12323,6 +12963,49 @@ export type Database = {
           p_threshold_id?: string
         }
         Returns: string
+      }
+      set_kot_copies_waiter_v1: {
+        Args: { p_copies: number }
+        Returns: undefined
+      }
+      set_loyalty_settings_v1: {
+        Args: {
+          p_points_per_voucher: number
+          p_tranche_amount: number
+          p_voucher_value: number
+        }
+        Returns: Json
+      }
+      set_opname_count_v3: {
+        Args: {
+          p_count_item_id: string
+          p_counted_qty: number
+          p_notes?: string
+        }
+        Returns: Json
+      }
+      set_po_invoice_v3: {
+        Args: {
+          p_expected_path?: string
+          p_idempotency_key?: string
+          p_po_id: string
+          p_storage_path?: string
+        }
+        Returns: Json
+      }
+      set_product_base_unit_v4: {
+        Args: { p_new_unit: string; p_product_id: string }
+        Returns: Json
+      }
+      set_product_display_settings_v1: {
+        Args: {
+          p_count_mode: Database["public"]["Enums"]["display_count_mode"]
+          p_day_end_rule: Database["public"]["Enums"]["display_day_end_rule"]
+          p_feed: Database["public"]["Enums"]["display_feed"]
+          p_max_age_hours: number
+          p_product_id: string
+        }
+        Returns: Json
       }
       set_product_is_test_v2: {
         Args: { p_is_test: boolean; p_product_id: string }
@@ -12401,7 +13084,32 @@ export type Database = {
         }
         Returns: boolean
       }
-      show_limit: { Args: never; Returns: number }
+      settle_outstanding_by_payroll_v1: {
+        Args: {
+          p_approver_id?: string
+          p_approver_pin?: string
+          p_customer_id: string
+          p_employee_id: string
+          p_entry_date: string
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_note: string
+          p_order_ids: string[]
+        }
+        Returns: Json
+      }
+      settle_pos_outstanding_v2: {
+        Args: {
+          p_amount: number
+          p_expected_paid?: number
+          p_idempotency_key: string
+          p_method: Database["public"]["Enums"]["payment_method"]
+          p_order_id: string
+          p_session_id?: string
+        }
+        Returns: Json
+      }
+      show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
       sign_zreport_v3: {
         Args: { p_manager_pin: string; p_zreport_id: string }
@@ -12414,6 +13122,16 @@ export type Database = {
         Args: { p_customer_id: string; p_reason?: string }
         Returns: undefined
       }
+      start_po_correction_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_po_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      storage_path_to_expense_id: { Args: { p_name: string }; Returns: string }
       storage_path_to_po_id_v1: { Args: { p_path: string }; Returns: string }
       submit_display_count_remarks_v1: {
         Args: {
@@ -12423,9 +13141,73 @@ export type Database = {
         }
         Returns: Json
       }
-      storage_path_to_expense_id: { Args: { p_name: string }; Returns: string }
+      submit_display_day_closing_v2: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
+      submit_display_day_closing_v3: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
+      submit_display_day_closing_v4: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
+      submit_display_day_closing_v5: {
+        Args: {
+          p_business_day: string
+          p_idempotency_key: string
+          p_items: Json
+        }
+        Returns: Json
+      }
       submit_expense_v4: {
         Args: { p_expense_id: string; p_idempotency_key?: string }
+        Returns: Json
+      }
+      submit_stock_declaration_v3: {
+        Args: {
+          p_idempotency_key: string
+          p_operation: string
+          p_product_id: string
+          p_quantity: number
+          p_reason: string
+          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
+        }
+        Returns: Json
+      }
+      submit_stock_declaration_v4: {
+        Args: {
+          p_idempotency_key: string
+          p_operation: string
+          p_product_id: string
+          p_quantity: number
+          p_reason: string
+          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
+        }
+        Returns: Json
+      }
+      submit_stock_declaration_v5: {
+        Args: {
+          p_idempotency_key: string
+          p_operation: string
+          p_product_id: string
+          p_quantity: number
+          p_reason: string
+          p_waste_reason?: Database["public"]["Enums"]["waste_reason"]
+        }
         Returns: Json
       }
       throws_ok: { Args: { "": string }; Returns: string }
@@ -12434,9 +13216,9 @@ export type Database = {
         | { Args: { how_many: number; why: string }; Returns: boolean[] }
         | { Args: { why: string }; Returns: boolean[] }
         | { Args: { how_many: number; why: string }; Returns: boolean[] }
-      todo_end: { Args: never; Returns: boolean[] }
+      todo_end: { Args: Record<PropertyKey, never>; Returns: boolean[] }
       todo_start:
-        | { Args: never; Returns: boolean[] }
+        | { Args: Record<PropertyKey, never>; Returns: boolean[] }
         | { Args: { "": string }; Returns: boolean[] }
       touch_user_session_v1: {
         Args: { p_session_id: string }
@@ -12444,6 +13226,10 @@ export type Database = {
       }
       transfer_order_table_v1: {
         Args: { p_order_id: string; p_to_table: string }
+        Returns: Json
+      }
+      undo_shift_close_v2: {
+        Args: { p_manager_pin: string; p_reason?: string; p_session_id: string }
         Returns: Json
       }
       update_account_active_v1: {
@@ -12458,6 +13244,14 @@ export type Database = {
           p_reason: string
         }
         Returns: undefined
+      }
+      update_b2b_pickup_v4: {
+        Args: {
+          p_mark_delivered?: boolean
+          p_order_id: string
+          p_pickup_date?: string
+        }
+        Returns: Json
       }
       update_b2b_settings_v1: { Args: { p_patch: Json }; Returns: Json }
       update_category_v2: {
@@ -12527,6 +13321,39 @@ export type Database = {
         }
         Returns: undefined
       }
+      update_invoice_print_template_v1: {
+        Args: { p_expected_revision: number; p_settings: Json }
+        Returns: {
+          business_name: string
+          contact_text: string
+          density: Database["public"]["Enums"]["invoice_print_density"]
+          footer_message: string
+          heading: string
+          id: boolean
+          margin_bottom_mm: number
+          margin_left_mm: number
+          margin_right_mm: number
+          margin_top_mm: number
+          offset_x_mm: number
+          offset_y_mm: number
+          paper_height_mm: number
+          paper_width_mm: number
+          payment_instructions: string
+          revision: number
+          show_contact: boolean
+          show_due_date: boolean
+          show_logo: boolean
+          show_unit_prices: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invoice_print_templates"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_lan_heartbeat_v3: {
         Args: { p_device_codes: string[] }
         Returns: {
@@ -12542,6 +13369,10 @@ export type Database = {
           p_waste_qty?: number
           p_waste_reason?: string
         }
+        Returns: Json
+      }
+      update_product_v6: {
+        Args: { p_patch: Json; p_product_id: string }
         Returns: Json
       }
       update_purchase_order_v4: {
@@ -12673,7 +13504,7 @@ export type Database = {
         Returns: string
       }
       upsert_section_v2: { Args: { p_payload: Json }; Returns: Json }
-      validate_b2b_credit_limit_v1: {
+      validate_b2b_credit_limit_v2: {
         Args: { p_customer_id: string; p_order_amount: number }
         Returns: Json
       }
@@ -12686,6 +13517,15 @@ export type Database = {
         Args: { p_pin: string; p_user_id: string }
         Returns: boolean
       }
+      void_b2b_payment_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_payment_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       void_order_rpc_v13: {
         Args: {
           p_acting_auth_user_id: string
@@ -12696,47 +13536,49 @@ export type Database = {
         }
         Returns: Json
       }
+      void_order_rpc_v15: {
+        Args: {
+          p_acting_auth_user_id: string
+          p_authorized_by: string
+          p_idempotency_key?: string
+          p_order_id: string
+          p_reason: string
+          p_refund_source?: string
+          p_session_id?: string
+        }
+        Returns: Json
+      }
       void_zreport_v3: {
         Args: { p_manager_pin: string; p_reason: string; p_zreport_id: string }
         Returns: Json
       }
-      check_b2b_stock_availability_v1: {
-        Args: { p_items: Json }
-        Returns: Json
-      }
-      cancel_b2b_order_v6: {
+      waste_display_stock_v5: {
         Args: {
           p_idempotency_key?: string
-          p_order_id: string
-          p_reason: string
+          p_note?: string
+          p_product_id: string
+          p_quantity: number
+          p_waste_reason: Database["public"]["Enums"]["waste_reason"]
         }
         Returns: Json
       }
-      update_b2b_pickup_v4: {
+      waste_display_stock_v6: {
         Args: {
-          p_mark_delivered?: boolean
-          p_order_id: string
-          p_pickup_date?: string
-        }
-        Returns: Json
-      }
-      edit_b2b_order_v4: {
-        Args: {
-          p_expected_updated_at: string
-          p_idempotency_key: string
-          p_items: Json
-          p_notes: string
-          p_order_id: string
-        }
-        Returns: Json
-      }
-      create_b2b_order_v11: {
-        Args: {
-          p_customer_id: string
-          p_delivery_date?: string
           p_idempotency_key?: string
-          p_items: Json
-          p_notes?: string
+          p_note?: string
+          p_product_id: string
+          p_quantity: number
+          p_waste_reason: Database["public"]["Enums"]["waste_reason"]
+        }
+        Returns: Json
+      }
+      waste_stock_v5: {
+        Args: {
+          p_idempotency_key?: string
+          p_note?: string
+          p_product_id: string
+          p_quantity: number
+          p_waste_reason: Database["public"]["Enums"]["waste_reason"]
         }
         Returns: Json
       }
@@ -12856,7 +13698,10 @@ export type Database = {
         | "bundle"
       shift_status: "open" | "closed"
       stock_bucket: "all" | "low" | "zero" | "negative" | "untracked"
-      stock_declaration_source: "staff" | "delight_reserve_expiry" | "closing_rule"
+      stock_declaration_source:
+        | "staff"
+        | "delight_reserve_expiry"
+        | "closing_rule"
       variant_axis_type: "flavor" | "size" | "format"
       waste_reason:
         | "mis_baked"
@@ -13120,7 +13965,11 @@ export const Constants = {
       ],
       shift_status: ["open", "closed"],
       stock_bucket: ["all", "low", "zero", "negative", "untracked"],
-      stock_declaration_source: ["staff", "delight_reserve_expiry", "closing_rule"],
+      stock_declaration_source: [
+        "staff",
+        "delight_reserve_expiry",
+        "closing_rule",
+      ],
       variant_axis_type: ["flavor", "size", "format"],
       waste_reason: [
         "mis_baked",
