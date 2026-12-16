@@ -266,7 +266,7 @@ describe('RecordB2bPaymentModal — invoice selection (S56 DEV-S52-03)', () => {
     mockRpc.mockReturnValueOnce({ data: null, error: { code: 'P0002', message: 'proof_not_found' } });
     renderModal();
     await selectCustomer('transfer');
-    fireEvent.change(screen.getByLabelText(/^reference/i), { target: { value: 'TRX-77' } });
+    fireEvent.change(screen.getByLabelText(/^reference\b/i), { target: { value: 'TRX-77' } });
     fireEvent.change(screen.getByLabelText(/^amount$/i), { target: { value: '100000' } });
     const proof = new File(['%PDF-1.4 proof'], 'proof.pdf', { type: 'application/pdf' });
     Object.defineProperty(proof, 'arrayBuffer', { configurable: true,
