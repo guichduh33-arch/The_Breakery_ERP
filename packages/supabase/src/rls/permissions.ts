@@ -193,7 +193,10 @@ export type PermissionCode =
   // Session 52 / P1.2 — dedicated B2B payment-record + invoice-cancel gates
   // (seeded by 20260710000066_seed_b2b_payment_record_cancel_perms)
   | 'b2b.payment.record'
-  | 'b2b.order.cancel';
+  | 'b2b.order.cancel'
+  // 2026-12-16 — annulation d'un règlement B2B, SUPER_ADMIN seul
+  // (seeded by 20261216000002_b2b_payment_proof_void)
+  | 'b2b.payment.void';
 
 /**
  * Check whether a user has a single permission. Pure client-side lookup —

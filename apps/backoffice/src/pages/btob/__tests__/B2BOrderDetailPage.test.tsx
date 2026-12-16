@@ -108,7 +108,7 @@ describe('B2B order detail', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Print PDF' }));
     await waitFor(() => expect(openPdf).toHaveBeenCalledWith('https://example.test/invoice.pdf', '_blank', 'noopener'));
-    expect(rpc.mock.calls).toEqual([['get_b2b_invoice_v3', { p_order_id: 'o1' }]]);
+    expect(rpc.mock.calls).toEqual([['get_b2b_invoice_v4', { p_order_id: 'o1' }]]);
     expect(generatePdf).toHaveBeenCalledWith({ template: 'b2b_invoice',
       data: { order_number: 'BO-001', lines: [] }, filename: 'invoice-INV-001' });
   });
@@ -207,16 +207,18 @@ describe('B2B order detail', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('button', { name: 'Cancel invoice' })).toBeDisabled();
     fireEvent.change(within(dialog).getByTestId('cb2b-reason'), { target: { value: 'Wrong quantity' } });
+    fireEvent.change(within(dialog).getByTestId('cb2b-pin'), { target: { value: '112233' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }));
     expect(await screen.findByText('B2B orders list')).toBeInTheDocument();
-    expect(rpc).toHaveBeenCalledWith('cancel_b2b_order_v6', expect.objectContaining({
-      p_order_id: 'o1', p_reason: 'Wrong quantity' }));
+    expect(rpc).toHaveBeenCalledWith('cancel_b2b_order_v7', expect.objectContaining({
+      p_order_id: 'o1', p_reason: 'Wrong quantity', p_manager_pin: '112233' }));
   });
   it('keeps the order open and shows the server refusal', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'order_has_payments' } });
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
     fireEvent.change(screen.getByTestId('cb2b-reason'), { target: { value: 'Wrong quantity' } });
+    fireEvent.change(screen.getByTestId('cb2b-pin'), { target: { value: '112233' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel invoice' }));
     expect(await screen.findByTestId('cb2b-error')).toHaveTextContent('already has a payment allocated');
     expect(screen.queryByText('B2B orders list')).not.toBeInTheDocument();

@@ -16,6 +16,11 @@
 // reliquat en silence. Le payload porte désormais `allocated_total` et
 // `unallocated` (0 en succès ; sur replay idempotent, recalculé depuis le
 // ledger d'allocation et donc possiblement > 0 pour un paiement historique).
+//
+// 2026-12-16 — v8 : référence obligatoire hors espèces/avoir, date de paiement
+// ni future ni rétrodatée de plus de 30 jours sans confirmation explicite,
+// justificatif optionnel (chemin du bucket privé b2b-payment-proofs) et clé
+// d'idempotence refusée si elle est réutilisée pour une autre demande.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { B2bPaymentMethod } from '../b2bPaymentMethods.js';
@@ -38,6 +43,15 @@ export type RecordB2bPaymentErrorCode =
   | 'overpayment_not_allowed'
   | 'payment_not_fully_allocated'
   | 'fiscal_period_closed'
+  | 'invalid_method'
+  | 'reference_required'
+  | 'paid_at_required'
+  | 'paid_at_in_future'
+  | 'backdate_confirmation_required'
+  | 'proof_invalid'
+  | 'proof_not_found'
+  | 'proof_already_used'
+  | 'idempotency_key_reused'
   | 'unknown';
 
 export class RecordB2bPaymentError extends FinancialAttemptError {
@@ -59,6 +73,10 @@ export interface RecordB2bPaymentArgs {
   notes?:          string;
   idempotencyKey:  string;
   invoiceIds?:     string[];        // optional targeted allocation (array order), else FIFO
+  /** Chemin `payments/<customer>/<uuid>.(jpg|jpeg|pdf)` déjà téléversé. */
+  proofPath?:      string;
+  /** Requis par le serveur pour une date de paiement de plus de 30 jours. */
+  confirmBackdate?: boolean;
   sessionGuard?:   () => boolean;
 }
 
@@ -75,6 +93,15 @@ export interface RecordB2bPaymentResult {
 }
 
 export function classify(message: string): RecordB2bPaymentErrorCode {
+  if (message.includes('idempotency_key_reused')) return 'idempotency_key_reused';
+  if (message.includes('paid_at_backdate_confirmation_required')) return 'backdate_confirmation_required';
+  if (message.includes('paid_at_in_future'))       return 'paid_at_in_future';
+  if (message.includes('paid_at_required'))        return 'paid_at_required';
+  if (message.includes('reference_required'))      return 'reference_required';
+  if (message.includes('invalid_method'))          return 'invalid_method';
+  if (message.includes('proof_path_invalid'))      return 'proof_invalid';
+  if (message.includes('proof_not_found'))         return 'proof_not_found';
+  if (message.includes('proof_already_used'))      return 'proof_already_used';
   if (message.includes('Insufficient store credit balance')) return 'insufficient_store_credit';
   if (message.includes('overpayment_not_allowed')) return 'overpayment_not_allowed';
   if (message.includes('payment_not_fully_allocated')) return 'payment_not_fully_allocated';
@@ -113,6 +140,8 @@ export function useRecordB2bPayment() {
         p_notes?:          string;
         p_idempotency_key: string;
         p_invoice_ids?:    string[];
+        p_proof_path?:     string;
+        p_confirm_backdate?: boolean;
       } = {
         p_customer_id:     args.customerId,
         p_amount:          args.amount,
@@ -123,9 +152,11 @@ export function useRecordB2bPayment() {
       if (args.paidAt    !== undefined && args.paidAt    !== '')        rpcArgs.p_paid_at   = args.paidAt;
       if (args.notes     !== undefined && args.notes.trim() !== '')     rpcArgs.p_notes     = args.notes.trim();
       if (args.invoiceIds !== undefined && args.invoiceIds.length > 0)  rpcArgs.p_invoice_ids = args.invoiceIds;
+      if (args.proofPath !== undefined && args.proofPath !== '')        rpcArgs.p_proof_path = args.proofPath;
+      if (args.confirmBackdate === true)                                rpcArgs.p_confirm_backdate = true;
 
       assertSession();
-      const { data, error } = await supabase.rpc('record_b2b_payment_v7', rpcArgs);
+      const { data, error } = await supabase.rpc('record_b2b_payment_v8', rpcArgs);
       assertSession();
       if (error) throw new RecordB2bPaymentError(classify(error.message), error.message,
         paymentDefinitiveFailure(error.code, error.message));
@@ -163,8 +194,8 @@ export function useRecordB2bPayment() {
 /** Pas de classement définitif sur texte seul : le SQLSTATE doit correspondre. */
 export function paymentDefinitiveFailure(code: string, message: string): boolean {
   const rules: Record<string, RegExp> = {
-    P0001: /^(not_authenticated|user_profile_not_found|invalid_amount|customer_not_b2b|invalid_target_invoice|target_invoice_already_settled)(?:$|:)/,
-    P0002: /^customer_not_found$/,
+    P0001: /^(not_authenticated|user_profile_not_found|invalid_amount|customer_not_b2b|invalid_target_invoice|target_invoice_already_settled|invalid_method|reference_required|paid_at_required|paid_at_in_future|paid_at_backdate_confirmation_required|proof_path_invalid|proof_already_used|idempotency_key_reused)(?:$|:)/,
+    P0002: /^(customer_not_found|proof_not_found)$/,
     P0003: /^permission_denied: b2b\.payment\.record$/,
     P0004: /^(fiscal_period_closed|period_undefined)(?:$|:)/,
     P0011: /^(overpayment_not_allowed|payment_not_fully_allocated) \(/,

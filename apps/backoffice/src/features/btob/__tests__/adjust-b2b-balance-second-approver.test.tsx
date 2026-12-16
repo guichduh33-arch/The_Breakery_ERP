@@ -73,8 +73,8 @@ describe('AdjustB2bBalanceModal — second approval (ADR-055 rule 6)', () => {
     expect(submit).toBeEnabled();
 
     fireEvent.click(submit);
-    await waitFor(() => expect(rpcMock).toHaveBeenCalledWith('adjust_b2b_balance_v4', expect.anything()));
-    const call = rpcMock.mock.calls.find((c) => c[0] === 'adjust_b2b_balance_v4') as unknown as [string, Record<string, unknown>];
+    await waitFor(() => expect(rpcMock).toHaveBeenCalledWith('adjust_b2b_balance_v5', expect.anything()));
+    const call = rpcMock.mock.calls.find((c) => c[0] === 'adjust_b2b_balance_v5') as unknown as [string, Record<string, unknown>];
     expect(call[1].p_approver_id).toBe('p-admin');
     expect(call[1].p_approver_pin).toBe('654321');
   });

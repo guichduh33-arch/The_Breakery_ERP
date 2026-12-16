@@ -58,6 +58,8 @@ export function useB2bPaymentsReceived(period: B2bPaymentsPeriod = 'all') {
       let q = supabase
         .from('b2b_payments')
         .select('id, payment_number, customer_id, amount, method, reference, paid_at, notes, customers!inner(name, b2b_company_name)')
+        // Règlements annulés exclus : ils ne sont plus encaissés (void_b2b_payment_v1).
+        .is('voided_at', null)
         .order('paid_at', { ascending: false })
         .limit(B2B_PAYMENTS_RECEIVED_CAP + 1);
 

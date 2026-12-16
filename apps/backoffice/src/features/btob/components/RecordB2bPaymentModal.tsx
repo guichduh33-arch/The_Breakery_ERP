@@ -17,7 +17,7 @@ import {
 import { useB2bCustomers } from '../hooks/useB2bCustomers.js';
 import { useB2bInvoices, type B2bInvoiceRow } from '../hooks/useB2bInvoices.js';
 import { B2B_SETTLEMENT_BADGE, B2B_SETTLEMENT_TONE } from '../paymentStatusMeta.js';
-import { B2B_PAYMENT_METHODS, B2B_PAYMENT_METHOD_LABEL } from '../b2bPaymentMethods.js';
+import { B2B_PAYMENT_METHODS, B2B_PAYMENT_METHOD_LABEL, b2bPaymentMethodNeedsReference } from '../b2bPaymentMethods.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
 import { useAuthStore } from '@/stores/authStore.js';
@@ -102,7 +102,10 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
   // en silence et la facture prenait le jour de saisie comme jour d'encaissement.
   // Une tentative en attente rejoue sa charge figée telle quelle.
   const paidAtValid   = Boolean(snapshot) || paidAt.trim() !== '';
-  const canSubmit = attempt.allowed && customerId !== '' && amountValid && paidAtValid && !overpaying && !attempt.busy && !attempt.storageError;
+  // record_b2b_payment_v8 : un règlement non espèces se prouve par sa référence.
+  const referenceRequired = b2bPaymentMethodNeedsReference(method);
+  const referenceValid = Boolean(snapshot) || !referenceRequired || reference.trim() !== '';
+  const canSubmit = attempt.allowed && customerId !== '' && amountValid && paidAtValid && referenceValid && !overpaying && !attempt.busy && !attempt.storageError;
 
   function handleClose(): void {
     setFormError(null);
@@ -162,6 +165,26 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
             break;
           case 'fiscal_period_closed':
             setFormError('The current fiscal period is closed.');
+            break;
+          case 'reference_required':
+            setFormError('Enter the payment reference (bank or terminal reference) for this payment method.');
+            break;
+          case 'paid_at_required':
+            setFormError('Enter the date the customer paid.');
+            break;
+          case 'paid_at_in_future':
+            setFormError('The payment date cannot be in the future.');
+            break;
+          case 'backdate_confirmation_required':
+            setFormError('The payment date is more than 30 days ago. Backdated payments need an explicit confirmation.');
+            break;
+          case 'proof_invalid':
+          case 'proof_not_found':
+          case 'proof_already_used':
+            setFormError('The payment proof is invalid or already used. Upload a new proof.');
+            break;
+          case 'idempotency_key_reused':
+            setFormError('This attempt was already used for a different payment. Close this form and start again.');
             break;
           default:
             setFormError(err.message);
@@ -343,7 +366,7 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <label htmlFor={refId} className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">
-                Reference
+                Reference{referenceRequired && <span aria-hidden className="text-danger"> *</span>}
               </label>
               <Input
                 id={refId}
@@ -352,7 +375,11 @@ export function RecordB2bPaymentModal({ open, initialCustomerId, initialInvoiceI
                 disabled={frozen}
                 onChange={(e) => setReference(e.target.value)}
                 placeholder="Bank ref / check #"
+                aria-required={referenceRequired}
               />
+              {!snapshot && referenceRequired && reference.trim() === '' && (
+                <p className="text-xs text-text-secondary">Required for this payment method.</p>
+              )}
             </div>
             <div className="space-y-1">
               <label htmlFor={dateId} className="font-data font-semibold text-xs uppercase tracking-widest text-text-secondary">

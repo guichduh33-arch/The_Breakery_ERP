@@ -4,10 +4,11 @@
 //   (a) two invoice rows render with outstanding + status badges.
 //   (b) Cancel button only appears on the b2b_pending / unpaid invoice, and
 //       only when canCancel is true.
-//   (c) clicking Cancel opens the modal; reason < 3 chars keeps confirm disabled.
+//   (c) clicking Cancel opens the modal; confirm needs a 10-character reason with
+//       letters and a 6-digit manager PIN (cancel_b2b_order_v7).
 //   (d) Record payment on an invoices-tab row calls onRecord(customer_id, [invoice_id]).
 // Session 68 — (e) Invoice PDF button: renders invoice_number, calls
-//   get_b2b_invoice_v3 then generate-pdf, opens the signed URL.
+//   get_b2b_invoice_v4 then generate-pdf, opens the signed URL.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -86,7 +87,7 @@ vi.mock('@/lib/supabase.js', () => {
       rpc:  (fn: string, args: unknown) => {
         const out = mockRpc(fn, args) as RpcResult | undefined;
         if (out !== undefined) return Promise.resolve(out);
-        if (fn === 'get_b2b_invoice_v3') return Promise.resolve({ data: GET_B2B_INVOICE_PAYLOAD, error: null });
+        if (fn === 'get_b2b_invoice_v4') return Promise.resolve({ data: GET_B2B_INVOICE_PAYLOAD, error: null });
         return Promise.resolve({
           data: {
             order_id: 'inv-1', order_number: 'B2B-0001',
@@ -162,7 +163,7 @@ describe('B2bInvoicesTab (S56 DEV-S52-03)', () => {
     expect(screen.queryByTestId('inv-cancel-B2B-0001')).toBeNull();
   });
 
-  it('(c) clicking Cancel opens the modal; reason < 3 chars keeps confirm disabled', async () => {
+  it('(c) clicking Cancel opens the modal; reason and PIN gate the confirm button', async () => {
     renderTab();
     await waitFor(() => expect(screen.getByTestId('inv-cancel-B2B-0001')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('inv-cancel-B2B-0001'));
@@ -170,11 +171,18 @@ describe('B2bInvoicesTab (S56 DEV-S52-03)', () => {
     const confirm = await screen.findByTestId('cb2b-confirm');
     expect(confirm).toBeDisabled();
 
-    fireEvent.change(screen.getByTestId('cb2b-reason'), { target: { value: 'ab' } });
+    fireEvent.change(screen.getByTestId('cb2b-pin'), { target: { value: '112233' } });
+    fireEvent.change(screen.getByTestId('cb2b-reason'), { target: { value: 'too short' } });
     expect(confirm).toBeDisabled();
 
-    fireEvent.change(screen.getByTestId('cb2b-reason'), { target: { value: 'abc' } });
+    fireEvent.change(screen.getByTestId('cb2b-reason'), { target: { value: '1234567890' } });
+    expect(confirm).toBeDisabled();
+
+    fireEvent.change(screen.getByTestId('cb2b-reason'), { target: { value: 'Wrong quantity' } });
     expect(confirm).toBeEnabled();
+
+    fireEvent.change(screen.getByTestId('cb2b-pin'), { target: { value: '1122' } });
+    expect(confirm).toBeDisabled();
   });
 
   it('(d) Record payment passes (customer_id, [invoice_id]) to onRecord', async () => {
@@ -197,7 +205,7 @@ describe('B2bInvoicesTab (S56 DEV-S52-03)', () => {
     expect(screen.getByTestId('inv-pdf-B2B-20260708-0001')).toBeEnabled();
   });
 
-  it('(e) Invoice PDF button renders invoice_number and downloads via get_b2b_invoice_v3 + generate-pdf', async () => {
+  it('(e) Invoice PDF button renders invoice_number and downloads via get_b2b_invoice_v4 + generate-pdf', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     renderTab();
     await waitFor(() => expect(screen.getByTestId('inv-pdf-B2B-20260708-0001')).toBeInTheDocument());
@@ -205,7 +213,7 @@ describe('B2bInvoicesTab (S56 DEV-S52-03)', () => {
 
     fireEvent.click(screen.getByTestId('inv-pdf-B2B-20260708-0001'));
 
-    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('get_b2b_invoice_v3', { p_order_id: 'inv-3' }));
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('get_b2b_invoice_v4', { p_order_id: 'inv-3' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       'http://test.local/functions/v1/generate-pdf',
       expect.objectContaining({ method: 'POST' }),

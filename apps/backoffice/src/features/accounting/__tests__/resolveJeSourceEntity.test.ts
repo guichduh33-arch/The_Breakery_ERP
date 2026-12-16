@@ -42,8 +42,9 @@ describe('resolveJeSourceEntity', () => {
 
   it('every reference_type of the CHECK constraint has a rule, and every refusal says why', () => {
     // Liste figée de la contrainte relue le 2026-11-30 — 33 valeurs ;
-    // `payroll_deduction` ajoutée le 2026-12-09 (ADR-066) — 34.
-    expect(JE_REFERENCE_TYPES).toHaveLength(34);
+    // `payroll_deduction` ajoutée le 2026-12-09 (ADR-066) — 34 ;
+    // `b2b_payment_void` le 2026-12-16 (void_b2b_payment_v1) — 35.
+    expect(JE_REFERENCE_TYPES).toHaveLength(35);
     for (const rt of JE_REFERENCE_TYPES) {
       const rule = JE_SOURCE_RULES[rt];
       expect(rule, rt).toBeDefined();

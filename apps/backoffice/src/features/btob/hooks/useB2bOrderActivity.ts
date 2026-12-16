@@ -42,6 +42,8 @@ export function useB2bOrderActivity(orderId: string) {
         .from('b2b_payment_allocations')
         .select('id, amount_applied, created_at, payment:b2b_payments!b2b_payment_allocations_payment_id_fkey(payment_number, method, paid_at, created_at, creator:user_profiles!b2b_payments_created_by_fkey(full_name))')
         .eq('invoice_id', orderId)
+        // Les imputations d'ajustement de créance (adjustment_id) n'ont pas de règlement.
+        .not('payment_id', 'is', null)
         .order('created_at', { ascending: false })
         .limit(B2B_ORDER_ACTIVITY_LIMIT);
       if (error) throw error;
