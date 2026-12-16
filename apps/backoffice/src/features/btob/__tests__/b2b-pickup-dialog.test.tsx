@@ -45,7 +45,7 @@ describe('B2B pickup actions', () => {
 
   it('confirms collection without sending a payment or replacing the planned date', async () => {
     const { close, invalidation } = setup(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     await waitFor(() => { expect(close).toHaveBeenCalledOnce(); });
     expect(rpc).toHaveBeenCalledExactlyOnceWith('update_b2b_pickup_v4', { p_order_id: 'order-1', p_mark_delivered: true });
     expect(invalidation).toHaveBeenCalledWith({ queryKey: ['stock-levels'] });
@@ -56,17 +56,17 @@ describe('B2B pickup actions', () => {
   it('keeps the dialog open and allows retry after an error', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'connection lost' } });
     const { close } = setup(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Retry to check the same order');
     expect(close).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     await waitFor(() => { expect(close).toHaveBeenCalledOnce(); });
   });
 
   it('blocks pickup on insufficient stock without exposing confidential quantities', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'insufficient_stock have 123 need 456' } });
     const { close, invalidation } = setup(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('There is not enough general stock');
     expect(screen.getByRole('alert')).not.toHaveTextContent('123');
     expect(close).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe('B2B pickup actions', () => {
   ])('explains the %s refusal and keeps the dialog open', async (message, copy) => {
     rpc.mockResolvedValueOnce({ data: null, error: { message } });
     const { close } = setup(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(copy);
     expect(close).not.toHaveBeenCalled();
   });
@@ -88,10 +88,10 @@ describe('B2B pickup actions', () => {
   it('retries the exact confirmation after its committed response was lost', async () => {
     rpc.mockRejectedValueOnce(new Error('Lost response'));
     const { close } = setup(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     await screen.findByRole('alert');
     const first = rpc.mock.calls[0];
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
     expect(rpc.mock.calls[1]).toEqual(first);
   });
@@ -99,7 +99,7 @@ describe('B2B pickup actions', () => {
   it('rejects a malformed success response and keeps confirmation available', async () => {
     rpc.mockResolvedValueOnce({ data: { order_id: 'different-order' }, error: null });
     const { close } = setup(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark delivered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as collected' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm the pickup result');
     expect(close).not.toHaveBeenCalled();
   });
@@ -108,7 +108,7 @@ describe('B2B pickup actions', () => {
     let finish!: (value: unknown) => void;
     rpc.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const { close } = setup(true);
-    const button = screen.getByRole('button', { name: 'Mark delivered' });
+    const button = screen.getByRole('button', { name: 'Mark as collected' });
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));

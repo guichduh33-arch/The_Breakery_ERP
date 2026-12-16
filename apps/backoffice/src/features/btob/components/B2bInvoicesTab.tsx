@@ -9,7 +9,8 @@ import { Download, FileText, XCircle } from 'lucide-react';
 import { Select } from '@breakery/ui';
 import { Button, EmptyState } from '@/components/BackofficeUi.js';
 import { formatCurrency, formatDate } from '@breakery/utils';
-import { useB2bInvoices, type B2bInvoiceRow } from '../hooks/useB2bInvoices.js';
+import { B2B_PENDING_STATUS, useB2bInvoices, type B2bInvoiceRow } from '../hooks/useB2bInvoices.js';
+import { useAuthStore } from '@/stores/authStore.js';
 import { useB2bCustomers } from '../hooks/useB2bCustomers.js';
 import { useDownloadB2bInvoice } from '../hooks/useDownloadB2bInvoice.js';
 import { CancelB2bOrderModal } from './CancelB2bOrderModal.js';
@@ -40,9 +41,13 @@ interface InvoiceRowProps {
 // Own useDownloadB2bInvoice per row: isPending only tracks this row's export,
 // so an in-flight PDF never disables the other rows' buttons.
 function InvoiceRow({ inv, canRecord, canCancel, onRecord, onCancel }: InvoiceRowProps): JSX.Element {
+  const isSuperAdmin = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
   const invoicePdf = useDownloadB2bInvoice();
   const settlement = settlementOf(Number(inv.outstanding), Number(inv.amount_paid));
-  const cancellable = inv.order_status === 'b2b_pending' && Number(inv.amount_paid) === 0;
+  // Retirée : annulation réservée au propriétaire (cancel v7), le bouton n'est
+  // pas proposé aux autres.
+  const cancellable = inv.order_status === B2B_PENDING_STATUS && Number(inv.amount_paid) === 0
+    && (!inv.b2b_delivered_at || isSuperAdmin);
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
       <div>
@@ -116,6 +121,8 @@ export function B2bInvoicesTab({ search, canRecord, canCancel, onRecord }: B2bIn
     return (invoices.data ?? []).filter((r) =>
       q === '' ||
       r.order_number.toLowerCase().includes(q) ||
+      // Le numéro de facture est celui que le client cite : il doit trouver la ligne.
+      (r.invoice_number ?? '').toLowerCase().includes(q) ||
       (r.b2b_company_name ?? '').toLowerCase().includes(q) ||
       (r.customer_name ?? '').toLowerCase().includes(q));
   }, [invoices.data, search]);

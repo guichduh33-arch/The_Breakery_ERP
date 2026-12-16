@@ -6,13 +6,18 @@ import B2BOrderDetailPage from '../B2BOrderDetailPage.js';
 import { deferred, financialTestAuth, installFinancialBrowser, resetFinancialSession } from '@/lib/__tests__/financialAttemptTestUtils.js';
 import { runFinancialAttempt } from '@/lib/pendingFinancialAttempts.js';
 
-const { state, rpc, generatePdf, openPdf } = vi.hoisted(() => ({
-  state: { delivered: false, paid: false, partial: false, missing: false, error: false, allowed: true,
-    exportAllowed: true, missingInvoiceNumber: false },
-  rpc: vi.fn(),
-  generatePdf: vi.fn(),
-  openPdf: vi.fn(),
-}));
+const { state, rpc, generatePdf, openPdf } = vi.hoisted(() => {
+  // Délai client lu par la fiche ; `null` = aucun délai renseigné.
+  const customer: { terms: number | null } = { terms: 30 };
+  return {
+    state: { delivered: false, paid: false, partial: false, missing: false, error: false, allowed: true,
+      exportAllowed: true, missingInvoiceNumber: false, voided: false,
+      terms: customer.terms, invoiceDate: '2026-09-10' },
+    rpc: vi.fn(),
+    generatePdf: vi.fn(),
+    openPdf: vi.fn(),
+  };
+});
 vi.mock('@/features/reports/hooks/useGeneratePdf.js', () => ({
   useGeneratePdf: () => ({ mutateAsync: generatePdf }),
 }));
@@ -23,6 +28,10 @@ vi.mock('@/features/btob/components/B2bOrderItemsPanel.js', () => ({
 // L'historique a ses propres lectures et son test (b2b-order-activity.test.ts).
 vi.mock('@/features/btob/components/B2bOrderActivity.js', () => ({
   B2bOrderActivity: ({ orderId }: { orderId: string }) => <div>Activity for {orderId}</div>,
+}));
+// Les règlements de la facture ont leur propre lecture et leur test.
+vi.mock('@/features/btob/components/B2bOrderPaymentsCard.js', () => ({
+  B2bOrderPaymentsCard: ({ orderId }: { orderId: string }) => <div>Payments for {orderId}</div>,
 }));
 vi.mock('@/features/btob/components/EditB2bOrderDialog.js', () => ({
   EditB2bOrderDialog: () => <div role="dialog">Edit B2B items</div>,
@@ -35,12 +44,21 @@ vi.mock('@/features/btob/components/RecordB2bPaymentModal.js', () => ({
 vi.mock('@/lib/supabase.js', () => ({
   supabase: {
     rpc,
-    from: () => {
+    from: (table: string) => {
       const chain = {
         select: () => chain,
         eq: () => chain,
-        maybeSingle: () => Promise.resolve({
-          data: state.missing
+        maybeSingle: () => Promise.resolve(table === 'customers'
+          ? { data: { b2b_payment_terms_days: state.terms }, error: null }
+          : table === 'orders'
+            ? { data: state.voided ? {
+                id: 'o1', order_number: 'BO-001', invoice_number: 'INV/001', customer_id: 'c1', total: 100,
+                created_at: '2026-09-10T02:00:00Z', paid_at: null, status: 'voided', pickup_date: null,
+                b2b_delivered_at: null, voided_at: '2026-09-11T02:00:00Z', void_reason: 'Duplicate order',
+                customers: { name: 'Hotel', b2b_company_name: null },
+              } : null, error: null }
+            : {
+          data: state.missing || state.voided
             ? null
             : {
                 invoice_id: 'o1',
@@ -48,7 +66,7 @@ vi.mock('@/lib/supabase.js', () => ({
                 invoice_number: state.missingInvoiceNumber ? null : 'INV/001',
                 customer_id: 'c1',
                 customer_name: 'Hotel',
-                invoice_date: '2026-09-10',
+                invoice_date: state.invoiceDate,
                 pickup_date: '2026-09-15',
                 invoice_total: 100,
                 amount_paid: state.paid ? 100 : state.partial ? 25 : 0,
@@ -93,6 +111,9 @@ describe('B2B order detail', () => {
       allowed: true,
       exportAllowed: true,
       missingInvoiceNumber: false,
+      voided: false,
+      terms: 30,
+      invoiceDate: '2026-09-10',
     });
     rpc.mockReset();
     rpc.mockResolvedValue({ data: { order_number: 'BO-001', lines: [] }, error: null });
@@ -174,18 +195,18 @@ describe('B2B order detail', () => {
       return Promise.resolve({ data: { order_id: 'o1', pickup_date: '2026-09-15', b2b_delivered_at: '2026-09-15T10:00:00Z' }, error: null });
     });
     setup();
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark delivered' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Mark delivered' }).at(-1)!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark as collected' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Mark as collected' }).at(-1)!);
     await waitFor(() => {
-      expect(screen.getByText('Delivered')).toBeInTheDocument();
+      expect(screen.getByText('Collected')).toBeInTheDocument();
     });
     expect(screen.getByText('Unpaid')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Mark delivered' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark as collected' })).not.toBeInTheDocument();
   });
   it('disables writes for a reader without permissions', async () => {
     state.allowed = false;
     setup();
-    expect(await screen.findByRole('button', { name: 'Mark delivered' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Mark as collected' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Edit order' })).toBeDisabled();
   });
@@ -270,7 +291,7 @@ describe('B2B order detail', () => {
     const money = screen.getByTestId('b2b-order-money');
     expect(within(money).getByText('Total')).toBeInTheDocument();
     expect(within(money).getByText('Paid')).toBeInTheDocument();
-    expect(within(money).getByText('Outstanding')).toBeInTheDocument();
+    expect(within(money).getByText('Remaining to pay')).toBeInTheDocument();
     for (const dd of money.querySelectorAll('dd')) expect(dd.className).toContain('font-data');
   });
   it('keeps Check pending payment available after the invoice becomes fully settled', async () => {
@@ -281,5 +302,47 @@ describe('B2B order detail', () => {
       current: () => true, send: () => Promise.reject(new Error('Lost response')) }).catch(() => undefined);
     setup(); fireEvent.click(await screen.findByRole('button', { name: 'Check pending payment' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Payment for o1');
+  });
+  // ── Lot D (2026-12-16) ────────────────────────────────────────────────────
+  it('shows the invoice number, the due date from the customer terms and the payments section', async () => {
+    setup();
+    await screen.findByRole('heading', { level: 1, name: 'B2B order BO-001' });
+    expect(screen.getByText('INV/001')).toBeInTheDocument();
+    // 2026-09-10 + 30 j ; la date est passée et rien n'est réglé : en retard.
+    expect(screen.getByTestId('b2b-order-due')).toHaveTextContent('10/10/2026');
+    expect(screen.getByTestId('b2b-order-due')).toHaveTextContent('overdue');
+    expect(screen.getByText('Payments for o1')).toBeInTheDocument();
+  });
+  it('shows no due date when the customer has no payment terms', async () => {
+    state.terms = null;
+    state.invoiceDate = new Date().toISOString();
+    setup();
+    await screen.findByRole('heading', { level: 1, name: 'B2B order BO-001' });
+    expect(screen.getByTestId('b2b-order-due')).toHaveTextContent('—');
+    expect(screen.getByTestId('b2b-order-due')).not.toHaveTextContent('overdue');
+    expect(screen.getByText('No payment terms set')).toBeInTheDocument();
+  });
+  it('hides Cancel on a collected order for a non-owner', async () => {
+    state.delivered = true;
+    setup();
+    await screen.findByRole('heading', { level: 1, name: 'B2B order BO-001' });
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument();
+  });
+  it('keeps Cancel on a collected order for the owner (SUPER_ADMIN)', async () => {
+    state.delivered = true;
+    financialTestAuth.setState({ user: { id: 'profile-a', full_name: 'Owner', role_code: 'SUPER_ADMIN', employee_code: 'A' } });
+    setup();
+    expect(await screen.findByRole('button', { name: 'Cancel order' })).toBeEnabled();
+  });
+  it('opens a cancelled order read-only, with its void reason', async () => {
+    state.voided = true;
+    setup();
+    await screen.findByRole('heading', { level: 1, name: 'B2B order BO-001' });
+    expect(screen.getByText('Voided')).toBeInTheDocument();
+    expect(screen.getByText('Duplicate order')).toBeInTheDocument();
+    for (const name of ['Record payment', 'Cancel order', 'Mark as collected', 'Edit order']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText('Payments for o1')).not.toBeInTheDocument();
   });
 });

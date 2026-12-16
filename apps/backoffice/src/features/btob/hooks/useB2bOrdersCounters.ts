@@ -38,12 +38,19 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
-import { B2B_INVOICES_QUERY_KEY } from './useB2bInvoices.js';
+import { B2B_INVOICES_QUERY_KEY, B2B_ORDER_TYPE, B2B_VOIDED_STATUS } from './useB2bInvoices.js';
 
 export interface B2bOrdersCounters {
   total:  number;
   unpaid: number;
+  /** Réglées en partie : prédicat du filtre `partial` (reste dû ET déjà payé). */
+  partial: number;
   paid:   number;
+  /**
+   * Commandes annulées — lues dans `orders`, la vue les exclut. Hors de
+   * `total` : « All orders » compte les commandes vivantes.
+   */
+  voided: number;
   /** `null` = la RPC d'encours n'a pas répondu ; la tuile rend un tiret. */
   outstandingAr: number | null;
 }
@@ -60,7 +67,7 @@ export function useB2bOrdersCounters() {
     queryKey: [...B2B_INVOICES_QUERY_KEY, 'orders-counters'],
     staleTime: 15_000,
     queryFn: async () => {
-      const [allRes, unpaidRes, paidRes] = await Promise.all([
+      const [allRes, unpaidRes, paidRes, partialRes, voidedRes] = await Promise.all([
         supabase.from('view_b2b_invoices').select('invoice_id', { count: 'exact', head: true }),
         // Prédicat IDENTIQUE à celui de `useB2bOrdersList` pour `payment=unpaid`.
         supabase.from('view_b2b_invoices').select('invoice_id', { count: 'exact', head: true })
@@ -68,10 +75,18 @@ export function useB2bOrdersCounters() {
         // Prédicat IDENTIQUE à celui de `useB2bOrdersList` pour `payment=paid`.
         supabase.from('view_b2b_invoices').select('invoice_id', { count: 'exact', head: true })
           .lte('outstanding', 0),
+        // Prédicat IDENTIQUE à celui de `useB2bOrdersList` pour `payment=partial`.
+        supabase.from('view_b2b_invoices').select('invoice_id', { count: 'exact', head: true })
+          .gt('outstanding', 0).gt('amount_paid', 0),
+        // Prédicat IDENTIQUE à celui de `useB2bOrdersList` pour `payment=voided`.
+        supabase.from('orders').select('id', { count: 'exact', head: true })
+          .eq('order_type', B2B_ORDER_TYPE).eq('status', B2B_VOIDED_STATUS),
       ]);
       if (allRes.error)    throw allRes.error;
       if (unpaidRes.error) throw unpaidRes.error;
       if (paidRes.error)   throw paidRes.error;
+      if (partialRes.error) throw partialRes.error;
+      if (voidedRes.error) throw voidedRes.error;
 
       const total  = allRes.count ?? 0;
       const unpaid = unpaidRes.count ?? 0;
@@ -86,7 +101,9 @@ export function useB2bOrdersCounters() {
       return {
         total,
         unpaid,
+        partial: partialRes.count ?? 0,
         paid,
+        voided: voidedRes.count ?? 0,
         outstandingAr: rpcErr ? null : readOutstanding(rpcRaw),
       };
     },

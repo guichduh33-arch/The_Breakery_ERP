@@ -9,6 +9,7 @@ import { toLocalDayStartUTC } from '@breakery/domain';
 import { formatCurrency, formatDateLong, formatDateMediumWita } from '@breakery/utils';
 import { b2bPaymentMethodLabel } from '../b2bPaymentMethods.js';
 import { B2B_STATEMENT_CAP, type B2bStatement, type StatementPeriod } from '../hooks/useB2bStatement.js';
+import { B2bStatementLedgerTable } from './B2bStatementLedgerTable.js';
 
 export interface B2bStatementPrintViewProps {
   statement: B2bStatement;
@@ -63,6 +64,14 @@ export function B2bStatementPrintView({ statement, period, printedAt }: B2bState
         </div>
       </header>
 
+      <B2bStatementLedgerTable
+        opening={statement.openingBalance}
+        closing={statement.closingBalance}
+        ledger={statement.ledger}
+        openingLabel={`Opening balance on ${day(period.from)}`}
+        closingLabel={`Closing balance on ${day(period.to)}`}
+      />
+
       <section className="mb-6">
         <h2 className="font-semibold text-base mb-1">Orders in period</h2>
         <div className="overflow-x-auto">
@@ -73,7 +82,7 @@ export function B2bStatementPrintView({ statement, period, printedAt }: B2bState
                 <th scope="col" className="text-left py-1">Date</th>
                 <th scope="col" className="text-left py-1">Order #</th>
                 <th scope="col" className="text-left py-1">Invoice #</th>
-                <th scope="col" className="text-left py-1">Delivered</th>
+                <th scope="col" className="text-left py-1">Collected</th>
                 <th scope="col" className="text-right py-1">Total</th>
                 <th scope="col" className="text-right py-1">Paid</th>
                 <th scope="col" className="text-right py-1">Outstanding</th>
@@ -88,7 +97,7 @@ export function B2bStatementPrintView({ statement, period, printedAt }: B2bState
                   <td className="py-1">{o.order_number}</td>
                   <td className="py-1">{o.invoice_number ?? '—'}</td>
                   <td className="py-1 whitespace-nowrap">
-                    {o.b2b_delivered_at !== null ? formatDateMediumWita(o.b2b_delivered_at) : 'Not delivered'}
+                    {o.b2b_delivered_at !== null ? formatDateMediumWita(o.b2b_delivered_at) : 'Not collected'}
                   </td>
                   <td className="py-1 text-right tabular-nums">{formatCurrency(o.invoice_total)}</td>
                   <td className="py-1 text-right tabular-nums">{formatCurrency(o.amount_paid)}</td>
@@ -150,10 +159,18 @@ export function B2bStatementPrintView({ statement, period, printedAt }: B2bState
       <section className="border-t pt-3 text-sm" aria-label="Summary">
         <h2 className="font-semibold text-base mb-2">Summary</h2>
         <dl className="ml-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+          <dt>Opening balance</dt>
+          <dd className="text-right tabular-nums" data-testid="statement-summary-opening">
+            {statement.openingBalance === null ? 'Unavailable (incomplete)' : formatCurrency(statement.openingBalance)}
+          </dd>
           <dt>Ordered this period</dt>
           <dd className="text-right tabular-nums" data-testid="statement-summary-ordered">{formatCurrency(t.total)}</dd>
           <dt>Paid this period</dt>
           <dd className="text-right tabular-nums" data-testid="statement-summary-paid">{formatCurrency(statement.paymentsTotal)}</dd>
+          <dt>Closing balance</dt>
+          <dd className="text-right tabular-nums" data-testid="statement-summary-closing">
+            {statement.closingBalance === null ? 'Unavailable (incomplete)' : formatCurrency(statement.closingBalance)}
+          </dd>
           <dt className="font-semibold border-t pt-1">Balance due as of {printed}</dt>
           <dd className="text-right font-semibold tabular-nums border-t pt-1" data-testid="statement-summary-balance">
             {/* Plafond dépassé : aucun chiffre partiel déguisé en solde. */}

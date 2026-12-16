@@ -14,10 +14,8 @@
 
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { Printer, XCircle } from 'lucide-react';
 import { formatCurrency, formatDate, formatDateTimeShortWita } from '@breakery/utils';
-import { supabase } from '@/lib/supabase.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { Button, Card } from '@/components/BackofficeUi.js';
 import { PageHeader } from '@/components/PageHeader.js';
@@ -32,11 +30,11 @@ import { B2bPickupDialog } from '@/features/btob/components/B2bPickupDialog.js';
 import { CancelB2bOrderModal } from '@/features/btob/components/CancelB2bOrderModal.js';
 import { EditB2bOrderDialog } from '@/features/btob/components/EditB2bOrderDialog.js';
 import { RecordB2bPaymentModal } from '@/features/btob/components/RecordB2bPaymentModal.js';
+import { B2bOrderPaymentsCard } from '@/features/btob/components/B2bOrderPaymentsCard.js';
 import { useDownloadB2bInvoice } from '@/features/btob/hooks/useDownloadB2bInvoice.js';
-import {
-  B2B_INVOICES_QUERY_KEY,
-  type B2bInvoiceRow,
-} from '@/features/btob/hooks/useB2bInvoices.js';
+import { useB2bOrderDetail } from '@/features/btob/hooks/useB2bOrderDetail.js';
+import { B2B_PENDING_STATUS, B2B_VOIDED_STATUS } from '@/features/btob/hooks/useB2bInvoices.js';
+import { b2bDisplayDueDate, isB2bInvoiceOverdue } from '@/features/btob/b2bOverdue.js';
 
 const SECTION_LABEL = 'font-body text-lg font-medium tracking-tight text-text-primary';
 
@@ -52,6 +50,9 @@ export default function B2BOrderDetailPage(): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const canCancel = useAuthStore((s) => s.hasPermission('b2b.order.cancel'));
+  // Une commande retirée ne s'annule que par le propriétaire (cancel v7 :
+  // `delivered_b2b_cancel_super_admin_only`) : le bouton n'est pas proposé aux autres.
+  const isSuperAdmin = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
   const [cancelOpen, setCancelOpen] = useState(false);
   const canPickup = useAuthStore(
     (s) => s.hasPermission('b2b.read') && s.hasPermission('b2b.order.create'),
@@ -64,23 +65,12 @@ export default function B2BOrderDetailPage(): JSX.Element {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const invoiceIds = useMemo(() => (orderId ? [orderId] : []), [orderId]);
-  const query = useQuery({
-    queryKey: [...B2B_INVOICES_QUERY_KEY, 'detail', orderId],
-    enabled: Boolean(orderId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('view_b2b_invoices')
-        .select('*')
-        .eq('invoice_id', orderId!)
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      return data as B2bInvoiceRow | null;
-    },
-  });
-  const order = query.data;
+  const query = useB2bOrderDetail(orderId);
+  const order = query.data?.order;
+  const termsDays = query.data?.termsDays ?? null;
   const pendingPayment = useHasPendingFinancial('payment', order?.customer_id ?? '');
   const pendingEdit = useHasPendingFinancial('b2bEdit', orderId ?? '');
-  const editable = order?.order_status === 'b2b_pending' && !order.b2b_delivered_at
+  const editable = order?.order_status === B2B_PENDING_STATUS && !order.b2b_delivered_at
     && !order.paid_at && Number(order.amount_paid) === 0;
 
   const listUrl = `/backoffice/b2b/orders${location.search}`;
@@ -141,10 +131,15 @@ export default function B2BOrderDetailPage(): JSX.Element {
     );
   }
 
-  const showPayment = Number(order.outstanding) > 0 || (canPay && pendingPayment);
+  const voided = order.order_status === B2B_VOIDED_STATUS;
+  const showPayment = !voided && (Number(order.outstanding) > 0 || (canPay && pendingPayment));
   // Même règle que la ligne de la liste des factures : en attente et rien
   // d'alloué. Le serveur reste juge (`order_has_payments`, période close…).
-  const cancellable = order.order_status === 'b2b_pending' && Number(order.amount_paid) === 0;
+  // Retirée : réservée au propriétaire, le bouton disparaît pour les autres.
+  const cancellable = order.order_status === B2B_PENDING_STATUS && Number(order.amount_paid) === 0
+    && (!order.b2b_delivered_at || isSuperAdmin);
+  const dueDate = voided ? null : b2bDisplayDueDate(order.invoice_date, termsDays);
+  const overdue = !voided && isB2bInvoiceOverdue(order, termsDays);
 
   return (
     <div className="flex flex-col gap-[13px]">
@@ -180,7 +175,7 @@ export default function B2BOrderDetailPage(): JSX.Element {
               <Printer className={TOOLBAR_ICON} aria-hidden />
               {invoicePdf.isPending ? 'Preparing PDF…' : 'Print PDF'}
             </button>
-            {!order.b2b_delivered_at && (
+            {!order.b2b_delivered_at && !voided && (
               <>
                 <button
                   type="button"
@@ -200,7 +195,7 @@ export default function B2BOrderDetailPage(): JSX.Element {
                     setPickup('deliver');
                   }}
                 >
-                  Mark delivered
+                  Mark as collected
                 </button>
               </>
             )}
@@ -257,10 +252,26 @@ export default function B2BOrderDetailPage(): JSX.Element {
                   </Link>
                 )}
               </MetaPair>
+              <MetaPair label="Invoice no." mono>{order.invoice_number ?? '—'}</MetaPair>
               <MetaPair label="Created" mono>{instant(order.invoice_date)}</MetaPair>
+              <MetaPair label="Due date" mono>
+                <span data-testid="b2b-order-due" className={overdue ? 'text-danger' : undefined}>
+                  {dueDate === null ? '—' : day(dueDate)}
+                  {overdue && ' · overdue'}
+                </span>
+                {!voided && termsDays === null && (
+                  <span className="ml-2 font-body text-xs text-text-muted">No payment terms set</span>
+                )}
+              </MetaPair>
               <MetaPair label="Pickup date" mono>{day(order.pickup_date)}</MetaPair>
               <MetaPair label="Collected" mono>{instant(order.b2b_delivered_at)}</MetaPair>
               <MetaPair label="Paid on" mono>{instant(order.paid_at)}</MetaPair>
+              {voided && (
+                <>
+                  <MetaPair label="Voided on" mono>{instant(order.voided_at)}</MetaPair>
+                  <MetaPair label="Void reason">{order.void_reason ?? '—'}</MetaPair>
+                </>
+              )}
             </dl>
           </Card>
 
@@ -278,7 +289,7 @@ export default function B2BOrderDetailPage(): JSX.Element {
                 </Button>
               )}
             </div>
-            {!editable && !pendingEdit && (
+            {!editable && !pendingEdit && !voided && (
               <p className="mb-3 text-sm text-text-muted">
                 Order items can only be edited before collection and any payment.
               </p>
@@ -288,6 +299,8 @@ export default function B2BOrderDetailPage(): JSX.Element {
               orderTotal={Number(order.invoice_total)}
             />
           </Card>
+
+          {!voided && <B2bOrderPaymentsCard orderId={order.invoice_id} />}
 
           <B2bOrderActivity orderId={order.invoice_id} />
         </div>
@@ -299,7 +312,7 @@ export default function B2BOrderDetailPage(): JSX.Element {
             <MoneyRow label="Total" value={formatCurrency(order.invoice_total)} />
             <MoneyRow label="Paid" value={formatCurrency(order.amount_paid)} />
             <div className="flex items-baseline justify-between gap-3 border-t border-border-subtle pt-2">
-              <dt className="text-sm font-semibold text-text-primary">Outstanding</dt>
+              <dt className="text-sm font-semibold text-text-primary">Remaining to pay</dt>
               <dd className="whitespace-nowrap font-data text-[23px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-text-primary">
                 {formatCurrency(order.outstanding)}
               </dd>

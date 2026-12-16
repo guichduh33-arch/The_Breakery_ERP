@@ -13,6 +13,8 @@ export interface B2bCustomerOption {
   b2b_company_name:    string | null;
   b2b_credit_limit:    number | null;
   b2b_current_balance: number;
+  /** Délai de paiement du client (jours) — sert à l'échéance et au retard. */
+  b2b_payment_terms_days?: number | null;
 }
 
 export const B2B_CUSTOMERS_QUERY_KEY = ['b2b-customers'] as const;
@@ -24,13 +26,13 @@ export function useB2bCustomers() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('customers')
-        .select('id, name, b2b_company_name, b2b_credit_limit, b2b_current_balance')
+        .select('id, name, b2b_company_name, b2b_credit_limit, b2b_current_balance, b2b_payment_terms_days')
         .is('deleted_at', null)
         .eq('customer_type', 'b2b')
         .order('b2b_company_name', { ascending: true, nullsFirst: false })
         .limit(500);
       if (error) throw error;
-      return (data ?? []) as unknown as B2bCustomerOption[];
+      return data ?? [];
     },
   });
 }

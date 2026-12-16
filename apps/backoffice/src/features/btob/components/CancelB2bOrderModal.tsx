@@ -26,7 +26,7 @@ const ERROR_COPY: Record<string, string> = {
   order_has_payments:    'This invoice already has a payment allocated — handle the payment first.',
   order_has_adjustments: 'A balance write-down already covers part of this invoice, so it can no longer be cancelled.',
   order_not_cancellable: 'Only unpaid b2b_pending invoices can be cancelled.',
-  delivered_owner_only:  'This order was already delivered or collected. Only the business owner can cancel it.',
+  delivered_owner_only:  'This order was already collected. Only the business owner can cancel it.',
   reason_required:       'Enter a reason of at least 10 characters, including letters.',
   pin_required:          'Enter your 6-digit manager PIN.',
   invalid_pin:           'Incorrect PIN. Please try again.',

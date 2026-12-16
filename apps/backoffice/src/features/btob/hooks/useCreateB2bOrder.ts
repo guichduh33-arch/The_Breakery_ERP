@@ -15,6 +15,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
 import { B2B_DASHBOARD_QUERY_KEY } from './useB2bDashboard.js';
+import { B2B_CUSTOMERS_QUERY_KEY } from './useB2bCustomers.js';
 
 export type CreateB2bOrderErrorCode =
   | 'not_authenticated'
@@ -29,6 +30,7 @@ export type CreateB2bOrderErrorCode =
   | 'invalid_total'
   | 'credit_limit_exceeded'
   | 'fiscal_period_closed'
+  | 'idempotency_key_reused'
   | 'unknown';
 
 // Mirrors the validate_b2b_credit_limit_v2 jsonb payload exactly
@@ -77,6 +79,7 @@ export interface CreateB2bOrderResult {
 }
 
 export function classify(message: string): CreateB2bOrderErrorCode {
+  if (message.includes('idempotency_key_reused')) return 'idempotency_key_reused';
   if (message.includes('credit_limit_exceeded'))   return 'credit_limit_exceeded';
   if (message.includes('insufficient_stock'))      return 'insufficient_stock';
   if (message.includes('product_not_found'))       return 'product_not_found';
@@ -146,6 +149,9 @@ export function useCreateB2bOrder() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: B2B_DASHBOARD_QUERY_KEY }),
         qc.invalidateQueries({ queryKey: ['customers'] }),
+        // Le sélecteur B2B affiche l'encours et le plafond : une commande les change.
+        qc.invalidateQueries({ queryKey: B2B_CUSTOMERS_QUERY_KEY }),
+        qc.invalidateQueries({ queryKey: ['customer-detail'] }),
         qc.invalidateQueries({ queryKey: ['b2b-invoices'] }),
       ]);
     },

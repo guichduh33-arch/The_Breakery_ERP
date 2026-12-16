@@ -9,7 +9,7 @@ const { rpc, select, product, toastWarning, abortSignals } = vi.hoisted(() => ({
   product: { id: 'mini', sku: 'MINI', name: 'Mini Chocolatine', price: 5000, current_stock: 0, track_inventory: false, deduct_stock: true, unit: 'pcs' },
 }));
 vi.mock('sonner', () => ({ toast: { warning: toastWarning } }));
-vi.mock('../hooks/useB2bCustomers.js', () => ({ useB2bCustomers: () => ({ data: [
+vi.mock('../hooks/useB2bCustomers.js', () => ({ B2B_CUSTOMERS_QUERY_KEY: ['b2b-customers'], useB2bCustomers: () => ({ data: [
   { id: 'customer', name: 'Hotel', b2b_company_name: 'Hotel', b2b_current_balance: 0, b2b_credit_limit: null },
 ], isLoading: false }) }));
 // Le prix est lu au serveur (useB2bLinePrices, testé à part) : ici il est servi tel quel.
