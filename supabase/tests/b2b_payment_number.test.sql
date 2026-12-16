@@ -48,7 +48,7 @@ BEGIN
     RAISE EXCEPTION 'Seed user EMP000 not found';
   END IF;
   PERFORM set_config('request.jwt.claim.sub', v_admin_uid::text, true);
-  PERFORM create_b2b_order_v11(
+  PERFORM create_b2b_order_v12(
     p_customer_id => 'b2b90001-0000-0000-0000-000000000001',
     p_items       => jsonb_build_array(jsonb_build_object(
       'product_id', 'b2b90002-0000-0000-0000-000000000001',
@@ -67,10 +67,11 @@ CREATE TEMP TABLE seq_origin AS
 -- ===========================================================================
 SELECT setval('b2b_payment_seq', 41, true);
 SELECT matches(
-  (SELECT record_b2b_payment_v7(
+  (SELECT record_b2b_payment_v8(
             p_customer_id => 'b2b90001-0000-0000-0000-000000000001',
             p_amount      => 10000,
-            p_method      => 'transfer'::payment_method)->>'payment_number'),
+            p_method      => 'transfer'::payment_method,
+            p_reference   => 'TRF-NUMBER')->>'payment_number'),
   '^BP-[0-9]{4}-[0-9]{4}$',
   'T1: small sequence value is still zero-padded to 4 digits (BP-YYYY-0042)');
 
@@ -81,16 +82,18 @@ CREATE TEMP TABLE big_numbers (payment_id uuid, payment_number text);
 SELECT setval('b2b_payment_seq', 9999, true);
 INSERT INTO big_numbers
   SELECT (r->>'payment_id')::uuid, r->>'payment_number'
-    FROM (SELECT record_b2b_payment_v7(
+    FROM (SELECT record_b2b_payment_v8(
             p_customer_id => 'b2b90001-0000-0000-0000-000000000001',
             p_amount      => 10000,
-            p_method      => 'transfer'::payment_method) AS r) s;
+            p_method      => 'transfer'::payment_method,
+            p_reference   => 'TRF-NUMBER') AS r) s;
 INSERT INTO big_numbers
   SELECT (r->>'payment_id')::uuid, r->>'payment_number'
-    FROM (SELECT record_b2b_payment_v7(
+    FROM (SELECT record_b2b_payment_v8(
             p_customer_id => 'b2b90001-0000-0000-0000-000000000001',
             p_amount      => 10000,
-            p_method      => 'transfer'::payment_method) AS r) s;
+            p_method      => 'transfer'::payment_method,
+            p_reference   => 'TRF-NUMBER') AS r) s;
 
 SELECT ok(
   (SELECT count(DISTINCT payment_number) = 2

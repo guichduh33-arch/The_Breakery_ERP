@@ -103,7 +103,7 @@ CREATE OR REPLACE FUNCTION pg_temp.mk_invoice(p_cust UUID, p_qty NUMERIC, p_pric
 RETURNS UUID LANGUAGE plpgsql AS $$
 DECLARE v_res JSONB; v_id UUID;
 BEGIN
-  v_res := create_b2b_order_v11(
+  v_res := create_b2b_order_v12(
     p_customer_id => p_cust,
     p_items => jsonb_build_array(jsonb_build_object(
       'product_id','b2b52002-0000-0000-0000-000000000001','quantity',p_qty,'unit_price',p_price)));
@@ -134,7 +134,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   v_inv1 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000001',2,50000,'2026-06-01'::timestamptz);
   v_inv2 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000001',2,50000,'2026-06-10'::timestamptz);
-  v_res := record_b2b_payment_v7(
+  v_res := record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000001', p_amount=>100000, p_method=>'cash'::payment_method);
   SELECT outstanding, paid_at, order_status INTO v_inv1_out, v_inv1_paid, v_inv1_status
     FROM view_b2b_invoices WHERE invoice_id = v_inv1;
@@ -161,7 +161,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   v_inv1 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000002',2,50000,'2026-06-01'::timestamptz);
   v_inv2 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000002',1,50000,'2026-06-10'::timestamptz);
-  PERFORM record_b2b_payment_v7(
+  PERFORM record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000002', p_amount=>150000, p_method=>'cash'::payment_method);
   PERFORM set_config('breakery.t3', CASE WHEN
     (SELECT status FROM orders WHERE id=v_inv1)='paid'
@@ -182,7 +182,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   v_inv1 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000003',2,50000,'2026-06-01'::timestamptz);
   v_inv2 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000003',2,50000,'2026-06-10'::timestamptz);
-  PERFORM record_b2b_payment_v7(
+  PERFORM record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000003', p_amount=>100000, p_method=>'cash'::payment_method,
     p_invoice_ids=>ARRAY[v_inv2]);
   PERFORM set_config('breakery.t4', CASE WHEN
@@ -204,7 +204,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   v_inv1 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000004',2,50000,'2026-06-01'::timestamptz);
   v_inv2 := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000004',2,50000,'2026-06-10'::timestamptz);
-  PERFORM record_b2b_payment_v7(
+  PERFORM record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000004', p_amount=>150000, p_method=>'cash'::payment_method,
     p_invoice_ids=>ARRAY[v_inv2]);
   PERFORM set_config('breakery.t5', CASE WHEN
@@ -224,7 +224,7 @@ DECLARE v_admin UUID := current_setting('breakery.admin_uid')::uuid; v_inv UUID;
 BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   v_inv := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000005',2,50000,'2026-06-05'::timestamptz);
-  PERFORM record_b2b_payment_v7(
+  PERFORM record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000005', p_amount=>40000, p_method=>'cash'::payment_method);
   PERFORM set_config('breakery.t6', CASE WHEN
     (SELECT outstanding FROM view_b2b_invoices WHERE invoice_id=v_inv)=60000
@@ -265,7 +265,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   SELECT current_stock INTO v_stock_before FROM products WHERE id='b2b52002-0000-0000-0000-000000000001';
   v_inv := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000006',3,50000,'2026-06-07'::timestamptz);
-  v_res := cancel_b2b_order_v6(v_inv, 'erroneous invoice');
+  UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); v_res := cancel_b2b_order_v7(v_inv,'erroneous invoice','112233');
   SELECT current_stock INTO v_stock_after FROM products WHERE id='b2b52002-0000-0000-0000-000000000001';
   SELECT total_debit, total_credit INTO v_je_debit, v_je_credit
     FROM journal_entries WHERE reference_type='b2b_order_cancel' AND reference_id=v_inv;
@@ -288,14 +288,15 @@ DECLARE v_admin UUID := current_setting('breakery.admin_uid')::uuid; v_inv UUID;
 BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   v_inv := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000007',2,50000,'2026-06-08'::timestamptz);
-  PERFORM record_b2b_payment_v7(
+  PERFORM record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000007', p_amount=>50000, p_method=>'cash'::payment_method);
   PERFORM set_config('breakery.t9_inv', v_inv::text, false);
 END $t9_setup$;
+UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid();
 SELECT throws_ok(
-  format($$ SELECT cancel_b2b_order_v6(%L, 'try cancel allocated') $$, current_setting('breakery.t9_inv')),
+  format($$ SELECT cancel_b2b_order_v7(%L,'try cancel allocated','112233') $$, current_setting('breakery.t9_inv')),
   'P0011', NULL,
-  'T9: cancel_b2b_order_v6 on an allocated invoice raises P0011 (order_has_payments)');
+  'T9: cancel_b2b_order_v7 on an allocated invoice raises P0011 (order_has_payments)');
 
 -- ===========================================================================
 -- T10 — create_b2b_order over credit limit (TOCTOU gate fires)
@@ -307,7 +308,7 @@ BEGIN
   UPDATE customers SET b2b_current_balance=0 WHERE id='b2b52001-0000-0000-0000-000000000008';
 END $t10_setup$;
 SELECT throws_ok(
-  $$ SELECT create_b2b_order_v11(
+  $$ SELECT create_b2b_order_v12(
        p_customer_id=>'b2b52001-0000-0000-0000-000000000008',
        p_items=>jsonb_build_array(jsonb_build_object(
          'product_id','b2b52002-0000-0000-0000-000000000001','quantity',12,'unit_price',50000))) $$,
@@ -325,7 +326,7 @@ BEGIN
   v_inv := pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000009',2,50000,'2026-06-09'::timestamptz);
   SELECT has_drift, derived_balance INTO v_drift1, v_derived1
     FROM reconcile_b2b_balance_v1('b2b52001-0000-0000-0000-000000000009');
-  PERFORM record_b2b_payment_v7(
+  PERFORM record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000009', p_amount=>100000, p_method=>'cash'::payment_method);
   SELECT has_drift, derived_balance INTO v_drift2, v_derived2
     FROM reconcile_b2b_balance_v1('b2b52001-0000-0000-0000-000000000009');
@@ -345,7 +346,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_cashier);
 END $t12_setup$;
 SELECT throws_ok(
-  $$ SELECT record_b2b_payment_v7(
+  $$ SELECT record_b2b_payment_v8(
        p_customer_id=>'b2b52001-0000-0000-0000-000000000010', p_amount=>1000, p_method=>'cash'::payment_method) $$,
   'P0003', NULL,
   'T12: CASHIER lacking b2b.payment.record raises P0003 permission_denied');
@@ -360,10 +361,10 @@ DECLARE v_admin UUID := current_setting('breakery.admin_uid')::uuid;
 BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   PERFORM pg_temp.mk_invoice('b2b52001-0000-0000-0000-000000000010',2,50000,'2026-06-11'::timestamptz);
-  v_r1 := record_b2b_payment_v7(
+  v_r1 := record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000010', p_amount=>30000, p_method=>'cash'::payment_method,
     p_idempotency_key=>v_key);
-  v_r2 := record_b2b_payment_v7(
+  v_r2 := record_b2b_payment_v8(
     p_customer_id=>'b2b52001-0000-0000-0000-000000000010', p_amount=>30000, p_method=>'cash'::payment_method,
     p_idempotency_key=>v_key);
   SELECT COUNT(*) INTO v_pay_count FROM b2b_payments WHERE idempotency_key=v_key;
@@ -386,7 +387,7 @@ DECLARE v_caught BOOLEAN := FALSE;
 BEGIN
   BEGIN
     SET LOCAL ROLE anon;
-    PERFORM record_b2b_payment_v7(
+    PERFORM record_b2b_payment_v8(
       p_customer_id=>'b2b52001-0000-0000-0000-000000000010', p_amount=>1, p_method=>'cash'::payment_method);
   EXCEPTION WHEN insufficient_privilege THEN v_caught := TRUE;
   END;
@@ -394,7 +395,7 @@ BEGIN
   PERFORM set_config('breakery.t14', CASE WHEN v_caught THEN 'true' ELSE 'false' END, false);
 END $t14$;
 SELECT ok(current_setting('breakery.t14')::boolean,
-  'T14: anon EXECUTE record_b2b_payment_v7 → insufficient_privilege');
+  'T14: anon EXECUTE record_b2b_payment_v8 → insufficient_privilege');
 
 -- ===========================================================================
 -- T18 — S1-06 : le règlement B2B lit la table moyen-vers-compte de la vente
@@ -412,7 +413,8 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   FOREACH v_method IN ARRAY ARRAY['qris','card','transfer','cash']::payment_method[] LOOP
     PERFORM pg_temp.mk_invoice(v_cust,2,50000,now());
-    v_res := record_b2b_payment_v7(p_customer_id=>v_cust, p_amount=>100000, p_method=>v_method);
+    v_res := record_b2b_payment_v8(p_customer_id=>v_cust, p_amount=>100000, p_method=>v_method,
+      p_reference=>CASE WHEN v_method = 'cash' THEN NULL ELSE 'REF-' || v_method::text END);
     SELECT a.code INTO v_got
       FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id
      WHERE l.journal_entry_id = (v_res->>'je_id')::uuid AND l.debit > 0;

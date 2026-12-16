@@ -166,7 +166,7 @@ BEGIN
    FOR UPDATE;
   v_balance_before := COALESCE(v_balance_before, 0);
 
-  v_credit_check := validate_b2b_credit_limit_v1(p_customer_id, v_items_total);
+  v_credit_check := validate_b2b_credit_limit_v2(p_customer_id, v_items_total);
   IF (v_credit_check->>'allowed')::boolean = FALSE THEN
     RAISE EXCEPTION 'credit_limit_exceeded: %', v_credit_check::text
       USING ERRCODE = 'P0011',

@@ -9,14 +9,14 @@
 --   T5  : record_b2b_payment_v1 idempotency replay (même UUID)
 --   T6  : record_b2b_payment_v1 overpayment → RAISE P0011
 --   T7  : record_b2b_payment_v1 non-b2b customer → RAISE P0001
---   T8  : adjust_b2b_balance_v4 happy path positive delta (JE + manager PIN, S50 V2a-i)
---   T9  : adjust_b2b_balance_v4 happy path negative delta
---   T10 : adjust_b2b_balance_v4 underflow → RAISE P0011
+--   T8  : adjust_b2b_balance_v5 happy path positive delta (JE + manager PIN, S50 V2a-i)
+--   T9  : adjust_b2b_balance_v5 happy path negative delta
+--   T10 : adjust_b2b_balance_v5 underflow → RAISE P0011
 --   T11 : create_b2b_order_v1 happy path → AR augmenté + JE, stock inchangé
 --   T12 : create_b2b_order_v1 credit limit exceeded → RAISE P0011
 --   T13 : create_b2b_order_v1 idempotency replay
 --   T14 : REVOKE UPDATE customers.b2b_current_balance pour authenticated
---   T15 : validate_b2b_credit_limit_v1 câblé dans create_b2b_order_v1
+--   T15 : validate_b2b_credit_limit_v2 câblé dans create_b2b_order_v1
 --
 -- Run via MCP execute_sql wrap BEGIN/ROLLBACK ; pgtap extension est pré-créée
 -- sur V3 dev.
@@ -64,7 +64,7 @@ BEGIN
     RAISE EXCEPTION 'Seed user EMP000 not found';
   END IF;
   PERFORM set_config('breakery.admin_uid', v_admin_uid::text, false);
-  -- S50 V2a-i : PIN manager connu pour adjust_b2b_balance_v4 (transaction-local, ROLLBACK).
+  -- S50 V2a-i : PIN manager connu pour adjust_b2b_balance_v5 (transaction-local, ROLLBACK).
   UPDATE user_profiles SET pin_hash = hash_pin('112233'), locked_until = NULL, failed_login_attempts = 0
    WHERE employee_code = 'EMP000';
 END $bootstrap$;
@@ -113,7 +113,7 @@ BEGIN
   -- cache seul, reliquat jeté).
   UPDATE customers SET b2b_current_balance = 0
    WHERE id = 'b2bf0001-0000-0000-0000-000000000003';
-  PERFORM create_b2b_order_v11(
+  PERFORM create_b2b_order_v12(
     p_customer_id => 'b2bf0001-0000-0000-0000-000000000003',
     p_items       => jsonb_build_array(jsonb_build_object(
       'product_id', 'b2bf0002-0000-0000-0000-000000000001',
@@ -121,7 +121,7 @@ BEGIN
       'unit_price', 50000
     ))
   );
-  v_result := record_b2b_payment_v7(
+  v_result := record_b2b_payment_v8(
     p_customer_id => 'b2bf0001-0000-0000-0000-000000000003',
     p_amount      => 50000,
     p_method      => 'cash'::payment_method
@@ -156,13 +156,13 @@ BEGIN
    WHERE id = 'b2bf0001-0000-0000-0000-000000000003';
   SELECT COUNT(*) INTO v_count_before FROM b2b_payments
     WHERE idempotency_key = v_key;
-  v_r1 := record_b2b_payment_v7(
+  v_r1 := record_b2b_payment_v8(
     p_customer_id    => 'b2bf0001-0000-0000-0000-000000000003',
     p_amount         => 10000,
     p_method         => 'cash'::payment_method,
     p_idempotency_key => v_key
   );
-  v_r2 := record_b2b_payment_v7(
+  v_r2 := record_b2b_payment_v8(
     p_customer_id    => 'b2bf0001-0000-0000-0000-000000000003',
     p_amount         => 10000,
     p_method         => 'cash'::payment_method,
@@ -192,7 +192,7 @@ BEGIN
    WHERE id = 'b2bf0001-0000-0000-0000-000000000004';
 END $t6_setup$;
 SELECT throws_ok(
-  $$ SELECT record_b2b_payment_v7(
+  $$ SELECT record_b2b_payment_v8(
        p_customer_id => 'b2bf0001-0000-0000-0000-000000000004',
        p_amount      => 200000,
        p_method      => 'cash'::payment_method
@@ -210,7 +210,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
 END $t7_setup$;
 SELECT throws_ok(
-  $$ SELECT record_b2b_payment_v7(
+  $$ SELECT record_b2b_payment_v8(
        p_customer_id => 'b2bf0001-0000-0000-0000-000000000001',
        p_amount      => 1000,
        p_method      => 'cash'::payment_method
@@ -231,7 +231,7 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   UPDATE customers SET b2b_current_balance = 100000
    WHERE id = 'b2bf0001-0000-0000-0000-000000000002';
-  v_result := adjust_b2b_balance_v4(
+  v_result := adjust_b2b_balance_v5(
     p_customer_id => 'b2bf0001-0000-0000-0000-000000000002',
     p_delta       => 50000,
     p_reason      => 'T8 admin adjustment',
@@ -263,8 +263,12 @@ BEGIN
 
   UPDATE customers SET b2b_current_balance = 100000
    WHERE id = 'b2bf0001-0000-0000-0000-000000000002';
+  -- v5 : une baisse s'impute sur une facture ouverte ; facture de 30K soldée en entier.
+  INSERT INTO orders(id, order_number, order_type, status, customer_id, subtotal, tax_amount, total)
+    VALUES (gen_random_uuid(), 'B2BF-T9-' || left(gen_random_uuid()::text, 8), 'b2b', 'b2b_pending',
+            'b2bf0001-0000-0000-0000-000000000002', 30000, 0, 30000);
 
-  v_result := adjust_b2b_balance_v4(
+  v_result := adjust_b2b_balance_v5(
     p_customer_id => 'b2bf0001-0000-0000-0000-000000000002',
     p_delta       => -30000,
     p_reason      => 'T9 admin credit',
@@ -296,7 +300,7 @@ BEGIN
 END $t10_setup$;
 
 SELECT throws_ok(
-  $$ SELECT adjust_b2b_balance_v4(
+  $$ SELECT adjust_b2b_balance_v5(
        p_customer_id => 'b2bf0001-0000-0000-0000-000000000002',
        p_delta       => -100000,
        p_reason      => 'T10 underflow test',
@@ -304,7 +308,7 @@ SELECT throws_ok(
      ) $$,
   'P0011',
   NULL,
-  'T10: adjust_b2b_balance_v4 underflow raises P0011 balance_underflow'
+  'T10: adjust_b2b_balance_v5 underflow raises P0011 balance_underflow'
 );
 
 -- ===========================================================================
@@ -327,7 +331,7 @@ BEGIN
   UPDATE products SET current_stock = 100.000
    WHERE id = 'b2bf0002-0000-0000-0000-000000000001';
 
-  v_result := create_b2b_order_v11(
+  v_result := create_b2b_order_v12(
     p_customer_id => 'b2bf0001-0000-0000-0000-000000000002',
     p_items       => jsonb_build_array(jsonb_build_object(
       'product_id', 'b2bf0002-0000-0000-0000-000000000001',
@@ -353,7 +357,7 @@ BEGIN
     THEN 'true' ELSE 'false' END, false);
 END $t11$;
 SELECT ok(current_setting('breakery.t11_pass')::boolean,
-  'T11: create_b2b_order_v11 — AR 0→150K, stock unchanged at 100, JE 150K');
+  'T11: create_b2b_order_v12 — AR 0→150K, stock unchanged at 100, JE 150K');
 
 -- ===========================================================================
 -- T12 — create_b2b_order_v1 credit limit exceeded → RAISE P0011
@@ -368,7 +372,7 @@ BEGIN
 END $t12_setup$;
 
 SELECT throws_ok(
-  $$ SELECT create_b2b_order_v11(
+  $$ SELECT create_b2b_order_v12(
        p_customer_id => 'b2bf0001-0000-0000-0000-000000000004',
        p_items       => jsonb_build_array(jsonb_build_object(
          'product_id', 'b2bf0002-0000-0000-0000-000000000001',
@@ -378,7 +382,7 @@ SELECT throws_ok(
      ) $$,
   'P0011',
   NULL,
-  'T12: create_b2b_order_v11 credit limit exceeded raises P0011'
+  'T12: create_b2b_order_v12 credit limit exceeded raises P0011'
 );
 
 -- ===========================================================================
@@ -398,7 +402,7 @@ BEGIN
   UPDATE products SET current_stock = 100.000
    WHERE id = 'b2bf0002-0000-0000-0000-000000000001';
 
-  v_r1 := create_b2b_order_v11(
+  v_r1 := create_b2b_order_v12(
     p_customer_id     => 'b2bf0001-0000-0000-0000-000000000002',
     p_items           => jsonb_build_array(jsonb_build_object(
       'product_id', 'b2bf0002-0000-0000-0000-000000000001',
@@ -408,7 +412,7 @@ BEGIN
     p_idempotency_key => v_key
   );
 
-  v_r2 := create_b2b_order_v11(
+  v_r2 := create_b2b_order_v12(
     p_customer_id     => 'b2bf0001-0000-0000-0000-000000000002',
     p_items           => jsonb_build_array(jsonb_build_object(
       'product_id', 'b2bf0002-0000-0000-0000-000000000001',
@@ -428,7 +432,7 @@ BEGIN
     THEN 'true' ELSE 'false' END, false);
 END $t13$;
 SELECT ok(current_setting('breakery.t13_pass')::boolean,
-  'T13: create_b2b_order_v11 idempotency — 2 calls same key → 1 order, replay flag');
+  'T13: create_b2b_order_v12 idempotency — 2 calls same key → 1 order, replay flag');
 
 -- ===========================================================================
 -- T14 — REVOKE UPDATE customers.b2b_current_balance pour authenticated
@@ -458,7 +462,7 @@ SELECT ok(current_setting('breakery.t14_pass')::boolean,
   'T14: UPDATE customers.b2b_current_balance as authenticated raises insufficient_privilege');
 
 -- ===========================================================================
--- T15 — validate_b2b_credit_limit_v1 est bien câblé dans create_b2b_order_v1
+-- T15 — validate_b2b_credit_limit_v2 est bien câblé dans create_b2b_order_v1
 --       Sanity : forge un customer avec limite, tente order au-dessus →
 --       erreur DOIT contenir "credit_limit_exceeded" (preuve du câblage).
 -- ===========================================================================
@@ -474,7 +478,7 @@ BEGIN
    WHERE id = 'b2bf0002-0000-0000-0000-000000000001';
 
   BEGIN
-    PERFORM create_b2b_order_v11(
+    PERFORM create_b2b_order_v12(
       p_customer_id => 'b2bf0001-0000-0000-0000-000000000004',
       p_items       => jsonb_build_array(jsonb_build_object(
         'product_id', 'b2bf0002-0000-0000-0000-000000000001',
@@ -492,7 +496,7 @@ BEGIN
     false);
 END $t15$;
 SELECT ok(current_setting('breakery.t15_pass')::boolean,
-  'T15: validate_b2b_credit_limit_v1 wired in create_b2b_order_v11 — error contains credit_limit_exceeded');
+  'T15: validate_b2b_credit_limit_v2 wired in create_b2b_order_v12 — error contains credit_limit_exceeded');
 
 SELECT * FROM finish();
 ROLLBACK;
