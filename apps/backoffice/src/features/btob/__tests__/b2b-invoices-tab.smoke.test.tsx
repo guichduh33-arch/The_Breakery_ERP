@@ -115,12 +115,12 @@ function newClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 }
 
-function renderTab(props: Partial<{ canRecord: boolean; canCancel: boolean; onRecord: (customerId: string, invoiceIds?: string[]) => void }> = {}) {
+function renderTab(props: Partial<{ search: string; canRecord: boolean; canCancel: boolean; onRecord: (customerId: string, invoiceIds?: string[]) => void }> = {}) {
   const onRecord = props.onRecord ?? vi.fn();
   render(
     <QueryClientProvider client={newClient()}>
       <B2bInvoicesTab
-        search=""
+        search={props.search ?? ''}
         canRecord={props.canRecord ?? true}
         canCancel={props.canCancel ?? true}
         onRecord={onRecord}
@@ -155,6 +155,13 @@ describe('B2bInvoicesTab (S56 DEV-S52-03)', () => {
     await waitFor(() => expect(screen.getByText('B2B-0001')).toBeInTheDocument());
     expect(screen.getByTestId('inv-cancel-B2B-0001')).toBeInTheDocument();
     expect(screen.queryByTestId('inv-cancel-B2B-0002')).toBeNull();
+  });
+
+  it('(g) la recherche trouve aussi une facture par son numéro de facture (lot D)', async () => {
+    renderTab({ search: 'inv/2026/00001' });
+    await waitFor(() => expect(screen.getByText('INV/2026/00001')).toBeInTheDocument());
+    expect(screen.queryByText('B2B-0001')).toBeNull();
+    expect(screen.queryByText('B2B-0002')).toBeNull();
   });
 
   it('(b2) Cancel button hidden entirely when canCancel is false', async () => {

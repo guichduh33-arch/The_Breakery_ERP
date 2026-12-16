@@ -13,7 +13,7 @@ import { TOOLBAR_BTN_PRIMARY } from '@/components/toolbarButton.js';
 import { FOCUS_RING } from '@/components/focusRing.js';
 import { useListParams } from '@/hooks/useListParams.js';
 import { useAuthStore } from '@/stores/authStore.js';
-import type { B2bInvoiceRow } from '@/features/btob/hooks/useB2bInvoices.js';
+import { B2B_VOIDED_STATUS, type B2bInvoiceRow } from '@/features/btob/hooks/useB2bInvoices.js';
 import {
   useB2bOrdersList,
   B2B_ORDERS_PAGE_SIZE,
@@ -22,7 +22,11 @@ import {
   type B2bPaymentFilter,
 } from '@/features/btob/hooks/useB2bOrdersList.js';
 import { useB2bOrdersCounters } from '@/features/btob/hooks/useB2bOrdersCounters.js';
+import { useB2bOverdueCount, useB2bOverdueFilter } from '@/features/btob/hooks/useB2bOverdue.js';
+import { b2bDisplayDueDate, isB2bInvoiceOverdue } from '@/features/btob/b2bOverdue.js';
 import { CreateB2bOrderModal } from '@/features/btob/components/CreateB2bOrderModal.js';
+import { CreatedB2bOrderNotice } from '@/features/btob/components/CreatedB2bOrderNotice.js';
+import type { CreateB2bOrderResult } from '@/features/btob/hooks/useCreateB2bOrder.js';
 
 const CREATE_REASON = 'Requires the b2b.order.create permission.';
 const SEARCH_COMMIT_MS = 300;
@@ -46,7 +50,10 @@ const COLUMN_ID_TO_SORT: Record<string, B2bOrdersSortColumn> = {
   amount: 'invoice_total',
 };
 
-const PAYMENT_FILTERS: readonly B2bPaymentFilter[] = ['all', 'unpaid', 'paid'];
+const PAYMENT_FILTERS: readonly B2bPaymentFilter[] = ['all', 'unpaid', 'partial', 'overdue', 'paid', 'voided'];
+
+const OVERDUE_TITLE =
+  'Unpaid past the due date: invoice date + the customer payment terms (30 days when none are set). Same rule as Finance > AR aging.';
 
 // `invoice_date` est le `created_at` de la commande (un instant) : il se lit au
 // format de table du BO, dans le fuseau métier. La colonne rendait
@@ -60,6 +67,7 @@ export default function B2BOrdersPage(): JSX.Element {
   const [params, patchParams] = useListParams();
   const canCreate = useAuthStore((s) => s.hasPermission('b2b.order.create'));
   const [createOpen, setCreateOpen] = useState<boolean>(false);
+  const [created, setCreated] = useState<CreateB2bOrderResult | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const detailUrl = (id: string): string => `/backoffice/b2b/orders/${id}${location.search}`;
@@ -124,8 +132,16 @@ export default function B2BOrdersPage(): JSX.Element {
   );
 
   // ── Données ────────────────────────────────────────────────────────────────
-  const query = useB2bOrdersList({ payment, search, sort: sortCol, dir: sortDir });
+  const overdue = useB2bOverdueFilter();
+  const query = useB2bOrdersList({
+    payment, search, sort: sortCol, dir: sortDir, overdueFilter: overdue.filter,
+  });
   const countersQuery = useB2bOrdersCounters();
+  const overdueCount = useB2bOverdueCount(overdue.filter);
+  const overdueUnknown = overdueCount.data === undefined;
+  // Filtre « Overdue » sans délais de paiement connus : la requête attend. Une
+  // table vide dirait « aucun retard », ce qui serait faux.
+  const overdueWaiting = payment === 'overdue' && overdue.filter === null;
   const c = countersQuery.data;
   const countersDown = countersQuery.isError;
   const countersUnknown = countersDown || c === undefined;
@@ -157,12 +173,41 @@ export default function B2BOrdersPage(): JSX.Element {
         },
       },
       {
+        id: 'partial',
+        label: 'Partially paid',
+        value: countersUnknown ? '—' : (c?.partial ?? 0),
+        ...((c?.partial ?? 0) > 0 && !countersUnknown ? { tone: 'warning' as const } : {}),
+        onSelect: () => {
+          pickPayment('partial');
+        },
+      },
+      {
+        id: 'overdue',
+        label: 'Overdue',
+        value: overdueUnknown ? '—' : (overdueCount.data ?? 0),
+        ...((overdueCount.data ?? 0) > 0 ? { tone: 'danger' as const } : {}),
+        title: OVERDUE_TITLE,
+        onSelect: () => {
+          pickPayment('overdue');
+        },
+      },
+      {
         id: 'paid',
         label: 'Settled',
         value: countersUnknown ? '—' : (c?.paid ?? 0),
         ...((c?.paid ?? 0) > 0 && !countersUnknown ? { tone: 'success' as const } : {}),
         onSelect: () => {
           pickPayment('paid');
+        },
+      },
+      {
+        id: 'voided',
+        label: 'Voided',
+        value: countersUnknown ? '—' : (c?.voided ?? 0),
+        muted: true,
+        title: 'Cancelled B2B orders. They are not counted in All orders.',
+        onSelect: () => {
+          pickPayment('voided');
         },
       },
       {
@@ -177,7 +222,7 @@ export default function B2BOrdersPage(): JSX.Element {
           'Total still owed across every unpaid B2B order — the whole ledger, not the current filter.',
       },
     ],
-    [c, countersUnknown, pickPayment],
+    [c, countersUnknown, pickPayment, overdueCount.data, overdueUnknown],
   );
 
   const columns: DataTableColumn<B2bInvoiceRow>[] = [
@@ -195,6 +240,13 @@ export default function B2BOrdersPage(): JSX.Element {
         >
           {r.order_number}
         </Link>
+      ),
+    },
+    {
+      id: 'invoice_number',
+      header: 'Invoice no.',
+      render: (r) => (
+        <span className="whitespace-nowrap font-data tabular-nums text-text-secondary">{r.invoice_number ?? '—'}</span>
       ),
     },
     {
@@ -232,6 +284,36 @@ export default function B2BOrdersPage(): JSX.Element {
         <span className="whitespace-nowrap font-data tabular-nums">{formatCurrency(r.invoice_total)}</span>
       ),
     },
+    {
+      id: 'outstanding',
+      header: 'Remaining',
+      align: 'right',
+      render: (r) => (
+        <span className="whitespace-nowrap font-data tabular-nums">
+          {r.order_status === B2B_VOIDED_STATUS ? '—' : formatCurrency(r.outstanding)}
+        </span>
+      ),
+    },
+    {
+      id: 'due_date',
+      header: 'Due',
+      render: (r) => {
+        if (r.order_status === B2B_VOIDED_STATUS) return <span className="text-text-muted">—</span>;
+        const terms = overdue.termsByCustomer.get(r.customer_id) ?? null;
+        const due = b2bDisplayDueDate(r.invoice_date, terms);
+        const late = isB2bInvoiceOverdue(r, terms);
+        return (
+          <span
+            className={`whitespace-nowrap font-data tabular-nums ${late ? 'text-danger' : 'text-text-secondary'}`}
+            data-testid={`b2b-due-${r.invoice_id}`}
+            {...(due === null ? { title: 'No payment terms set for this customer' } : {})}
+          >
+            {due === null ? '—' : formatDate(due)}
+            {late && <span className="ml-1 text-xs">overdue</span>}
+          </span>
+        );
+      },
+    },
     { id: 'status', header: 'Status', render: (r) => <B2bOrderStatus order={r} /> },
   ];
   return (
@@ -263,6 +345,9 @@ export default function B2BOrdersPage(): JSX.Element {
           </>
         }
       />
+      {created !== null && (
+        <CreatedB2bOrderNotice created={created} onDismiss={() => { setCreated(null); }} />
+      )}
       {countersDown && (
         <QueryErrorBanner
           onRetry={() => {
@@ -296,7 +381,7 @@ export default function B2BOrdersPage(): JSX.Element {
             setSearchDraft(e.target.value);
             commitSearch(e.target.value);
           }}
-          placeholder="Search customer or order no."
+          placeholder={payment === 'voided' ? 'Search order or invoice no.' : 'Search customer, order or invoice no.'}
           maxLength={64}
           className="w-full max-w-md"
           data-testid="b2b-orders-search"
@@ -316,13 +401,18 @@ export default function B2BOrdersPage(): JSX.Element {
           B2B orders could not be loaded.
         </QueryErrorBanner>
       )}
-      {(query.error === null || rows.length > 0) && (
+      {overdueWaiting && overdue.isError && (
+        <QueryErrorBanner onRetry={overdue.refetch} data-testid="b2b-orders-overdue-error">
+          Customer payment terms could not be loaded, so overdue orders cannot be listed.
+        </QueryErrorBanner>
+      )}
+      {(query.error === null || rows.length > 0) && !(overdueWaiting && overdue.isError) && (
         <DataTable<B2bInvoiceRow>
-          caption="Order number, creation date, customer, pickup date, amount and status per B2B order"
+          caption="Order number, invoice number, creation date, customer, pickup date, amount, remaining, due date and status per B2B order"
           columns={columns}
           rows={rows}
           getRowKey={(r) => r.invoice_id}
-          isLoading={query.isLoading}
+          isLoading={query.isLoading || (overdueWaiting && !overdue.isError)}
           loadingRowCount={B2B_ORDERS_PAGE_SIZE}
           density="default"
           sort={tableSort}
@@ -334,7 +424,11 @@ export default function B2BOrdersPage(): JSX.Element {
           emptyDescription={
             search.trim()
               ? 'No orders match your search.'
-              : 'Wholesale orders appear here as soon as one is created.'
+              : payment === 'voided'
+                ? 'No B2B order has been cancelled.'
+                : payment === 'overdue'
+                  ? 'No B2B order is past its due date.'
+                  : 'Wholesale orders appear here as soon as one is created.'
           }
           data-testid="b2b-orders-table"
           footer={
@@ -363,6 +457,7 @@ export default function B2BOrdersPage(): JSX.Element {
         onClose={() => {
           setCreateOpen(false);
         }}
+        onCreated={setCreated}
       />
     </div>
   );

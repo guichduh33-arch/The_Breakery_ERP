@@ -4,7 +4,15 @@
 // Ordered oldest-first to match the server-side FIFO allocation order.
 
 import { useQuery } from '@tanstack/react-query';
+import type { Database } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase.js';
+
+// Valeurs d'enum Postgres typées par les types générés (source unique).
+export const B2B_ORDER_TYPE = 'b2b' satisfies Database['public']['Enums']['order_type'];
+/** Statut d'une commande B2B annulée (famille `cancel_b2b_order`). */
+export const B2B_VOIDED_STATUS = 'voided' satisfies Database['public']['Enums']['order_status'];
+/** Statut d'une commande B2B ouverte (annulable si rien n'est imputé). */
+export const B2B_PENDING_STATUS = 'b2b_pending' satisfies Database['public']['Enums']['order_status'];
 
 export interface B2bInvoiceRow {
   invoice_id:       string;
@@ -29,6 +37,9 @@ export interface B2bInvoiceRow {
    */
   pickup_date:      string | null;
   b2b_delivered_at?: string | null;
+  /** Commandes annulées seulement (lues dans `orders`, la vue les exclut). */
+  voided_at?:       string | null;
+  void_reason?:     string | null;
 }
 
 export const B2B_INVOICES_QUERY_KEY = ['b2b-invoices'] as const;
@@ -41,7 +52,7 @@ export function useB2bInvoices(customerId?: string, unpaidOnly = false, enabled 
     queryFn: async () => {
       let q = supabase
         .from('view_b2b_invoices')
-        .select('invoice_id, order_number, invoice_number, customer_id, b2b_company_name, customer_name, invoice_total, invoice_date, paid_at, order_status, age_days, is_unpaid, amount_paid, outstanding, pickup_date')
+        .select('invoice_id, order_number, invoice_number, customer_id, b2b_company_name, customer_name, invoice_total, invoice_date, paid_at, order_status, age_days, is_unpaid, amount_paid, outstanding, pickup_date, b2b_delivered_at')
         .order('invoice_date', { ascending: true })
         .limit(500);
       if (customerId !== undefined && customerId !== '') q = q.eq('customer_id', customerId);

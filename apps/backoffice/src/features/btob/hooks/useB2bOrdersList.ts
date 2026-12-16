@@ -34,12 +34,19 @@
 
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
-import { B2B_INVOICES_QUERY_KEY, type B2bInvoiceRow } from './useB2bInvoices.js';
+import {
+  B2B_INVOICES_QUERY_KEY, B2B_ORDER_TYPE, B2B_VOIDED_STATUS, type B2bInvoiceRow,
+} from './useB2bInvoices.js';
 
 /** Colonnes triables — celles que la VUE porte telles qu'on les AFFICHE. */
 export type B2bOrdersSortColumn = 'invoice_date' | 'pickup_date' | 'order_number' | 'invoice_total';
 export type B2bOrdersSortDir = 'asc' | 'desc';
-export type B2bPaymentFilter = 'all' | 'unpaid' | 'paid';
+/**
+ * Filtres de la liste. `partial` = réglée en partie (reste dû ET déjà payé) ;
+ * `overdue` = en retard selon `b2bOverdue.ts` ; `voided` = commandes annulées,
+ * que la vue exclut et qui se lisent donc dans `orders`.
+ */
+export type B2bPaymentFilter = 'all' | 'unpaid' | 'partial' | 'overdue' | 'paid' | 'voided';
 
 export const B2B_ORDERS_SORT_COLUMNS: readonly B2bOrdersSortColumn[] =
   ['invoice_date', 'pickup_date', 'order_number', 'invoice_total'];
@@ -68,6 +75,12 @@ export function sanitizeB2bSearch(raw: string): string {
 
 export interface B2bOrdersListParams {
   payment: B2bPaymentFilter;
+  /**
+   * Filtre PostgREST du retard (`b2bOverdueOrFilter`). Obligatoire pour
+   * `payment = 'overdue'` : tant qu'il est `null` (délais des clients pas
+   * encore lus), la requête ne part pas.
+   */
+  overdueFilter?: string | null;
   search:  string;
   sort:    B2bOrdersSortColumn;
   dir:     B2bOrdersSortDir;
@@ -79,13 +92,84 @@ export interface B2bOrdersListPage {
   total: number;
 }
 
+// Commandes annulées : colonnes de `orders` ramenées à la forme d'une ligne de
+// la vue. Une annulation exige qu'aucun règlement ne soit imputé (cancel v7) :
+// payé et reste dû valent donc zéro.
+const VOIDED_COLS =
+  'id, order_number, invoice_number, customer_id, total, created_at, paid_at, status, ' +
+  'pickup_date, b2b_delivered_at, voided_at, void_reason, customers(name, b2b_company_name)';
+
+const VOIDED_SORT: Record<B2bOrdersSortColumn, string> = {
+  invoice_date: 'created_at',
+  pickup_date: 'pickup_date',
+  order_number: 'order_number',
+  invoice_total: 'total',
+};
+
+interface RawVoidedOrder {
+  id: string; order_number: string; invoice_number: string | null; customer_id: string | null;
+  total: number | string | null; created_at: string; paid_at: string | null; status: string;
+  pickup_date: string | null; b2b_delivered_at: string | null;
+  voided_at: string | null; void_reason: string | null;
+  customers: { name: string | null; b2b_company_name: string | null } | null;
+}
+
+/** Une commande annulée lue dans `orders`, à la forme d'une ligne de la vue. */
+export function voidedOrderToRow(r: RawVoidedOrder): B2bInvoiceRow {
+  return {
+    invoice_id: r.id,
+    order_number: r.order_number,
+    invoice_number: r.invoice_number,
+    customer_id: r.customer_id ?? '',
+    b2b_company_name: r.customers?.b2b_company_name ?? null,
+    customer_name: r.customers?.name ?? null,
+    invoice_total: Number(r.total ?? 0),
+    invoice_date: r.created_at,
+    paid_at: r.paid_at,
+    order_status: r.status,
+    age_days: 0,
+    is_unpaid: false,
+    amount_paid: 0,
+    outstanding: 0,
+    pickup_date: r.pickup_date,
+    b2b_delivered_at: r.b2b_delivered_at,
+    voided_at: r.voided_at,
+    void_reason: r.void_reason,
+  };
+}
+
+async function fetchVoidedPage(params: B2bOrdersListParams, offset: number): Promise<B2bOrdersListPage> {
+  let q = supabase
+    .from('orders')
+    .select(VOIDED_COLS, { count: 'exact' })
+    .eq('order_type', B2B_ORDER_TYPE)
+    .eq('status', B2B_VOIDED_STATUS)
+    .order(VOIDED_SORT[params.sort], { ascending: params.dir === 'asc', nullsFirst: false })
+    .order('id', { ascending: true })
+    .range(offset, offset + B2B_ORDERS_PAGE_SIZE - 1);
+  const needle = sanitizeB2bSearch(params.search);
+  if (needle !== '') {
+    // Les noms de client vivent dans la table embarquée : la recherche des
+    // annulées porte sur les numéros de commande et de facture.
+    q = q.or(`order_number.ilike.%${needle}%,invoice_number.ilike.%${needle}%`);
+  }
+  const { data, error, count } = await q;
+  if (error) throw error as Error;
+  return {
+    rows: ((data ?? []) as unknown as RawVoidedOrder[]).map(voidedOrderToRow),
+    total: count ?? 0,
+  };
+}
+
 export function useB2bOrdersList(params: B2bOrdersListParams) {
   return useInfiniteQuery<B2bOrdersListPage, Error>({
     queryKey: [...B2B_INVOICES_QUERY_KEY, 'orders-list', params],
     staleTime: 15_000,
     initialPageParam: 0,
+    enabled: params.payment !== 'overdue' || (params.overdueFilter ?? null) !== null,
     queryFn: async ({ pageParam }) => {
       const offset = pageParam as number;
+      if (params.payment === 'voided') return fetchVoidedPage(params, offset);
       let q = supabase
         .from('view_b2b_invoices')
         .select(COLS, { count: 'exact' })
@@ -99,6 +183,8 @@ export function useB2bOrdersList(params: B2bOrdersListParams) {
 
       if (params.payment === 'unpaid') q = q.gt('outstanding', 0);
       else if (params.payment === 'paid') q = q.lte('outstanding', 0);
+      else if (params.payment === 'partial') q = q.gt('outstanding', 0).gt('amount_paid', 0);
+      else if (params.payment === 'overdue') q = q.gt('outstanding', 0).or(params.overdueFilter ?? '');
 
       const needle = sanitizeB2bSearch(params.search);
       if (needle !== '') {

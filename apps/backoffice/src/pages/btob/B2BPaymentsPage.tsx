@@ -52,6 +52,7 @@ import {
   type B2bReceivedView,
 } from '@/features/btob/components/B2bPaymentsReceivedTab.js';
 import { AgingBucketsGrid } from '@/features/btob/components/AgingBucketsGrid.js';
+import { useB2bOverdueCount, useB2bOverdueFilter } from '@/features/btob/hooks/useB2bOverdue.js';
 import {
   B2B_PAYMENT_METHODS,
   b2bPaymentMethodLabel,
@@ -114,6 +115,9 @@ export default function B2BPaymentsPage(): JSX.Element {
   }
 
   const payments = useB2bPaymentsReceived(period);
+  // « Overdue » : définition unique du module (b2bOverdue.ts), comptée serveur.
+  const overdue = useB2bOverdueFilter();
+  const overdueCount = useB2bOverdueCount(overdue.filter);
   // Les annulés se lisent à part : jamais dans les totaux ni le compteur.
   const voidedPayments = useB2bPaymentsReceived(period, 'voided', tab === 'received' && receivedView === 'voided');
 
@@ -154,9 +158,6 @@ export default function B2BPaymentsPage(): JSX.Element {
 
   const totalOutstanding = dash.data?.outstandingAr ?? 0;
   const aging = dash.data?.aging ?? [];
-  const overdueCount = aging
-    .filter((b) => b.label !== 'Current')
-    .reduce((acc, b) => acc + b.count, 0);
 
   // Tous les débiteurs, pas le top 5 du dashboard (voir useB2bDebtors).
   const debtorsTotal = debtors.data?.total ?? 0;
@@ -222,12 +223,17 @@ export default function B2BPaymentsPage(): JSX.Element {
           unavailable={payments.data === undefined}
           testId="kpi-b2b-payments-count"
         />
+        {/* Même définition que la liste des commandes et Finance > AR aging :
+            échéance = date de facture + délai du client (30 j sinon). L'ancienne
+            tuile comptait les factures de plus de 30 j d'âge. */}
         <KpiTile
           label="Overdue"
-          value={dash.data === undefined ? '—' : formatCount(overdueCount)}
-          unavailable={dash.data === undefined}
+          value={overdueCount.data === undefined ? '—' : formatCount(overdueCount.data)}
+          unavailable={overdueCount.data === undefined}
           testId="kpi-b2b-overdue"
-        />
+        >
+          <span className={KPI_NOTE}>Invoices past due · customer terms, 30 days by default</span>
+        </KpiTile>
       </div>
 
       <Card variant="default" padding="none">
