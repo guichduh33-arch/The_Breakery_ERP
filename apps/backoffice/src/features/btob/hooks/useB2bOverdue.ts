@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { todayIsoDate } from '@breakery/utils';
 import { supabase } from '@/lib/supabase.js';
-import { b2bOverdueOrFilter } from '../b2bOverdue.js';
+import { B2B_OVERDUE_ORDER_STATUS, b2bOverdueOrFilter } from '../b2bOverdue.js';
 import { useB2bCustomers } from './useB2bCustomers.js';
 import { B2B_INVOICES_QUERY_KEY } from './useB2bInvoices.js';
 
@@ -55,6 +55,8 @@ export function useB2bOverdueCount(filter: string | null) {
         .from('view_b2b_invoices')
         .select('invoice_id', { count: 'exact', head: true })
         .gt('outstanding', 0)
+        // Même population que get_ar_aging_v2 (revue 2026-12-16 M13).
+        .eq('order_status', B2B_OVERDUE_ORDER_STATUS)
         .or(filter ?? '');
       if (error) throw error;
       return count ?? 0;

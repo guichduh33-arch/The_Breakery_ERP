@@ -7,6 +7,7 @@ import {
   b2bDisplayDueDate,
   b2bOverdueDueDate,
   b2bOverdueOrFilter,
+  B2B_OVERDUE_ORDER_STATUS,
   effectiveTermsDays,
   isB2bInvoiceOverdue,
 } from '../b2bOverdue';
@@ -72,5 +73,22 @@ describe('b2bOverdue', () => {
   it('rend null sans client et écarte les identifiants mal formés', () => {
     expect(b2bOverdueOrFilter([], '2026-12-16')).toBeNull();
     expect(b2bOverdueOrFilter([{ id: 'x),or(true' }], '2026-12-16')).toBeNull();
+  });
+
+  // Revue 2026-12-16 M13 : même population que get_ar_aging_v2 (b2b_pending).
+  it('seule une facture b2b_pending peut être en retard, comme get_ar_aging_v2', () => {
+    const base = { invoice_date: '2026-01-01T02:00:00Z', outstanding: 500 };
+    expect(B2B_OVERDUE_ORDER_STATUS).toBe('b2b_pending');
+    expect(isB2bInvoiceOverdue({ ...base, order_status: 'b2b_pending' }, 7, '2026-12-01')).toBe(true);
+    expect(isB2bInvoiceOverdue({ ...base, order_status: 'completed' }, 7, '2026-12-01')).toBe(false);
+    expect(isB2bInvoiceOverdue({ ...base, order_status: 'voided' }, 7, '2026-12-01')).toBe(false);
+    expect(b2bDaysLate({ ...base, order_status: 'completed' }, 7, '2026-12-01')).toBe(0);
+  });
+
+  it('borne au jour Makassar : une facture de 23:30 WITA appartient à son jour', () => {
+    // 15:30 UTC le 10 = 23:30 WITA le 10 → échéance à 7 j le 17, en retard le 18.
+    const inv = { invoice_date: '2026-09-10T15:30:00Z', outstanding: 1, order_status: 'b2b_pending' };
+    expect(isB2bInvoiceOverdue(inv, 7, '2026-09-17')).toBe(false);
+    expect(isB2bInvoiceOverdue(inv, 7, '2026-09-18')).toBe(true);
   });
 });

@@ -37,6 +37,7 @@ import { supabase } from '@/lib/supabase.js';
 import {
   B2B_INVOICES_QUERY_KEY, B2B_ORDER_TYPE, B2B_VOIDED_STATUS, type B2bInvoiceRow,
 } from './useB2bInvoices.js';
+import { B2B_OVERDUE_ORDER_STATUS } from '../b2bOverdue.js';
 
 /** Colonnes triables — celles que la VUE porte telles qu'on les AFFICHE. */
 export type B2bOrdersSortColumn = 'invoice_date' | 'pickup_date' | 'order_number' | 'invoice_total';
@@ -184,7 +185,10 @@ export function useB2bOrdersList(params: B2bOrdersListParams) {
       if (params.payment === 'unpaid') q = q.gt('outstanding', 0);
       else if (params.payment === 'paid') q = q.lte('outstanding', 0);
       else if (params.payment === 'partial') q = q.gt('outstanding', 0).gt('amount_paid', 0);
-      else if (params.payment === 'overdue') q = q.gt('outstanding', 0).or(params.overdueFilter ?? '');
+      // Même population que get_ar_aging_v2 : statut b2b_pending (revue 2026-12-16 M13).
+      else if (params.payment === 'overdue') {
+        q = q.gt('outstanding', 0).eq('order_status', B2B_OVERDUE_ORDER_STATUS).or(params.overdueFilter ?? '');
+      }
 
       const needle = sanitizeB2bSearch(params.search);
       if (needle !== '') {

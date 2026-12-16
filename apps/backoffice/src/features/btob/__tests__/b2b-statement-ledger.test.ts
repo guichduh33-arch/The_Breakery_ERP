@@ -46,4 +46,19 @@ describe('b2bStatementLedger', () => {
   it('sans mouvement, la clôture vaut l’ouverture', () => {
     expect(closingBalance(42, [])).toBe(42);
   });
+
+  // Revue 2026-12-16 I7.
+  it('garde le règlement annulé à sa date et ajoute son annulation après lui', () => {
+    const voided = [{ ...payments[0]!, voided_at: '2026-11-10T02:00:00Z' }];
+    const voids = [{ id: 'p1', payment_number: 'PAY-0001', voided_at: '2026-11-10T02:00:00Z', amount: 300, void_reason: null }];
+    const ledger = buildStatementLedger(0, orders, voided, [], voids);
+    expect(ledger.map((l) => l.key)).toEqual(['o:i1', 'o:i2', 'p:p1', 'v:p1']);
+    expect(ledger.map((l) => l.balance)).toEqual([400, 500, 200, 500]);
+    expect(ledger[2]?.description).toBe('Payment received (voided later)');
+    expect(ledger[3]).toMatchObject({ kind: 'payment_void', description: 'Payment voided', charge: 300, credit: 0 });
+  });
+
+  it('l’ouverture rajoute les annulations antérieures', () => {
+    expect(openingBalance([500], [300, 100], [], [100])).toBe(200);
+  });
 });

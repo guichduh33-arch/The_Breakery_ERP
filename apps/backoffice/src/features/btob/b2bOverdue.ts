@@ -17,12 +17,19 @@
 // Le jour d'échéance lui-même n'est donc pas en retard (même borne que
 // `v_today <= issued_on + terms_days → 'current'` côté SQL).
 //
+// Population (revue 2026-12-16 M13) : comme get_ar_aging_v2, seules les
+// factures au statut `b2b_pending` comptent. Une commande annulée ou close
+// (ex. `completed`) n'est jamais en retard, même avec un reste dû affiché.
+//
 // Affichage : sans délai renseigné, l'échéance s'affiche « — » (demande du
 // propriétaire) ; le retard, lui, applique quand même la règle des 30 j, comme
 // Finance. Les deux fonctions sont séparées pour que ce choix reste visible.
 
 import { toLocalDayStartUTC } from '@breakery/domain';
 import { businessDateIso, todayIsoDate } from '@breakery/utils';
+
+/** Seul statut que get_ar_aging_v2 retient comme créance ouverte. */
+export const B2B_OVERDUE_ORDER_STATUS = 'b2b_pending';
 
 /** Délai appliqué au calcul du retard quand le client n'en a aucun. */
 export const B2B_DEFAULT_TERMS_DAYS = 30;
@@ -63,19 +70,27 @@ export function b2bOverdueDueDate(invoiceDate: string, termsDays: number | null 
  * La facture est-elle en retard ? Il faut un reste dû strictement positif et
  * que le jour métier courant soit APRÈS l'échéance.
  */
+export interface B2bOverdueInvoice {
+  invoice_date: string | null | undefined;
+  outstanding: number | string | null | undefined;
+  /** Statut de la commande ; absent = non vérifié par l'appelant. */
+  order_status?: string | null | undefined;
+}
+
 export function isB2bInvoiceOverdue(
-  invoice: { invoice_date: string | null | undefined; outstanding: number | string | null | undefined },
+  invoice: B2bOverdueInvoice,
   termsDays: number | null | undefined,
   today: string = todayIsoDate(),
 ): boolean {
   if (invoice.invoice_date === null || invoice.invoice_date === undefined || invoice.invoice_date === '') return false;
+  if (invoice.order_status !== undefined && invoice.order_status !== B2B_OVERDUE_ORDER_STATUS) return false;
   if (!(Number(invoice.outstanding) > 0)) return false;
   return today > b2bOverdueDueDate(invoice.invoice_date, termsDays);
 }
 
 /** Nombre de jours de retard (0 si la facture n'est pas en retard). */
 export function b2bDaysLate(
-  invoice: { invoice_date: string | null | undefined; outstanding: number | string | null | undefined },
+  invoice: B2bOverdueInvoice,
   termsDays: number | null | undefined,
   today: string = todayIsoDate(),
 ): number {
@@ -96,7 +111,8 @@ export interface B2bCustomerTerms {
  * Les clients sont groupés par délai effectif. Pour un délai `t`, une facture
  * est en retard si son jour métier < aujourd'hui − t, c'est-à-dire si son
  * instant `invoice_date` précède minuit (heure métier) de ce jour-là. Le reste
- * dû > 0 est posé à part par l'appelant (`.gt('outstanding', 0)`).
+ * dû > 0 et le statut `b2b_pending` sont posés à part par l'appelant
+ * (`.gt('outstanding', 0).eq('order_status', B2B_OVERDUE_ORDER_STATUS)`).
  *
  * Rend `null` quand aucun client n'est connu : aucun filtre ne doit alors
  * laisser croire qu'il n'existe aucun retard.

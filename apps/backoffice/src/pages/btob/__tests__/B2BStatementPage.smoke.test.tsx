@@ -52,7 +52,7 @@ const STATEMENT = {
   orderTotals: { total: 1_250_000, paid: 400_000, outstanding: 850_000 },
   paymentsTotal: 400_000,
   balanceDue: 1_100_000,
-  capped: { orders: false, payments: false, balance: false, adjustments: false, opening: false },
+  capped: { orders: false, payments: false, balance: false, adjustments: false, opening: false, voids: false },
 };
 const LEDGER = buildStatementLedger(300_000, STATEMENT.orders, STATEMENT.payments, STATEMENT.adjustments);
 

@@ -80,6 +80,8 @@ export interface B2bOrderPaymentLine {
   number: string | null;
   date: string | null;
   method: string | null;
+  /** Règlement annulé depuis (revue 2026-12-16 M9) : affiché barré, hors total. */
+  voided: boolean;
 }
 
 interface RawAllocation {
@@ -98,12 +100,53 @@ export function toOrderPaymentLines(rows: readonly RawAllocation[]): B2bOrderPay
     number: r.payment?.payment_number ?? null,
     date: r.payment?.paid_at ?? r.adjustment?.created_at ?? r.created_at,
     method: r.payment?.method ?? null,
+    voided: false,
   }));
+}
+
+interface RawVoidedPayment {
+  id: string;
+  payment_number: string;
+  method: string;
+  paid_at: string | null;
+  created_at: string;
+  allocation: unknown;
+}
+
+/**
+ * Règlements annulés qui avaient imputé cette facture. L'annulation supprime
+ * leurs imputations, mais `b2b_payments.allocation` (figé après annulation)
+ * garde le montant appliqué à chaque facture.
+ */
+export function toVoidedOrderPaymentLines(
+  rows: readonly RawVoidedPayment[],
+  orderId: string,
+): B2bOrderPaymentLine[] {
+  return rows.flatMap((r) => {
+    if (!Array.isArray(r.allocation)) return [];
+    const amount = r.allocation.reduce<number>((acc, item: unknown) => {
+      if (item === null || typeof item !== 'object') return acc;
+      const it = item as { invoice_id?: unknown; amount_applied?: unknown };
+      const n = Number(it.amount_applied);
+      return it.invoice_id === orderId && Number.isFinite(n) ? acc + n : acc;
+    }, 0);
+    if (!(amount > 0)) return [];
+    return [{
+      allocationId: `voided-${r.id}`,
+      amount,
+      kind: 'payment' as const,
+      number: r.payment_number,
+      date: r.paid_at ?? r.created_at,
+      method: r.method,
+      voided: true,
+    }];
+  });
 }
 
 /**
  * Règlements imputés sur la facture de cette commande, du plus ancien au plus
- * récent. Un règlement annulé a libéré ses imputations : il n'apparaît plus.
+ * récent. Un règlement annulé a libéré ses imputations ; il reste listé, marqué
+ * annulé, à partir de son `allocation` figé (revue 2026-12-16 M9).
  */
 export function useB2bOrderPayments(orderId: string | undefined, enabled = true) {
   return useQuery<B2bOrderPaymentLine[]>({
@@ -121,7 +164,19 @@ export function useB2bOrderPayments(orderId: string | undefined, enabled = true)
         .order('created_at', { ascending: true })
         .limit(200);
       if (error) throw error;
-      return toOrderPaymentLines((data ?? []) as unknown as RawAllocation[]);
+      const voided = await supabase
+        .from('b2b_payments')
+        .select('id, payment_number, method, paid_at, created_at, allocation')
+        .not('voided_at', 'is', null)
+        .contains('allocation', [{ invoice_id: orderId ?? '' }])
+        .order('paid_at', { ascending: true })
+        .limit(200);
+      if (voided.error) throw voided.error;
+      const lines = [
+        ...toOrderPaymentLines((data ?? []) as unknown as RawAllocation[]),
+        ...toVoidedOrderPaymentLines(voided.data ?? [], orderId ?? ''),
+      ];
+      return lines.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
     },
   });
 }

@@ -27,7 +27,10 @@ vi.mock('@/lib/supabase.js', () => {
         : sel === 'invoice_total' ? 'openInvoices'
           : sel === 'amount' ? 'openPayments'
             : sel === 'delta' ? 'openAdjustments'
-              : table;
+              // Annulations de règlement (revue 2026-12-16 I7).
+              : sel === 'amount, voided_at' ? 'openVoids'
+                : sel.startsWith('id, payment_number, voided_at') ? 'voids'
+                  : table;
       return { data: db.rows[key] ?? [], error: null };
     };
     const b: Record<string, unknown> = {};
@@ -66,8 +69,8 @@ function orderRow(i: number, outstanding = 100) {
   };
 }
 
-function paymentRow(i: number) {
-  return { id: `p${String(i).padStart(5, '0')}`, payment_number: `PAY-${i}`, paid_at: '2026-11-06T02:00:00Z', method: 'cash', reference: null, amount: 10 };
+function paymentRow(i: number, voidedAt: string | null = null) {
+  return { id: `p${String(i).padStart(5, '0')}`, payment_number: `PAY-${i}`, paid_at: '2026-11-06T02:00:00Z', method: 'cash', reference: null, amount: 10, voided_at: voidedAt };
 }
 
 describe('fetchB2bStatement queries', () => {
@@ -94,12 +97,12 @@ describe('fetchB2bStatement queries', () => {
     expect(has(q, 'limit', B2B_STATEMENT_CAP + 1)).toBe(true);
   });
 
-  it('bounds payments by paid_at and excludes voided payments', async () => {
+  it('bounds payments by paid_at, voided ones included for the running account', async () => {
     await fetchB2bStatement('c1', PERIOD);
-    const q = query('b2b_payments', 'id, payment_number');
+    const q = query('b2b_payments', 'id, payment_number, paid_at');
     expect(has(q, 'eq', 'customer_id', 'c1')).toBe(true);
-    // Un règlement annulé (void_b2b_payment_v1) ne figure jamais au relevé.
-    expect(has(q, 'is', 'voided_at', null)).toBe(true);
+    // Revue 2026-12-16 I7 : le règlement annulé reste à sa date au compte courant.
+    expect(has(q, 'is', 'voided_at', null)).toBe(false);
     expect(has(q, 'gte', 'paid_at', START)).toBe(true);
     expect(has(q, 'lte', 'paid_at', END)).toBe(true);
     expect(has(q, 'limit', B2B_STATEMENT_CAP + 1)).toBe(true);
@@ -116,7 +119,7 @@ describe('fetchB2bStatement queries', () => {
     expect(has(q, 'order', 'invoice_date')).toBe(true);
     expect(has(q, 'order', 'invoice_id')).toBe(true);
     expect(s.balanceDue).toBe(1000);
-    expect(s.capped).toEqual({ orders: false, payments: false, balance: false, adjustments: false, opening: false });
+    expect(s.capped).toEqual({ orders: false, payments: false, balance: false, adjustments: false, opening: false, voids: false });
   });
 
   it('slices each section at the cap and raises its own flag', async () => {
@@ -126,7 +129,7 @@ describe('fetchB2bStatement queries', () => {
     const s = await fetchB2bStatement('c1', PERIOD);
     expect(s.orders).toHaveLength(B2B_STATEMENT_CAP);
     expect(s.payments).toHaveLength(B2B_STATEMENT_CAP);
-    expect(s.capped).toEqual({ orders: true, payments: true, balance: true, adjustments: false, opening: false });
+    expect(s.capped).toEqual({ orders: true, payments: true, balance: true, adjustments: false, opening: false, voids: false });
     // Un solde tronqué n'est jamais rendu comme un chiffre.
     expect(s.balanceDue).toBeNull();
   });
@@ -134,11 +137,11 @@ describe('fetchB2bStatement queries', () => {
   it('raises only the flag of the section that overflows', async () => {
     db.rows.b2b_payments = Array.from({ length: B2B_STATEMENT_CAP + 1 }, (_, i) => paymentRow(i));
     const s = await fetchB2bStatement('c1', PERIOD);
-    expect(s.capped).toEqual({ orders: false, payments: true, balance: false, adjustments: false, opening: false });
+    expect(s.capped).toEqual({ orders: false, payments: true, balance: false, adjustments: false, opening: false, voids: false });
     expect(s.balanceDue).toBe(0);
   });
 
-  it('reads the opening balance from everything strictly before the period, voided rows excluded', async () => {
+  it('reads the opening balance from everything strictly before the period', async () => {
     db.rows.openInvoices = [{ invoice_total: 1000 }, { invoice_total: 500 }];
     db.rows.openPayments = [{ amount: 700 }];
     db.rows.openAdjustments = [{ delta: -100 }, { delta: 50 }];
@@ -147,8 +150,10 @@ describe('fetchB2bStatement queries', () => {
     expect(has(inv, 'eq', 'customer_id', 'c1')).toBe(true);
     expect(has(inv, 'neq', 'order_status', 'voided')).toBe(true);
     expect(has(inv, 'lt', 'invoice_date', START)).toBe(true);
-    const pay = query('b2b_payments', 'amount');
-    expect(has(pay, 'is', 'voided_at', null)).toBe(true);
+    const pay = db.recorded.find((r) => r.table === 'b2b_payments'
+      && r.calls.some((c) => c.method === 'select' && c.args[0] === 'amount'))!;
+    // Tous les règlements antérieurs ; les annulations antérieures se rajoutent à part.
+    expect(has(pay, 'is', 'voided_at', null)).toBe(false);
     expect(has(pay, 'lt', 'paid_at', START)).toBe(true);
     const adj = query('b2b_balance_adjustments', 'delta');
     expect(has(adj, 'eq', 'customer_id', 'c1')).toBe(true);
@@ -187,5 +192,46 @@ describe('fetchB2bStatement queries', () => {
     db.rows.view_b2b_invoices = [orderRow(1), { ...orderRow(2), order_status: 'voided' }];
     const s = await fetchB2bStatement('c1', PERIOD);
     expect(s.orders.map((o) => o.invoice_id)).toEqual(['o00001']);
+  });
+
+  // Revue 2026-12-16 I7 : annulation d'un règlement à sa propre date.
+  it('keeps a voided payment at its date and reverses it on the day it was voided', async () => {
+    db.rows.openInvoices = [{ invoice_total: 200 }];
+    db.rows.b2b_payments = [paymentRow(1, '2026-11-08T02:00:00Z'), paymentRow(2)];
+    db.rows.voids = [{ id: 'p00001', payment_number: 'PAY-1', voided_at: '2026-11-08T02:00:00Z', amount: 10, void_reason: ' Wrong customer ' }];
+    const s = await fetchB2bStatement('c1', PERIOD);
+    const v = query('b2b_payments', 'id, payment_number, voided_at');
+    expect(has(v, 'gte', 'voided_at', START)).toBe(true);
+    expect(has(v, 'lte', 'voided_at', END)).toBe(true);
+    expect(s.ledger.map((l) => [l.key, l.description, l.charge, l.credit, l.balance])).toEqual([
+      ['p:p00001', 'Payment received (voided later)', 0, 10, 190],
+      ['p:p00002', 'Payment received', 0, 10, 180],
+      ['v:p00001', 'Payment voided: Wrong customer', 10, 0, 190],
+    ]);
+    // La section « Payments » et son total ne gardent que le règlement en vigueur.
+    expect(s.payments.map((p) => p.id)).toEqual(['p00002']);
+    expect(s.paymentsTotal).toBe(10);
+    expect(s.closingBalance).toBe(190);
+  });
+
+  it('adds back to the opening balance a payment voided before the period', async () => {
+    db.rows.openInvoices = [{ invoice_total: 500 }];
+    db.rows.openPayments = [{ amount: 300 }, { amount: 100 }];
+    db.rows.openVoids = [{ amount: 100, voided_at: '2026-10-20T02:00:00Z' }];
+    const s = await fetchB2bStatement('c1', PERIOD);
+    const ov = query('b2b_payments', 'amount, voided_at');
+    expect(has(ov, 'eq', 'customer_id', 'c1')).toBe(true);
+    expect(has(ov, 'lt', 'voided_at', START)).toBe(true);
+    // 500 − 300 − 100 + 100
+    expect(s.openingBalance).toBe(200);
+  });
+
+  it('never prints a running balance when the period voids overflow', async () => {
+    db.rows.voids = Array.from({ length: B2B_STATEMENT_CAP + 1 }, (_, i) => ({
+      id: `p${i}`, payment_number: `PAY-${i}`, voided_at: '2026-11-08T02:00:00Z', amount: 1, void_reason: null,
+    }));
+    const s = await fetchB2bStatement('c1', PERIOD);
+    expect(s.capped.voids).toBe(true);
+    expect(s.closingBalance).toBeNull();
   });
 });

@@ -54,7 +54,7 @@ const INVOICES: InvoiceFixture[] = [
     invoice_id: 'o-old', order_number: 'B2B-0001', invoice_number: null,
     customer_id: C1, b2b_company_name: 'Hotel Senggigi', customer_name: null,
     invoice_total: 1_200_000, invoice_date: '2026-08-01T08:00:00Z', paid_at: null,
-    order_status: 'completed', age_days: 7, is_unpaid: true,
+    order_status: 'b2b_pending', age_days: 7, is_unpaid: true,
     amount_paid: 0, outstanding: 1_200_000, pickup_date: '2026-08-09',
     b2b_delivered_at: '2026-08-09T02:00:00Z',
   },

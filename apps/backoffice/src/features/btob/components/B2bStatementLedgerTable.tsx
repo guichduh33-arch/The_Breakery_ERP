@@ -28,7 +28,7 @@ export function B2bStatementLedgerTable({
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse" data-testid="statement-ledger">
           <caption className="sr-only">
-            Opening balance, every order, payment and balance adjustment of the period with the running balance, and the closing balance
+            Opening balance, every order, payment, payment void and balance adjustment of the period with the running balance, and the closing balance
           </caption>
           <thead>
             <tr className="border-b">
@@ -72,7 +72,7 @@ export function B2bStatementLedgerTable({
         </p>
       )}
       <p className="mt-1 text-xs">
-        A positive balance is owed by the customer. Cancelled orders and voided payments are not listed.
+        A positive balance is owed by the customer. Cancelled orders are not listed. A voided payment stays at its date and is reversed on the day it was voided.
       </p>
     </section>
   );

@@ -9,7 +9,10 @@
 //   - `view_b2b_invoices`  : une ligne par commande B2B non annulée. La date
 //     d'une commande est `invoice_date` (= `orders.created_at`), la même date
 //     que le grand livre (ADR-053, décision 4) ;
-//   - `b2b_payments`       : le registre des règlements, daté par `paid_at` ;
+//   - `b2b_payments`       : le registre des règlements, daté par `paid_at`.
+//     Un règlement annulé reste au compte courant à sa date, et son annulation
+//     y entre à `voided_at` (revue 2026-12-16 I7). La section « Payments » et
+//     son total ne gardent que les règlements en vigueur ;
 //   - `b2b_balance_adjustments` : les ajustements de créance (lot D,
 //     2026-12-16), lignes du compte courant au même titre que les règlements.
 //
@@ -32,6 +35,7 @@ import {
   openingBalance,
   type B2bStatementAdjustment,
   type B2bStatementLedgerLine,
+  type StatementMovementVoid,
 } from '../b2bStatementLedger.js';
 
 // Valeurs d'enum Postgres typées par les types générés (source unique).
@@ -98,7 +102,7 @@ export interface B2bStatement {
    */
   balanceDue:    number | null;
   /** Une section a dépassé le plafond : ses totaux sont incomplets. */
-  capped: { orders: boolean; payments: boolean; balance: boolean; adjustments: boolean; opening: boolean };
+  capped: { orders: boolean; payments: boolean; balance: boolean; adjustments: boolean; opening: boolean; voids: boolean };
 }
 
 export interface StatementPeriod { from: string; to: string }
@@ -205,7 +209,7 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
   const id = customerId;
   const { startTs, endTs } = statementBounds(period);
 
-  const [cust, ord, pay, bal, adj, openInv, openPay, openAdj] = await Promise.all([
+  const [cust, ord, pay, bal, adj, openInv, openPay, openAdj, voids, openVoids] = await Promise.all([
     supabase
       .from('customers')
       .select('id, name, b2b_company_name, b2b_tax_id, b2b_payment_terms_days, phone, email')
@@ -226,11 +230,10 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
       .limit(B2B_STATEMENT_CAP + 1),
     supabase
       .from('b2b_payments')
-      .select('id, payment_number, paid_at, method, reference, amount')
+      .select('id, payment_number, paid_at, method, reference, amount, voided_at')
       .eq('customer_id', id)
-      // Un règlement annulé (void_b2b_payment_v1) ne compte plus : ses allocations
-      // sont libérées et l'encours rétabli, le relevé doit rester cohérent.
-      .is('voided_at', null)
+      // Règlements annulés compris : le compte courant les garde à leur date et
+      // les contre-passe à `voided_at` (revue 2026-12-16 I7).
       .gte('paid_at', startTs)
       .lte('paid_at', endTs)
       .order('paid_at', { ascending: true })
@@ -267,11 +270,12 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
       .order('invoice_date', { ascending: true })
       .order('invoice_id', { ascending: true })
       .limit(B2B_STATEMENT_CAP + 1),
+    // Tous les règlements antérieurs, annulés compris : chaque annulation
+    // antérieure est rajoutée à part (lecture suivante), à sa propre date.
     supabase
       .from('b2b_payments')
       .select('amount')
       .eq('customer_id', id)
-      .is('voided_at', null)
       .lt('paid_at', startTs)
       .order('paid_at', { ascending: true })
       .order('id', { ascending: true })
@@ -284,6 +288,25 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .limit(B2B_STATEMENT_CAP + 1),
+    // Annulations de règlement de la période, datées par `voided_at`.
+    supabase
+      .from('b2b_payments')
+      .select('id, payment_number, voided_at, amount, void_reason')
+      .eq('customer_id', id)
+      .gte('voided_at', startTs)
+      .lte('voided_at', endTs)
+      .order('voided_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(B2B_STATEMENT_CAP + 1),
+    // Annulations antérieures à la période : elles rendent le dû à l'ouverture.
+    supabase
+      .from('b2b_payments')
+      .select('amount, voided_at')
+      .eq('customer_id', id)
+      .lt('voided_at', startTs)
+      .order('voided_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(B2B_STATEMENT_CAP + 1),
   ]);
   if (cust.error) throw cust.error;
   if (ord.error) throw ord.error;
@@ -293,18 +316,22 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
   if (openInv.error) throw openInv.error;
   if (openPay.error) throw openPay.error;
   if (openAdj.error) throw openAdj.error;
+  if (voids.error) throw voids.error;
+  if (openVoids.error) throw openVoids.error;
 
   const ordRaw = (ord.data ?? []) as unknown as RawOrder[];
   const payRaw = (pay.data ?? []) as unknown as {
     id: string; payment_number: string; paid_at: string; method: string;
-    reference: string | null; amount: number | string;
+    reference: string | null; amount: number | string; voided_at: string | null;
   }[];
   const balRaw = (bal.data ?? []) as unknown as RawOrder[];
 
   const orders = sortStatementOrders(
     ordRaw.slice(0, B2B_STATEMENT_CAP).map(toOrder).filter(isStatementOrder),
   );
-  const payments = sortStatementPayments(payRaw.slice(0, B2B_STATEMENT_CAP).map((r) => ({
+  const payRows = payRaw.slice(0, B2B_STATEMENT_CAP);
+  // Section « Payments » : règlements en vigueur seulement.
+  const payments = sortStatementPayments(payRows.filter((r) => r.voided_at === null).map((r) => ({
     id:             r.id,
     payment_number: r.payment_number,
     paid_at:        r.paid_at,
@@ -312,6 +339,20 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
     reference:      r.reference,
     amount:         Number(r.amount),
   })));
+  // Compte courant : tous les règlements de la période, à leur date.
+  const ledgerPayments = payRows.map((r) => ({
+    id: r.id, payment_number: r.payment_number, paid_at: r.paid_at,
+    amount: Number(r.amount), voided_at: r.voided_at,
+  }));
+  const voidRaw = (voids.data ?? []) as unknown as {
+    id: string; payment_number: string; voided_at: string | null; amount: number | string; void_reason: string | null;
+  }[];
+  const voidLines: StatementMovementVoid[] = voidRaw.slice(0, B2B_STATEMENT_CAP).flatMap((r) => (
+    r.voided_at === null ? [] : [{
+      id: r.id, payment_number: r.payment_number, voided_at: r.voided_at,
+      amount: Number(r.amount), void_reason: r.void_reason,
+    }]));
+  const voidsCapped = voidRaw.length > B2B_STATEMENT_CAP;
 
   const adjRaw = (adj.data ?? []) as unknown as {
     id: string; created_at: string; delta: number | string; reason: string | null;
@@ -322,19 +363,23 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
   const openInvRaw = (openInv.data ?? []) as unknown as { invoice_total: number | string | null }[];
   const openPayRaw = (openPay.data ?? []) as unknown as { amount: number | string | null }[];
   const openAdjRaw = (openAdj.data ?? []) as unknown as { delta: number | string | null }[];
+  const openVoidRaw = (openVoids.data ?? []) as unknown as { amount: number | string | null }[];
   const openingCapped = openInvRaw.length > B2B_STATEMENT_CAP
     || openPayRaw.length > B2B_STATEMENT_CAP
-    || openAdjRaw.length > B2B_STATEMENT_CAP;
+    || openAdjRaw.length > B2B_STATEMENT_CAP
+    || openVoidRaw.length > B2B_STATEMENT_CAP;
   const adjustmentsCapped = adjRaw.length > B2B_STATEMENT_CAP;
   const opening = openingCapped ? null : openingBalance(
     openInvRaw.map((r) => Number(r.invoice_total ?? 0)),
     openPayRaw.map((r) => Number(r.amount ?? 0)),
     openAdjRaw.map((r) => Number(r.delta ?? 0)),
+    openVoidRaw.map((r) => Number(r.amount ?? 0)),
   );
   // Une section de la période tronquée rend aussi le solde courant faux.
-  const ledgerOpening = ordRaw.length > B2B_STATEMENT_CAP || payRaw.length > B2B_STATEMENT_CAP || adjustmentsCapped
+  const ledgerOpening = ordRaw.length > B2B_STATEMENT_CAP || payRaw.length > B2B_STATEMENT_CAP
+    || adjustmentsCapped || voidsCapped
     ? null : opening;
-  const ledger = buildStatementLedger(ledgerOpening, orders, payments, adjustments);
+  const ledger = buildStatementLedger(ledgerOpening, orders, ledgerPayments, adjustments, voidLines);
 
   const balanceCapped = balRaw.length > B2B_STATEMENT_CAP;
   return {
@@ -354,6 +399,7 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
       balance:  balanceCapped,
       adjustments: adjustmentsCapped,
       opening:  openingCapped,
+      voids:    voidsCapped,
     },
   };
 }

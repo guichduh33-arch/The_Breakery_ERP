@@ -3,7 +3,8 @@
 // Fiche commande B2B — « Payments received » (lot D, 2026-12-16) : les
 // règlements imputés sur la facture de la commande, avec leur numéro, leur
 // date, leur méthode et le montant imputé ici (un règlement peut couvrir
-// plusieurs factures : seul le montant appliqué à celle-ci compte).
+// plusieurs factures : seul le montant appliqué à celle-ci compte). Un
+// règlement annulé reste listé, barré et marqué « Voided » (revue M9).
 
 import type { JSX } from 'react';
 import { formatCurrency, formatDateTimeShortWita } from '@breakery/utils';
@@ -44,9 +45,18 @@ export function B2bOrderPaymentsCard({ orderId }: { orderId: string }): JSX.Elem
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.allocationId} className="border-b border-border-subtle last:border-b-0" data-testid={`b2b-order-payment-${r.allocationId}`}>
+              <tr
+                key={r.allocationId}
+                className={`border-b border-border-subtle last:border-b-0${r.voided ? ' text-text-muted' : ''}`}
+                data-testid={`b2b-order-payment-${r.allocationId}`}
+              >
                 <td className="py-1.5 pr-3 font-data tabular-nums text-text-primary">
-                  {r.kind === 'payment' ? (r.number ?? '—') : 'Balance adjustment'}
+                  <span className={r.voided ? 'line-through' : undefined}>
+                    {r.kind === 'payment' ? (r.number ?? '—') : 'Balance adjustment'}
+                  </span>
+                  {r.voided && (
+                    <span className="ml-2 rounded border border-red px-1 font-body text-xs font-semibold text-red-as-text">Voided</span>
+                  )}
                 </td>
                 <td className="whitespace-nowrap py-1.5 pr-3 font-data tabular-nums text-text-secondary">
                   {r.date !== null ? formatDateTimeShortWita(r.date) : '—'}
@@ -54,7 +64,7 @@ export function B2bOrderPaymentsCard({ orderId }: { orderId: string }): JSX.Elem
                 <td className="py-1.5 pr-3 text-text-secondary">
                   {r.method !== null ? b2bPaymentMethodLabel(r.method) : '—'}
                 </td>
-                <td className="whitespace-nowrap py-1.5 text-right font-data tabular-nums text-text-primary">
+                <td className={`whitespace-nowrap py-1.5 text-right font-data tabular-nums text-text-primary${r.voided ? ' line-through' : ''}`}>
                   {formatCurrency(r.amount)}
                 </td>
               </tr>

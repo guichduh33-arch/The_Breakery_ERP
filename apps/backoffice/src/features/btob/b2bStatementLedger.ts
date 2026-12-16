@@ -8,10 +8,14 @@
 //   · un ajustement de créance (`b2b_balance_adjustments.delta`) l'augmente
 //     s'il est positif, le diminue s'il est négatif — même signe qu'en base.
 //
-// Solde d'ouverture = Σ factures − Σ règlements + Σ ajustements AVANT le
-// premier instant de la période. Commandes et règlements annulés n'y entrent
-// pas (l'annulation renverse l'écriture). `null` quand une des lectures a
-// dépassé le plafond : un solde partiel ne s'imprime jamais comme un solde.
+//   · l'annulation d'un règlement (revue 2026-12-16 I7) l'AUGMENTE de nouveau,
+//     à la date de l'annulation (`voided_at`). Le règlement, lui, reste à sa
+//     date d'origine : un relevé déjà remis au client ne change pas après coup.
+//
+// Solde d'ouverture = Σ factures − Σ règlements + Σ annulations de règlement
+// + Σ ajustements AVANT le premier instant de la période. Les commandes
+// annulées n'y entrent pas. `null` quand une des lectures a dépassé le
+// plafond : un solde partiel ne s'imprime jamais comme un solde.
 
 export interface StatementMovementOrder {
   invoice_id: string;
@@ -26,6 +30,17 @@ export interface StatementMovementPayment {
   payment_number: string;
   paid_at: string;
   amount: number;
+  /** Annulé depuis : la ligne reste à sa date, l'annulation a sa propre ligne. */
+  voided_at?: string | null;
+}
+
+/** Annulation d'un règlement, datée par `voided_at`. */
+export interface StatementMovementVoid {
+  id: string;
+  payment_number: string;
+  voided_at: string;
+  amount: number;
+  void_reason: string | null;
 }
 
 export interface B2bStatementAdjustment {
@@ -35,7 +50,7 @@ export interface B2bStatementAdjustment {
   reason: string | null;
 }
 
-export type StatementLineKind = 'order' | 'payment' | 'adjustment';
+export type StatementLineKind = 'order' | 'payment' | 'adjustment' | 'payment_void';
 
 export interface B2bStatementLedgerLine {
   key: string;
@@ -44,7 +59,7 @@ export interface B2bStatementLedgerLine {
   /** Numéro lisible : facture (ou commande), règlement, ou « — » pour un ajustement. */
   reference: string;
   description: string;
-  /** Ce qui augmente le dû (facture, ajustement positif). */
+  /** Ce qui augmente le dû (facture, ajustement positif, annulation de règlement). */
   charge: number;
   /** Ce qui diminue le dû (règlement, ajustement négatif). */
   credit: number;
@@ -57,14 +72,16 @@ export function openingBalance(
   invoiceTotals: readonly number[],
   paymentAmounts: readonly number[],
   adjustmentDeltas: readonly number[],
+  voidedPaymentAmounts: readonly number[] = [],
 ): number {
   const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
-  return sum(invoiceTotals) - sum(paymentAmounts) + sum(adjustmentDeltas);
+  return sum(invoiceTotals) - sum(paymentAmounts) + sum(voidedPaymentAmounts) + sum(adjustmentDeltas);
 }
 
 // À instant égal : la facture d'abord, puis l'ajustement, puis le règlement —
-// le relevé ne doit jamais montrer un règlement avant ce qu'il règle.
-const KIND_ORDER: Record<StatementLineKind, number> = { order: 0, adjustment: 1, payment: 2 };
+// le relevé ne doit jamais montrer un règlement avant ce qu'il règle, ni son
+// annulation avant lui.
+const KIND_ORDER: Record<StatementLineKind, number> = { order: 0, adjustment: 1, payment: 2, payment_void: 3 };
 
 /** Les mouvements de la période, datés et triés, avec le solde courant. */
 export function buildStatementLedger(
@@ -72,6 +89,7 @@ export function buildStatementLedger(
   orders: readonly StatementMovementOrder[],
   payments: readonly StatementMovementPayment[],
   adjustments: readonly B2bStatementAdjustment[],
+  voids: readonly StatementMovementVoid[] = [],
 ): B2bStatementLedgerLine[] {
   const lines: Omit<B2bStatementLedgerLine, 'balance'>[] = [
     ...orders.map((o) => ({
@@ -88,9 +106,22 @@ export function buildStatementLedger(
       date: p.paid_at,
       kind: 'payment' as const,
       reference: p.payment_number,
-      description: 'Payment received',
+      description: p.voided_at !== null && p.voided_at !== undefined
+        ? 'Payment received (voided later)'
+        : 'Payment received',
       charge: 0,
       credit: p.amount,
+    })),
+    ...voids.map((v) => ({
+      key: `v:${v.id}`,
+      date: v.voided_at,
+      kind: 'payment_void' as const,
+      reference: v.payment_number,
+      description: v.void_reason !== null && v.void_reason.trim() !== ''
+        ? `Payment voided: ${v.void_reason.trim()}`
+        : 'Payment voided',
+      charge: v.amount,
+      credit: 0,
     })),
     ...adjustments.map((a) => ({
       key: `a:${a.id}`,
