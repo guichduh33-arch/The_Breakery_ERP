@@ -22,11 +22,16 @@ vi.mock('@/lib/supabase.js', () => {
     const result = (): { data: unknown; error: null } => {
       if (table === 'customers') return { data: db.customer, error: null };
       const sel = rec.calls.find((c) => c.method === 'select')?.args[0] as string;
-      const key = table === 'view_b2b_invoices' && sel === 'order_status, outstanding' ? 'balance' : table;
+      const key = table === 'view_b2b_invoices' && sel === 'order_status, outstanding' ? 'balance'
+        // Lectures du solde d'ouverture (lot D) : une clé chacune.
+        : sel === 'invoice_total' ? 'openInvoices'
+          : sel === 'amount' ? 'openPayments'
+            : sel === 'delta' ? 'openAdjustments'
+              : table;
       return { data: db.rows[key] ?? [], error: null };
     };
     const b: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'gt', 'is', 'order', 'limit']) {
+    for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'lt', 'gt', 'is', 'order', 'limit']) {
       b[m] = (...args: unknown[]) => { rec.calls.push({ method: m, args }); return b; };
     }
     b.maybeSingle = () => { rec.calls.push({ method: 'maybeSingle', args: [] }); return Promise.resolve(result()); };
@@ -111,7 +116,7 @@ describe('fetchB2bStatement queries', () => {
     expect(has(q, 'order', 'invoice_date')).toBe(true);
     expect(has(q, 'order', 'invoice_id')).toBe(true);
     expect(s.balanceDue).toBe(1000);
-    expect(s.capped).toEqual({ orders: false, payments: false, balance: false });
+    expect(s.capped).toEqual({ orders: false, payments: false, balance: false, adjustments: false, opening: false });
   });
 
   it('slices each section at the cap and raises its own flag', async () => {
@@ -121,7 +126,7 @@ describe('fetchB2bStatement queries', () => {
     const s = await fetchB2bStatement('c1', PERIOD);
     expect(s.orders).toHaveLength(B2B_STATEMENT_CAP);
     expect(s.payments).toHaveLength(B2B_STATEMENT_CAP);
-    expect(s.capped).toEqual({ orders: true, payments: true, balance: true });
+    expect(s.capped).toEqual({ orders: true, payments: true, balance: true, adjustments: false, opening: false });
     // Un solde tronqué n'est jamais rendu comme un chiffre.
     expect(s.balanceDue).toBeNull();
   });
@@ -129,8 +134,53 @@ describe('fetchB2bStatement queries', () => {
   it('raises only the flag of the section that overflows', async () => {
     db.rows.b2b_payments = Array.from({ length: B2B_STATEMENT_CAP + 1 }, (_, i) => paymentRow(i));
     const s = await fetchB2bStatement('c1', PERIOD);
-    expect(s.capped).toEqual({ orders: false, payments: true, balance: false });
+    expect(s.capped).toEqual({ orders: false, payments: true, balance: false, adjustments: false, opening: false });
     expect(s.balanceDue).toBe(0);
+  });
+
+  it('reads the opening balance from everything strictly before the period, voided rows excluded', async () => {
+    db.rows.openInvoices = [{ invoice_total: 1000 }, { invoice_total: 500 }];
+    db.rows.openPayments = [{ amount: 700 }];
+    db.rows.openAdjustments = [{ delta: -100 }, { delta: 50 }];
+    const s = await fetchB2bStatement('c1', PERIOD);
+    const inv = query('view_b2b_invoices', 'invoice_total');
+    expect(has(inv, 'eq', 'customer_id', 'c1')).toBe(true);
+    expect(has(inv, 'neq', 'order_status', 'voided')).toBe(true);
+    expect(has(inv, 'lt', 'invoice_date', START)).toBe(true);
+    const pay = query('b2b_payments', 'amount');
+    expect(has(pay, 'is', 'voided_at', null)).toBe(true);
+    expect(has(pay, 'lt', 'paid_at', START)).toBe(true);
+    const adj = query('b2b_balance_adjustments', 'delta');
+    expect(has(adj, 'eq', 'customer_id', 'c1')).toBe(true);
+    expect(has(adj, 'lt', 'created_at', START)).toBe(true);
+    // 1 500 − 700 − 100 + 50
+    expect(s.openingBalance).toBe(750);
+    expect(s.closingBalance).toBe(750);
+  });
+
+  it('lists the period adjustments and carries them into the running balance', async () => {
+    db.rows.openInvoices = [{ invoice_total: 200 }];
+    db.rows.view_b2b_invoices = [orderRow(1, 100)];
+    db.rows.b2b_payments = [paymentRow(1)];
+    db.rows.b2b_balance_adjustments = [{ id: 'a1', created_at: '2026-11-07T02:00:00Z', delta: '-30', reason: 'Write-off' }];
+    const s = await fetchB2bStatement('c1', PERIOD);
+    const q = query('b2b_balance_adjustments', 'id, created_at');
+    expect(has(q, 'gte', 'created_at', START)).toBe(true);
+    expect(has(q, 'lte', 'created_at', END)).toBe(true);
+    expect(s.adjustments).toEqual([{ id: 'a1', created_at: '2026-11-07T02:00:00Z', delta: -30, reason: 'Write-off' }]);
+    // 200 + 100 (commande du 5) − 10 (règlement du 6) − 30 (ajustement du 7)
+    expect(s.ledger.map((l) => l.balance)).toEqual([300, 290, 260]);
+    expect(s.closingBalance).toBe(260);
+  });
+
+  it('never prints an opening or running balance built on a capped read', async () => {
+    db.rows.openPayments = Array.from({ length: B2B_STATEMENT_CAP + 1 }, () => ({ amount: 1 }));
+    db.rows.view_b2b_invoices = [orderRow(1, 100)];
+    const s = await fetchB2bStatement('c1', PERIOD);
+    expect(s.capped.opening).toBe(true);
+    expect(s.openingBalance).toBeNull();
+    expect(s.ledger.every((l) => l.balance === null)).toBe(true);
+    expect(s.closingBalance).toBeNull();
   });
 
   it('drops a voided row even if the view returned one', async () => {

@@ -11,6 +11,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import B2BStatementPage from '../B2BStatementPage.js';
 import type * as StatementHook from '@/features/btob/hooks/useB2bStatement.js';
+import { buildStatementLedger } from '@/features/btob/b2bStatementLedger.js';
 
 vi.mock('@/lib/supabase.js', () => ({ supabase: {} }));
 
@@ -42,11 +43,18 @@ const STATEMENT = {
   payments: [
     { id: 'p1', payment_number: 'PAY-0001', paid_at: '2026-11-05T02:00:00Z', method: 'transfer', reference: 'TRX-9', amount: 400_000 },
   ],
+  // Une baisse de créance passée en perte : ligne du compte courant (lot D).
+  adjustments: [
+    { id: 'a1', created_at: '2026-11-20T02:00:00Z', delta: -50_000, reason: 'Rounding write-off' },
+  ],
+  openingBalance: 300_000,
+  closingBalance: 1_100_000,
   orderTotals: { total: 1_250_000, paid: 400_000, outstanding: 850_000 },
   paymentsTotal: 400_000,
   balanceDue: 1_100_000,
-  capped: { orders: false, payments: false, balance: false },
+  capped: { orders: false, payments: false, balance: false, adjustments: false, opening: false },
 };
+const LEDGER = buildStatementLedger(300_000, STATEMENT.orders, STATEMENT.payments, STATEMENT.adjustments);
 
 vi.mock('@/features/btob/hooks/useB2bCustomers.js', () => ({
   useB2bCustomers: () => ({
@@ -68,6 +76,7 @@ vi.mock('@/features/btob/hooks/useB2bStatement.js', async (importOriginal) => {
       if (state.error) return { data: undefined, isLoading: false, error: new Error('boom'), refetch: vi.fn() };
       const data = {
         ...STATEMENT,
+        ledger: LEDGER,
         balanceDue: state.balanceCapped ? null : STATEMENT.balanceDue,
         capped: { ...STATEMENT.capped, orders: state.capped, balance: state.balanceCapped },
       };
@@ -125,12 +134,12 @@ describe('B2BStatementPage', () => {
     expect(within(doc).getByText('PT Kuta Hotel')).toBeInTheDocument();
     expect(within(doc).getByText('01.234.567.8-901.000')).toBeInTheDocument();
     expect(within(doc).getByText('30 days')).toBeInTheDocument();
-    expect(within(doc).getByText(/November 1, 2026/)).toBeInTheDocument();
+    expect(within(doc).getAllByText(/November 1, 2026/).length).toBeGreaterThan(0);
 
     expect(within(doc).getByText('B2B-0001')).toBeInTheDocument();
-    expect(within(doc).getByText('INV-0001')).toBeInTheDocument();
-    expect(within(doc).getByText('Not delivered')).toBeInTheDocument();
-    expect(within(doc).getByText('PAY-0001')).toBeInTheDocument();
+    expect(within(doc).getAllByText('INV-0001').length).toBeGreaterThan(0);
+    expect(within(doc).getByText('Not collected')).toBeInTheDocument();
+    expect(within(doc).getAllByText('PAY-0001').length).toBeGreaterThan(0);
     expect(within(doc).getByText('Bank transfer')).toBeInTheDocument();
 
     expect(screen.getByTestId('statement-orders-total')).toHaveTextContent(/1[.,]250[.,]000/);
@@ -139,6 +148,25 @@ describe('B2BStatementPage', () => {
     expect(screen.getByTestId('statement-summary-balance')).toHaveTextContent(/1[.,]100[.,]000/);
     expect(within(doc).getByText(/balance due as of/i)).toBeInTheDocument();
     expect(within(doc).queryByRole('note')).not.toBeInTheDocument();
+  });
+
+  it('opens on the opening balance and shows the running balance after each movement, adjustments included', () => {
+    renderPage('/backoffice/b2b/statement?customer=c1&from=2026-11-01&to=2026-11-30');
+    const ledger = screen.getByTestId('statement-ledger');
+    expect(screen.getByTestId('statement-opening-balance')).toHaveTextContent(/300[.,]000/);
+    expect(within(ledger).getByText(/Opening balance on November 1, 2026/)).toBeInTheDocument();
+    const rows = within(ledger).getAllByRole('row').filter((r) => r.getAttribute('data-testid')?.startsWith('statement-ledger-'));
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual([
+      'statement-ledger-o:o1', 'statement-ledger-p:p1', 'statement-ledger-o:o2', 'statement-ledger-a:a1',
+    ]);
+    // Solde courant : 300 000 + 1 000 000 − 400 000 + 250 000 − 50 000.
+    expect(rows[0]).toHaveTextContent(/1[.,]300[.,]000/);
+    expect(rows[1]).toHaveTextContent(/900[.,]000/);
+    expect(rows[2]).toHaveTextContent(/1[.,]150[.,]000/);
+    expect(rows[3]).toHaveTextContent(/Balance adjustment: Rounding write-off/);
+    expect(rows[3]).toHaveTextContent(/1[.,]100[.,]000/);
+    expect(screen.getByTestId('statement-closing-balance')).toHaveTextContent(/1[.,]100[.,]000/);
+    expect(screen.getByTestId('statement-summary-opening')).toHaveTextContent(/300[.,]000/);
   });
 
   it('prints with window.print()', () => {

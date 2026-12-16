@@ -9,7 +9,12 @@
 //   - `view_b2b_invoices`  : une ligne par commande B2B non annulée. La date
 //     d'une commande est `invoice_date` (= `orders.created_at`), la même date
 //     que le grand livre (ADR-053, décision 4) ;
-//   - `b2b_payments`       : le registre des règlements, daté par `paid_at`.
+//   - `b2b_payments`       : le registre des règlements, daté par `paid_at` ;
+//   - `b2b_balance_adjustments` : les ajustements de créance (lot D,
+//     2026-12-16), lignes du compte courant au même titre que les règlements.
+//
+// Compte courant (lot D) : solde d'ouverture de la période et solde après
+// chaque mouvement — voir `b2bStatementLedger.ts`.
 //
 // Les bornes de période sont des JOURS MÉTIER (Asia/Makassar) convertis en
 // instants par les helpers du domaine : `to` inclut toute sa journée.
@@ -21,6 +26,13 @@ import { toLocalDayEndUTC, toLocalDayStartUTC } from '@breakery/domain';
 import { monthStartIsoDate, todayIsoDate } from '@breakery/utils';
 import type { Database } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase.js';
+import {
+  buildStatementLedger,
+  closingBalance,
+  openingBalance,
+  type B2bStatementAdjustment,
+  type B2bStatementLedgerLine,
+} from '../b2bStatementLedger.js';
 
 // Valeurs d'enum Postgres typées par les types générés (source unique).
 const B2B_CUSTOMER_TYPE = 'b2b' satisfies Database['public']['Enums']['customer_type'];
@@ -70,6 +82,13 @@ export interface B2bStatement {
   customer:   B2bStatementCustomer | null;
   orders:     B2bStatementOrder[];
   payments:   B2bStatementPayment[];
+  adjustments: B2bStatementAdjustment[];
+  /** Solde dû au premier instant de la période ; `null` si incomplet. */
+  openingBalance: number | null;
+  /** Mouvements de la période dans l'ordre des dates, solde après chacun. */
+  ledger:     B2bStatementLedgerLine[];
+  /** Solde après le dernier mouvement de la période ; `null` si incomplet. */
+  closingBalance: number | null;
   orderTotals:   B2bStatementTotals;
   paymentsTotal: number;
   /**
@@ -79,7 +98,7 @@ export interface B2bStatement {
    */
   balanceDue:    number | null;
   /** Une section a dépassé le plafond : ses totaux sont incomplets. */
-  capped: { orders: boolean; payments: boolean; balance: boolean };
+  capped: { orders: boolean; payments: boolean; balance: boolean; adjustments: boolean; opening: boolean };
 }
 
 export interface StatementPeriod { from: string; to: string }
@@ -186,7 +205,7 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
   const id = customerId;
   const { startTs, endTs } = statementBounds(period);
 
-  const [cust, ord, pay, bal] = await Promise.all([
+  const [cust, ord, pay, bal, adj, openInv, openPay, openAdj] = await Promise.all([
     supabase
       .from('customers')
       .select('id, name, b2b_company_name, b2b_tax_id, b2b_payment_terms_days, phone, email')
@@ -228,11 +247,52 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
       .order('invoice_date', { ascending: true })
       .order('invoice_id', { ascending: true })
       .limit(B2B_STATEMENT_CAP + 1),
+    // Ajustements de créance de la période (lecture b2b.read + session PIN).
+    supabase
+      .from('b2b_balance_adjustments')
+      .select('id, created_at, delta, reason')
+      .eq('customer_id', id)
+      .gte('created_at', startTs)
+      .lte('created_at', endTs)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(B2B_STATEMENT_CAP + 1),
+    // Solde d'ouverture : tout ce qui précède le premier instant de la période.
+    supabase
+      .from('view_b2b_invoices')
+      .select('invoice_total')
+      .eq('customer_id', id)
+      .neq('order_status', VOIDED_STATUS)
+      .lt('invoice_date', startTs)
+      .order('invoice_date', { ascending: true })
+      .order('invoice_id', { ascending: true })
+      .limit(B2B_STATEMENT_CAP + 1),
+    supabase
+      .from('b2b_payments')
+      .select('amount')
+      .eq('customer_id', id)
+      .is('voided_at', null)
+      .lt('paid_at', startTs)
+      .order('paid_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(B2B_STATEMENT_CAP + 1),
+    supabase
+      .from('b2b_balance_adjustments')
+      .select('delta')
+      .eq('customer_id', id)
+      .lt('created_at', startTs)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(B2B_STATEMENT_CAP + 1),
   ]);
   if (cust.error) throw cust.error;
   if (ord.error) throw ord.error;
   if (pay.error) throw pay.error;
   if (bal.error) throw bal.error;
+  if (adj.error) throw adj.error;
+  if (openInv.error) throw openInv.error;
+  if (openPay.error) throw openPay.error;
+  if (openAdj.error) throw openAdj.error;
 
   const ordRaw = (ord.data ?? []) as unknown as RawOrder[];
   const payRaw = (pay.data ?? []) as unknown as {
@@ -253,11 +313,38 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
     amount:         Number(r.amount),
   })));
 
+  const adjRaw = (adj.data ?? []) as unknown as {
+    id: string; created_at: string; delta: number | string; reason: string | null;
+  }[];
+  const adjustments: B2bStatementAdjustment[] = adjRaw.slice(0, B2B_STATEMENT_CAP).map((r) => ({
+    id: r.id, created_at: r.created_at, delta: Number(r.delta), reason: r.reason,
+  }));
+  const openInvRaw = (openInv.data ?? []) as unknown as { invoice_total: number | string | null }[];
+  const openPayRaw = (openPay.data ?? []) as unknown as { amount: number | string | null }[];
+  const openAdjRaw = (openAdj.data ?? []) as unknown as { delta: number | string | null }[];
+  const openingCapped = openInvRaw.length > B2B_STATEMENT_CAP
+    || openPayRaw.length > B2B_STATEMENT_CAP
+    || openAdjRaw.length > B2B_STATEMENT_CAP;
+  const adjustmentsCapped = adjRaw.length > B2B_STATEMENT_CAP;
+  const opening = openingCapped ? null : openingBalance(
+    openInvRaw.map((r) => Number(r.invoice_total ?? 0)),
+    openPayRaw.map((r) => Number(r.amount ?? 0)),
+    openAdjRaw.map((r) => Number(r.delta ?? 0)),
+  );
+  // Une section de la période tronquée rend aussi le solde courant faux.
+  const ledgerOpening = ordRaw.length > B2B_STATEMENT_CAP || payRaw.length > B2B_STATEMENT_CAP || adjustmentsCapped
+    ? null : opening;
+  const ledger = buildStatementLedger(ledgerOpening, orders, payments, adjustments);
+
   const balanceCapped = balRaw.length > B2B_STATEMENT_CAP;
   return {
     customer:      cust.data ?? null,
     orders,
     payments,
+    adjustments,
+    openingBalance: opening,
+    ledger,
+    closingBalance: closingBalance(ledgerOpening, ledger),
     orderTotals:   orderTotals(orders),
     paymentsTotal: paymentsTotal(payments),
     balanceDue:    balanceCapped ? null : balanceDue(balRaw.map(toOrder)),
@@ -265,6 +352,8 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
       orders:   ordRaw.length > B2B_STATEMENT_CAP,
       payments: payRaw.length > B2B_STATEMENT_CAP,
       balance:  balanceCapped,
+      adjustments: adjustmentsCapped,
+      opening:  openingCapped,
     },
   };
 }
