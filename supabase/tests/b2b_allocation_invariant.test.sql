@@ -169,6 +169,8 @@ SELECT ok(
 SELECT is(
   (SELECT count(*) FROM b2b_payments p
     WHERE p.customer_id <> 'b2b53001-0000-0000-0000-000000000001'
+      -- Un règlement annulé n'a plus d'allocation (invariant voided ⇒ 0 alloué).
+      AND p.voided_at IS NULL
       AND p.amount <> (SELECT COALESCE(SUM(a.amount_applied), 0)
                          FROM b2b_payment_allocations a WHERE a.payment_id = p.id)),
   0::bigint,
