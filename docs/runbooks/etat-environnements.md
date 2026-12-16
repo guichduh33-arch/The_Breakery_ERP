@@ -26,6 +26,26 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 16 décembre 2026, 15 h 32 — vente non saisie au rapprochement bancaire (ADR-075, PR #872) en production côté base et back-office `aeb6e157`
+
+Relevé du 16 décembre 2026, UTC+8. Base de production, base de dev et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK.
+Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : rapprocher le versement QRIS du 13 décembre (2 965 368 IDR), supérieur
+aux ventes QRIS saisies du 12 (2 952 000 IDR) parce qu'une vente de 30 000 IDR
+n'a pas été saisie en caisse.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Base de dev | `20261216000001_bank_reconciliation_unrecorded_sale` appliquée le 16 décembre avec l'accord de Mamat. Types régénérés : identiques à ceux de la PR pour `bank_reconciliation_post_v9` et `unrecorded_sale_amount` | — |
+| Preuves sur `aeb6e157` | `ci.yml` run `49730233956` (push) vert. `pgtap-pr.yml` run `49730428861` (`workflow_dispatch`) vert, `pgtap-exclusive` compris ; le nouveau fichier `bank_reconciliation_unrecorded_sale.test.sql` est passé sur la PR | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | `bank_reconciliation_post_v8` : même corps (`md5` `8d64079328974c83509e226ef3f62643`) qu'en dev avant la migration ; comptes `4100`, `2110`, `1112`, `1115` actifs ; `current_pb1_rate`, `round_idr` et `_bank_money` présents | — |
+| Migration additive | `20261216000001` appliquée sans son `DROP FUNCTION` sous `20261216135524` (`bank_reconciliation_unrecorded_sale_additive`). Après : `bank_reconciliation_post_v9` de même corps qu'en dev (`md5` `7f2cfce23e54df82e042ef56558a7acb`), `anon` sans `EXECUTE`, `authenticated` avec | — |
+| Publication | `production-backoffice.yml`, run `49735022793`, approuvé par Mamat, job `publish` vert à 15 h 05 ; alias `backoffice.the-breakery.com` posé sur le build de `aeb6e157`, qui appelle `bank_reconciliation_post_v9` | Rapporté par GitHub. Fichiers servis non relus : le domaine n'était pas joignable depuis la session |
+| Retrait | Avant : aucune fonction de la base et aucun fichier de `apps` ou `supabase/functions` hors tests ne citaient `bank_reconciliation_post_v8`. Retrait appliqué sous `20261216153155` (`bank_reconciliation_unrecorded_sale_retire_v8`). Après : seule `bank_reconciliation_post_v9` reste, de même corps qu'en dev | Un onglet resté ouvert sur l'ancien back-office voit son envoi refusé jusqu'au rechargement |
+| Versement du 13 décembre | Non rapproché à la date du relevé | À faire par Mamat, avec son PIN : vente non saisie 30 000, frais 16 632 |
+
 ## Complément du 15 décembre 2026, 0 h 49 — APK tablettes 1.28 (bouton « Print Wi-Fi code », ADR-072) installée sur le CS30 et la Galaxy Tab A8
 
 Relevé du 14 décembre 2026, 23 h 28, au 15 décembre 2026, 0 h 49, UTC+8.
