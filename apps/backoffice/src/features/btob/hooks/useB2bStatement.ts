@@ -209,6 +209,9 @@ export async function fetchB2bStatement(customerId: string, period: StatementPer
       .from('b2b_payments')
       .select('id, payment_number, paid_at, method, reference, amount')
       .eq('customer_id', id)
+      // Un règlement annulé (void_b2b_payment_v1) ne compte plus : ses allocations
+      // sont libérées et l'encours rétabli, le relevé doit rester cohérent.
+      .is('voided_at', null)
       .gte('paid_at', startTs)
       .lte('paid_at', endTs)
       .order('paid_at', { ascending: true })

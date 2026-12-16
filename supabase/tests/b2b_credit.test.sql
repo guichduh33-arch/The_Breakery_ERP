@@ -1,5 +1,5 @@
 -- supabase/tests/b2b_credit.test.sql
--- Session 13 / Phase 3.C — pgTAP suite for validate_b2b_credit_limit_v1.
+-- Session 13 / Phase 3.C — pgTAP suite for validate_b2b_credit_limit_v2.
 --
 -- T_B2B_01: function exists
 -- T_B2B_02: retail customer always allowed
@@ -14,6 +14,9 @@ CREATE EXTENSION IF NOT EXISTS pgtap;
 
 SELECT plan(6);
 
+-- La v2 exige un compte connecté avec un droit B2B : EMP000 (SUPER_ADMIN).
+SELECT set_config('request.jwt.claim.sub', (SELECT auth_user_id::text FROM user_profiles WHERE employee_code='EMP000'), true);
+
 -- Fixtures
 INSERT INTO customers (id, name, customer_type)
 VALUES
@@ -26,35 +29,35 @@ VALUES
 
 -- T1: function exists
 SELECT has_function(
-  'public', 'validate_b2b_credit_limit_v1',
+  'public', 'validate_b2b_credit_limit_v2',
   ARRAY['uuid','numeric'],
-  'T_B2B_01: validate_b2b_credit_limit_v1(uuid, numeric) exists'
+  'T_B2B_01: validate_b2b_credit_limit_v2(uuid, numeric) exists'
 );
 
 -- T2: retail always allowed
 SELECT is(
-  (validate_b2b_credit_limit_v1('aaaaaaaa-0000-0000-0000-000000000001', 999999999)->>'allowed')::boolean,
+  (validate_b2b_credit_limit_v2('aaaaaaaa-0000-0000-0000-000000000001', 999999999)->>'allowed')::boolean,
   TRUE,
   'T_B2B_02: retail customer is always allowed regardless of amount'
 );
 
 -- T3: b2b unlimited (NULL limit) -> allowed=true, available=NULL
 SELECT is(
-  (validate_b2b_credit_limit_v1('aaaaaaaa-0000-0000-0000-000000000002', 50000000)->>'allowed')::boolean,
+  (validate_b2b_credit_limit_v2('aaaaaaaa-0000-0000-0000-000000000002', 50000000)->>'allowed')::boolean,
   TRUE,
   'T_B2B_03: b2b with NULL credit_limit is allowed (unlimited)'
 );
 
 -- T4: within limit (balance 200k + order 700k <= 1M)
 SELECT is(
-  (validate_b2b_credit_limit_v1('aaaaaaaa-0000-0000-0000-000000000003', 700000)->>'allowed')::boolean,
+  (validate_b2b_credit_limit_v2('aaaaaaaa-0000-0000-0000-000000000003', 700000)->>'allowed')::boolean,
   TRUE,
   'T_B2B_04: b2b within credit limit is allowed'
 );
 
 -- T5: over limit (balance 200k + order 900k = 1.1M > 1M -> exceed_by 100k)
 SELECT is(
-  (validate_b2b_credit_limit_v1('aaaaaaaa-0000-0000-0000-000000000003', 900000))::jsonb,
+  (validate_b2b_credit_limit_v2('aaaaaaaa-0000-0000-0000-000000000003', 900000))::jsonb,
   jsonb_build_object(
     'allowed', FALSE,
     'customer_type', 'b2b',
@@ -68,7 +71,7 @@ SELECT is(
 
 -- T6: unknown customer raises customer_not_found
 SELECT throws_ok(
-  $$ SELECT validate_b2b_credit_limit_v1('00000000-0000-0000-0000-000000000000', 1000) $$,
+  $$ SELECT validate_b2b_credit_limit_v2('00000000-0000-0000-0000-000000000000', 1000) $$,
   'P0002',
   'customer_not_found',
   'T_B2B_06: unknown customer raises customer_not_found (P0002)'

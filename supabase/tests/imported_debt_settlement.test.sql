@@ -85,8 +85,8 @@ SELECT throws_ok($q$DELETE FROM purchase_payments WHERE purchase_order_id=(SELEC
 
 -- T6-T13 : B2B, règlement de 150 en premier entré premier sorti.
 DO $$ BEGIN PERFORM pg_temp.authenticate_pin((SELECT auth_id FROM inf_actor WHERE kind='owner')); END $$;
-SELECT lives_ok($q$SELECT record_b2b_payment_v7(p_customer_id:=(SELECT id FROM inf_state WHERE tag='customer'),
- p_amount:=150,p_method:='transfer',p_idempotency_key:=(SELECT id FROM inf_state WHERE tag='pay_key'))$q$,
+SELECT lives_ok($q$SELECT record_b2b_payment_v8(p_customer_id:=(SELECT id FROM inf_state WHERE tag='customer'),
+ p_amount:=150,p_method:='transfer',p_reference:='TRF-IMPORT',p_idempotency_key:=(SELECT id FROM inf_state WHERE tag='pay_key'))$q$,
  'a B2B payment can be allocated to imported invoices');
 SELECT is((SELECT status::text FROM orders WHERE id=(SELECT id FROM inf_state WHERE tag='inv1')),'paid',
  'the oldest imported invoice is settled first');

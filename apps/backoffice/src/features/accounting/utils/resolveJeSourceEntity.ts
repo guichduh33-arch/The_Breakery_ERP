@@ -30,7 +30,8 @@
 import type { DrilldownEntity } from '@/features/reports/utils/buildDrilldownUrl.js';
 
 /** Valeurs de `journal_entries_reference_type_check`, relues le 2026-11-30 ;
- *  `payroll_deduction` ajoutée le 2026-12-09 (ADR-066). */
+ *  `payroll_deduction` ajoutée le 2026-12-09 (ADR-066), `b2b_payment_void`
+ *  le 2026-12-16 (void_b2b_payment_v1). */
 export const JE_REFERENCE_TYPES = [
   'sale', 'sale_void', 'sale_refund', 'purchase', 'purchase_return',
   'purchase_payment', 'expense', 'expense_payment', 'shift_close', 'adjustment',
@@ -40,6 +41,7 @@ export const JE_REFERENCE_TYPES = [
   'store_credit_grant', 'store_credit_conversion', 'store_credit_expiry',
   'customer_advance_receipt', 'customer_advance_application',
   'fixed_asset_depreciation', 'fixed_asset_disposal', 'payroll_deduction',
+  'b2b_payment_void',
 ] as const;
 
 export type JeReferenceType = (typeof JE_REFERENCE_TYPES)[number];
@@ -81,9 +83,12 @@ export const JE_SOURCE_RULES: Readonly<Record<JeReferenceType, JeSourceRule>> = 
   // orders.id d'une commande B2B — create_b2b_order, edit_b2b_order, cancel_b2b_order.
   b2b_order:        { kind: 'direct', entity: 'b2b_order' },
   b2b_order_cancel: { kind: 'direct', entity: 'b2b_order' },
-  // record_b2b_payment écrit NULL ; adjust_b2b_balance aussi : la liste des factures.
+  // record_b2b_payment écrit NULL ; adjust_b2b_balance_v5 écrit l'id de
+  // b2b_balance_adjustments, sans page dédiée : la liste des factures.
   b2b_payment:      { kind: 'list', entity: 'b2b_invoices' },
   b2b_adjustment:   { kind: 'list', entity: 'b2b_invoices' },
+  // b2b_payments.id du règlement annulé — pas de page pour un règlement seul.
+  b2b_payment_void: { kind: 'list', entity: 'b2b_invoices' },
   // Trois sens selon l'émetteur (mouvement, session, clé d'idempotence) : la trésorerie.
   cash_movement:    { kind: 'list', entity: 'cash_treasury' },
   // customer_store_credit_ledger.id → customer_id.

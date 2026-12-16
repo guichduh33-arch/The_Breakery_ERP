@@ -28,6 +28,21 @@ describe('durable financial attempts', () => {
     expect(validPayload('loyalty_conversion', 'customer-a', { ...conversion, pin: 'never-save' })).toBe(false);
     expect(validPayload('loyalty_adjustment', 'customer-a', { ...adjustment, token: 'never-save' })).toBe(false);
   });
+  it('accepts a B2B payment proof fingerprint and backdate confirmation, never the file or its path', () => {
+    const base = { customerId: 'customer-a', amount: 100, method: 'transfer', reference: 'TRX-1' };
+    const proof = { mime: 'application/pdf', size: 1024, sha256: 'a'.repeat(64) };
+    expect(validPayload('payment', 'customer-a', base)).toBe(true);
+    expect(validPayload('payment', 'customer-a', { ...base, proof, confirmBackdate: true })).toBe(true);
+    // Revue 2026-12-16 I4 : le PNG est accepté comme justificatif, le GIF non.
+    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, mime: 'image/png' } })).toBe(true);
+    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, mime: 'image/gif' } })).toBe(false);
+    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, size: 6 * 1024 * 1024 } })).toBe(false);
+    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, sha256: 'not-a-digest' } })).toBe(false);
+    expect(validPayload('payment', 'customer-a', { ...base, proof: { ...proof, path: 'payments/x.pdf' } })).toBe(false);
+    expect(validPayload('payment', 'customer-a', { ...base, confirmBackdate: 'yes' })).toBe(false);
+    expect(validPayload('payment', 'customer-a', { ...base, proofPath: 'payments/x.pdf' })).toBe(false);
+  });
+
   it('reads existing v1 strings and preserves the shared error identity', async () => {
     expect(FinancialAttemptError).toBe(SharedFinancialAttemptError);
     const key = 'breakery:financial-attempt:v1:https%3A%2F%2Fdev.supabase.co:profile-a:payment:customer-a';

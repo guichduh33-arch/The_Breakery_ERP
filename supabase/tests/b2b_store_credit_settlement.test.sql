@@ -37,7 +37,7 @@ INSERT INTO customers(id, name, customer_type, category_id, b2b_credit_limit)
 SELECT customer_id, 'BSC ' || name, 'b2b', (SELECT category_id FROM bsc_context), NULL FROM bsc_customer;
 DO $$ DECLARE c record; r jsonb; nonce uuid; amount numeric; BEGIN
   FOR c IN SELECT * FROM bsc_customer LOOP
-    r := create_b2b_order_v11(c.customer_id, jsonb_build_array(jsonb_build_object(
+    r := create_b2b_order_v12(c.customer_id, jsonb_build_array(jsonb_build_object(
       'product_id', (SELECT product_id FROM bsc_context), 'quantity', 1)), NULL, NULL, gen_random_uuid());
     UPDATE bsc_customer SET invoice_id = (r->>'order_id')::uuid WHERE name = c.name;
     amount := CASE c.name WHEN 'insufficient' THEN 10000 WHEN 'partial' THEN 100000
@@ -54,7 +54,9 @@ DO $$ DECLARE c record; r jsonb; nonce uuid; amount numeric; BEGIN
 END $$;
 CREATE FUNCTION pg_temp.bsc_pay(p_name text, p_amount numeric, p_method payment_method,
   p_key uuid DEFAULT NULL, p_date timestamptz DEFAULT now()) RETURNS jsonb LANGUAGE sql AS $$
-  SELECT record_b2b_payment_v7(customer_id, p_amount, p_method, NULL, p_date, NULL, p_key,
+  -- v8 : référence obligatoire hors espèces/avoir.
+  SELECT record_b2b_payment_v8(customer_id, p_amount, p_method,
+    CASE WHEN p_method IN ('cash','store_credit') THEN NULL ELSE 'REF-' || p_method::text END, p_date, NULL, p_key,
     ARRAY[invoice_id]) FROM bsc_customer WHERE name = p_name
 $$;
 CREATE FUNCTION pg_temp.bsc_state() RETURNS jsonb LANGUAGE sql AS $$
@@ -76,8 +78,8 @@ $$;
 CREATE TEMP TABLE bsc_before AS SELECT pg_temp.bsc_state() AS state;
 
 SELECT ok(to_regprocedure('public.record_b2b_payment_v3(uuid,numeric,payment_method,text,timestamptz,text,uuid,uuid[])') IS NULL
-  AND NOT has_function_privilege('anon', 'public.record_b2b_payment_v7(uuid,numeric,payment_method,text,timestamptz,text,uuid,uuid[])','EXECUTE')
-  AND has_function_privilege('authenticated', 'public.record_b2b_payment_v7(uuid,numeric,payment_method,text,timestamptz,text,uuid,uuid[])','EXECUTE'),
+  AND NOT has_function_privilege('anon', 'public.record_b2b_payment_v8(uuid,numeric,payment_method,text,timestamptz,text,uuid,uuid[],text,boolean)','EXECUTE')
+  AND has_function_privilege('authenticated', 'public.record_b2b_payment_v8(uuid,numeric,payment_method,text,timestamptz,text,uuid,uuid[],text,boolean)','EXECUTE'),
   'old signature removed, authenticated granted and anon/PUBLIC inheritance closed');
 SELECT throws_ok($$ SELECT pg_temp.bsc_pay('zero', 1000, 'store_credit') $$,
   'P0016', NULL, 'zero credit rejected');
@@ -145,8 +147,9 @@ SELECT ok((SELECT count(*)=2 FROM b2b_payments WHERE customer_id IN
   'cash/transfer preserve mappings and do not create a credit spend');
 UPDATE bsc_before SET state=pg_temp.bsc_state();
 INSERT INTO fiscal_periods(period_start,period_end,status) VALUES ('2098-10-01','2098-10-31','closed');
+-- v8 : une date future est refusée avant tout contrôle de période (paid_at_in_future).
 SELECT throws_ok($$ SELECT pg_temp.bsc_pay('insufficient',1,'store_credit',gen_random_uuid(),'2098-10-05') $$,
-  'P0004', NULL, 'closed fiscal period rejects credit settlement');
+  'P0001', 'paid_at_in_future', 'a future-dated credit settlement is refused');
 SELECT is(pg_temp.bsc_state(), (SELECT state FROM bsc_before), 'fiscal refusal writes nothing');
 SELECT set_config('request.jwt.claim.sub',denied_auth_id::text,true) FROM bsc_context;
 SELECT throws_ok($$ SELECT pg_temp.bsc_pay('insufficient',1,'store_credit') $$,

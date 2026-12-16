@@ -3,11 +3,18 @@
 // Session 24 / Phase 2.A.4 — list rows from the b2b_payments ledger (S24
 // migration _010). Joined with `customers` for display name. Period filter
 // drives a paid_at lower bound on the server.
+//
+// 2026-12-16 (lot A) : `status` sépare les règlements actifs (défaut, seuls
+// comptés dans les totaux) des règlements annulés, consultables à part avec
+// leur badge « Voided » au lieu de disparaître.
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
 
 export type B2bPaymentsPeriod = 'all' | '7d' | '30d' | 'mtd';
+
+/** Règlements actifs (encaissés) ou annulés (void_b2b_payment_v1). */
+export type B2bPaymentsStatus = 'active' | 'voided';
 
 export interface B2bPaymentReceivedRow {
   id:             string;
@@ -20,6 +27,9 @@ export interface B2bPaymentReceivedRow {
   reference:      string | null;
   paid_at:        string;
   notes:          string | null;
+  proof_path:     string | null;
+  voided_at:      string | null;
+  void_reason:    string | null;
 }
 
 export const B2B_PAYMENTS_RECEIVED_QUERY_KEY = ['b2b-payments-received'] as const;
@@ -49,15 +59,22 @@ function periodLowerBound(period: B2bPaymentsPeriod): string | null {
   }
 }
 
-export function useB2bPaymentsReceived(period: B2bPaymentsPeriod = 'all') {
+export function useB2bPaymentsReceived(
+  period: B2bPaymentsPeriod = 'all',
+  status: B2bPaymentsStatus = 'active',
+  enabled = true,
+) {
   return useQuery<B2bPaymentsReceived>({
-    queryKey: [...B2B_PAYMENTS_RECEIVED_QUERY_KEY, period],
+    queryKey: [...B2B_PAYMENTS_RECEIVED_QUERY_KEY, period, status],
     staleTime: 60_000,
+    enabled,
     queryFn: async () => {
       // CAP + 1 : la ligne de trop prouve la troncature, sans compter `exact`.
-      let q = supabase
+      const base = supabase
         .from('b2b_payments')
-        .select('id, payment_number, customer_id, amount, method, reference, paid_at, notes, customers!inner(name, b2b_company_name)')
+        .select('id, payment_number, customer_id, amount, method, reference, paid_at, notes, proof_path, voided_at, void_reason, customers!inner(name, b2b_company_name)');
+      // Règlements annulés exclus des actifs : ils ne sont plus encaissés (void_b2b_payment_v1).
+      let q = (status === 'voided' ? base.not('voided_at', 'is', null) : base.is('voided_at', null))
         .order('paid_at', { ascending: false })
         .limit(B2B_PAYMENTS_RECEIVED_CAP + 1);
 
@@ -71,6 +88,7 @@ export function useB2bPaymentsReceived(period: B2bPaymentsPeriod = 'all') {
         id: string; payment_number: string; customer_id: string;
         amount: number; method: string; reference: string | null;
         paid_at: string; notes: string | null;
+        proof_path: string | null; voided_at: string | null; void_reason: string | null;
         customers: { name: string | null; b2b_company_name: string | null } | null;
       }[];
       const capped = rows.length > B2B_PAYMENTS_RECEIVED_CAP;
@@ -85,6 +103,9 @@ export function useB2bPaymentsReceived(period: B2bPaymentsPeriod = 'all') {
         reference:      r.reference,
         paid_at:        r.paid_at,
         notes:          r.notes,
+        proof_path:     r.proof_path ?? null,
+        voided_at:      r.voided_at ?? null,
+        void_reason:    r.void_reason ?? null,
       })) };
     },
   });

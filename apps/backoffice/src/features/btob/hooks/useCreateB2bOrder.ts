@@ -7,7 +7,7 @@
 //
 // The RPC creates a B2B order in status='b2b_pending' with paid_at=NULL,
 // emits the JE (DR B2B_AR / CR SALE_B2B_REVENUE) and
-// bumps customers.b2b_current_balance. Gate validate_b2b_credit_limit_v1
+// bumps customers.b2b_current_balance. Gate validate_b2b_credit_limit_v2
 // raises 'credit_limit_exceeded' (P0011) when the proposed order would
 // push the customer over its credit_limit — we surface the DETAIL payload
 // to the caller so the UI can show would_exceed_by.
@@ -31,7 +31,7 @@ export type CreateB2bOrderErrorCode =
   | 'fiscal_period_closed'
   | 'unknown';
 
-// Mirrors the validate_b2b_credit_limit_v1 jsonb payload exactly
+// Mirrors the validate_b2b_credit_limit_v2 jsonb payload exactly
 // (migration 20260517000131). NOTE: the RPC does NOT echo the proposed order
 // amount; `available` is the remaining credit (limit - current_balance).
 export interface CreditLimitExceededPayload {
@@ -128,7 +128,7 @@ export function useCreateB2bOrder() {
       if (args.deliveryDate !== undefined && args.deliveryDate     !== '') rpcArgs.p_delivery_date = args.deliveryDate;
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await supabase.rpc('create_b2b_order_v11', rpcArgs as any);
+      const { data, error } = await supabase.rpc('create_b2b_order_v12', rpcArgs as any);
       if (error) {
         const code = classify(error.message);
         // Supabase exposes Postgres DETAIL on `error.details` (snake_case differs by SDK version);

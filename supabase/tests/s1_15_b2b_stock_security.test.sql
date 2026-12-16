@@ -16,7 +16,7 @@ BEGIN
  VALUES('Stock security fixture','b2b',NULL,0) RETURNING id INTO c;
  INSERT INTO public.products(sku,name,category_id,retail_price,current_stock,track_inventory,deduct_stock,unit)
  VALUES('S115-S-'||gen_random_uuid(),'Pickup security',(SELECT id FROM public.categories LIMIT 1),10000,10,true,false,'pcs') RETURNING id INTO p;
- r:=public.create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1)),NULL,NULL,gen_random_uuid());
+ r:=public.create_b2b_order_v12(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1)),NULL,NULL,gen_random_uuid());
  o:=(r->>'order_id')::uuid;
  refused:=false; changed:=0;
  BEGIN

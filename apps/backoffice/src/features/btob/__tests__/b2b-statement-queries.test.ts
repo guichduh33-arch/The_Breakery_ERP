@@ -26,7 +26,7 @@ vi.mock('@/lib/supabase.js', () => {
       return { data: db.rows[key] ?? [], error: null };
     };
     const b: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'gt', 'order', 'limit']) {
+    for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'gt', 'is', 'order', 'limit']) {
       b[m] = (...args: unknown[]) => { rec.calls.push({ method: m, args }); return b; };
     }
     b.maybeSingle = () => { rec.calls.push({ method: 'maybeSingle', args: [] }); return Promise.resolve(result()); };
@@ -89,10 +89,12 @@ describe('fetchB2bStatement queries', () => {
     expect(has(q, 'limit', B2B_STATEMENT_CAP + 1)).toBe(true);
   });
 
-  it('bounds payments by paid_at', async () => {
+  it('bounds payments by paid_at and excludes voided payments', async () => {
     await fetchB2bStatement('c1', PERIOD);
     const q = query('b2b_payments', 'id, payment_number');
     expect(has(q, 'eq', 'customer_id', 'c1')).toBe(true);
+    // Un règlement annulé (void_b2b_payment_v1) ne figure jamais au relevé.
+    expect(has(q, 'is', 'voided_at', null)).toBe(true);
     expect(has(q, 'gte', 'paid_at', START)).toBe(true);
     expect(has(q, 'lte', 'paid_at', END)).toBe(true);
     expect(has(q, 'limit', B2B_STATEMENT_CAP + 1)).toBe(true);
