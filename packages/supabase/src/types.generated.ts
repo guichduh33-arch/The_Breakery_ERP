@@ -10504,6 +10504,15 @@ export type Database = {
         }
         Returns: Json
       }
+      add_order_item_extras_v2: {
+        Args: {
+          p_extras: Json
+          p_idempotency_key: string
+          p_order_id: string
+          p_session_id?: string
+        }
+        Returns: Json
+      }
       add_order_item_v6: {
         Args: {
           p_idempotency_key: string

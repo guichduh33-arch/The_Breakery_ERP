@@ -7,21 +7,13 @@
 import { useMemo, useState, type JSX } from 'react';
 import { Plus } from 'lucide-react';
 import { ModifierModal } from '@breakery/ui';
-import { formatModifierLabels, type ModifierGroup } from '@breakery/domain';
+import { extraGroupsOf, formatModifierLabels } from '@breakery/domain';
 import { useTabletCartStore } from '@/stores/tabletCartStore';
 import { useProductModifiers } from '@/features/products/hooks/useProductModifiers';
 import { useSentOrderItems, type SentOrderItem } from '../hooks/useSentOrderItems';
 
-/** Groupes proposables après envoi : choix multiples, sans obligation ni défaut. */
-export function extraGroupsOf(groups: readonly ModifierGroup[]): ModifierGroup[] {
-  return groups
-    .filter((group) => group.group_type === 'multi_select')
-    .map((group) => ({
-      ...group,
-      group_required: false,
-      options: group.options.map((option) => ({ ...option, is_default: false })),
-    }));
-}
+// Partagé avec la caisse (ADR-076) : la règle vit dans le domaine.
+export { extraGroupsOf };
 
 function ExtraPicker({ item, onClose }: { item: SentOrderItem; onClose: () => void }): JSX.Element {
   const pending = useTabletCartStore((s) => s.extras.find((e) => e.order_item_id === item.id));

@@ -2,7 +2,7 @@
 //
 // Lus seulement en mode ajout, pour proposer « + Extra » sur une ligne déjà
 // partie en cuisine. La garde d'éligibilité est le miroir de celle de
-// `add_order_item_extras_v1` : le serveur refuse de toute façon le reste, mais
+// `add_order_item_extras_v2` : le serveur refuse de toute façon le reste, mais
 // le bouton n'a pas à être offert sur une ligne qu'il refusera.
 import { useQuery } from '@tanstack/react-query';
 import type { SelectedModifiers } from '@breakery/domain';
