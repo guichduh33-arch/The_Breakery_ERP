@@ -14,7 +14,7 @@
 // here (single source of truth for promo sync), and the per-line cancel flow
 // (tablet pickups) remains because it is triggered from the rows themselves.
 
-import { useState, type JSX } from 'react';
+import { useCallback, useState, type JSX } from 'react';
 import { MapPin, ShoppingBag, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { DiscountModal, PinVerificationModal, SectionLabel, cn } from '@breakery/ui';
@@ -34,6 +34,8 @@ import { CustomerBadge } from './CustomerBadge';
 import { CancelItemModal } from './CancelItemModal';
 import { QtyEditModal } from './QtyEditModal';
 import { useCancelOrderItem } from './hooks/useCancelOrderItem';
+import { canAddCounterExtra } from './hooks/useAddCounterExtras';
+import { CounterExtraPicker } from './CounterExtraPicker';
 
 // cancel-item EF error codes → actionable, English messages. The EF redacts
 // the underlying RPC message (ADR-013 D15/M5 — no raw DB text to the client),
@@ -81,6 +83,7 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
   const lockedIds = useCartStore((s) => s.lockedItemIds);
   const attachedCustomer = useCartStore((s) => s.attachedCustomer);
   const pickedUpOrderId = useCartStore((s) => s.pickedUpOrderId);
+  const offlineOrder = useCartStore((s) => s.offlineOrder);
   const detachCustomer = useCartStore((s) => s.detachCustomer);
   const update = useCartStore((s) => s.update);
   const remove = useCartStore((s) => s.remove);
@@ -100,6 +103,10 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
   // ── per-line cancel (tablet pickups) ─────────────────────────────────────
   const [cancelTarget, setCancelTarget] = useState<CartItem | null>(null);
   const cancelMutation = useCancelOrderItem();
+
+  // ── ADR-076 — « + Extra » on a line already sent (saved order only) ──────
+  const [extraTarget, setExtraTarget] = useState<CartItem | null>(null);
+  const closeExtraPicker = useCallback(() => setExtraTarget(null), []);
 
   // ── per-line quantity edit (Numpad) ──────────────────────────────────────
   const [qtyTarget, setQtyTarget] = useState<CartItem | null>(null);
@@ -241,6 +248,9 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
                   onRemove={() => removeWithUndo(item)}
                   onApplyLineDiscount={lineDiscount.openForItem}
                   {...(pickedUp ? { onRequestCancel: (it) => setCancelTarget(it) } : {})}
+                  {...(pickedUp && !offlineOrder && canAddCounterExtra(item, lockedIds.includes(item.id))
+                    ? { onAddExtra: (it) => setExtraTarget(it) }
+                    : {})}
                 />
               </li>
             ))}
@@ -330,6 +340,11 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
             }
           }}
         />
+      )}
+
+      {/* ADR-076 — extras on a sent line (triggered from the row's + Extra) ── */}
+      {extraTarget && pickedUpOrderId && (
+        <CounterExtraPicker item={extraTarget} orderId={pickedUpOrderId} onClose={closeExtraPicker} />
       )}
 
       {/* Per-line quantity edit (triggered from the qty chip on each row) ─── */}
