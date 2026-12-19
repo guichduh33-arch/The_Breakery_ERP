@@ -65,7 +65,8 @@ describe('bouton + Extra sur une ligne de caisse', () => {
   it('éligibilité : miroir des refus serveur', () => {
     expect(canAddCounterExtra(sent, true)).toBe(true);
     expect(canAddCounterExtra(sent, false)).toBe(false);
-    expect(canAddCounterExtra({ ...sent, server_id: undefined }, true)).toBe(false);
+    const { server_id: _unsaved, ...unsaved } = sent;
+    expect(canAddCounterExtra(unsaved, true)).toBe(false);
     expect(canAddCounterExtra({ ...sent, is_cancelled: true }, true)).toBe(false);
     expect(canAddCounterExtra({ ...sent, is_promo_gift: true }, true)).toBe(false);
     expect(canAddCounterExtra({ ...sent, product_type: 'combo' }, true)).toBe(false);
