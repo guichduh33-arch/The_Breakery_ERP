@@ -30,8 +30,10 @@
 //   - Discount button: aria-label "Apply discount on {name}" / "Edit discount
 //     on {name}", absent on locked/cancelled/gift lines.
 //   - Combo lines defer to <ComboLineRow> (unchanged).
+//   - ADR-076: "+ Extra" button (aria-label "Add extra to {name}") on a line
+//     already sent to the kitchen, when the parent passes onAddExtra.
 
-import { Lock, Tag, Trash2 } from 'lucide-react';
+import { Lock, Plus, Tag, Trash2 } from 'lucide-react';
 import type { JSX } from 'react';
 import { toast } from 'sonner';
 import { lineUnitEach, lineTotalOf, formatModifierLabels } from '@breakery/domain';
@@ -53,6 +55,11 @@ export interface CartLineRowProps {
    * (item.id is a real UUID, so the cancel-item RPC can address it).
    */
   onRequestCancel?: (item: CartItem) => void;
+  /**
+   * ADR-076 — provided by ActiveOrderPanel for a sent line that can take
+   * extras (saved order, online). Opens the extras picker.
+   */
+  onAddExtra?: (item: CartItem) => void;
 }
 
 function ComboCartLineRow({
@@ -114,6 +121,7 @@ export function CartLineRow({
   onEditQty,
   onApplyLineDiscount,
   onRequestCancel,
+  onAddExtra,
 }: CartLineRowProps): JSX.Element {
   if (item.product_type === 'combo') {
     return (
@@ -255,6 +263,24 @@ export function CartLineRow({
           </div>
         )}
       </div>
+
+      {/* ADR-076 — add extras to a line already sent to the kitchen. */}
+      {onAddExtra && locked && !cancelled && !isGift && !item.discount && (
+        <button
+          type="button"
+          onClick={() => onAddExtra(item)}
+          aria-label={`Add extra to ${item.name}`}
+          title="Add extra (kitchen gets a new ticket)"
+          className={cn(
+            'h-11 shrink-0 inline-flex items-center gap-1 px-2 rounded-md transition-colors',
+            'text-xs font-semibold uppercase tracking-wide text-text-primary border border-border-subtle hover:bg-bg-input',
+            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold',
+          )}
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          Extra
+        </button>
+      )}
 
       {/* Per-line discount control (manager-PIN gated downstream). */}
       {onApplyLineDiscount && editable && (
