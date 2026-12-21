@@ -1,3 +1,4 @@
+import { backendProjectRef } from '@breakery/utils';
 import { useRef, useState, type JSX } from 'react';
 import { Button, Card, Input, SectionLabel } from '@breakery/ui';
 import { supabaseUrl } from '@/lib/supabase';
@@ -17,7 +18,7 @@ export function TerminalBackupPanel({ readOnly }: { readOnly: boolean }): JSX.El
     if (readOnly || busy || !auth.isAuthenticated || auth.isLocked || !auth.hasPermission('settings.update')) return;
     setBusy(true); setMessage('Preparing encrypted export…');
     try {
-      const projectRef = new URL(supabaseUrl).hostname.split('.')[0] ?? '';
+      const projectRef = backendProjectRef(supabaseUrl);
       const terminalCode = useLanCredential.getState().credential?.code ?? '';
       const snapshot = await captureTerminalBackup({ projectRef, terminalCode,
         origin: window.location.origin, local: localStorage, session: sessionStorage,

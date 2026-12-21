@@ -1,3 +1,4 @@
+import { backendProjectRef } from '@breakery/utils';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Json } from '@breakery/supabase';
@@ -12,7 +13,7 @@ import { executeImport, importPermissions, packageHash, parseImportPackage, pars
 import type { ImportPackage, ImportReceipt, Preview } from './importPackage.js';
 import { HistoricalReferencePanel } from './HistoricalReferencePanel.js';
 
-const projectRef = new URL(supabaseUrl).hostname.split('.')[0] ?? '';
+const projectRef = backendProjectRef(supabaseUrl);
 const message = (error: unknown) => error instanceof Error ? error.message : 'The import could not be completed.';
 function downloadReceipt(receipt: ImportReceipt) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' }));
@@ -51,6 +52,7 @@ export default function HistoricalImportPage() {
     setError(''); setPack(null); setReceipt(null); setConfirmed(false); setBusy(true);
     try {
       if (file.size > 20_000_000) throw new Error('The package exceeds 20 MB.');
+      if (!projectRef) throw new Error('Unrecognized database origin. Import blocked.');
       const parsed = parseImportPackage(await file.text(), projectRef);
       if (!importPermissions(parsed).every((p) => useAuthStore.getState().hasPermission(p))) throw new Error('A required import permission is missing.');
       const hash = await packageHash(parsed);
