@@ -1,6 +1,6 @@
 // apps/backoffice/src/features/accounting/components/exportCashWalletCsv.ts
 // Cash Wallets module — CSV export for the active wallet ledger.
-// Delegates CSV body construction to @breakery/domain buildCsv (RFC 4180 + UTF-8 BOM + id-ID locale).
+// Delegates CSV body construction to @breakery/domain buildCsv (RFC 4180 + UTF-8 BOM + IDR amounts as raw integers).
 // Blob/download glue is kept local (browser-only).
 import { buildCsv, downloadCsv, type CsvColumn } from '@breakery/domain';
 import type { WalletLedgerRow } from '../hooks/useCashWalletLedger.js';
@@ -17,7 +17,7 @@ const COLUMNS: CsvColumn<WalletLedgerRow>[] = [
 ];
 
 export function exportCashWalletCsv(rows: WalletLedgerRow[], walletName: string): void {
-  const csv = buildCsv(rows, COLUMNS, { bom: true, locale: 'id-ID' });
+  const csv = buildCsv(rows, COLUMNS, { bom: true });
   const slug = walletName.toLowerCase().replace(/\s+/g, '-');
   downloadCsv(csv, `cash-${slug}.csv`);
 }

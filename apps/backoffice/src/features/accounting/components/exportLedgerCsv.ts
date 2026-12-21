@@ -2,7 +2,7 @@
 //
 // Lot F6-06 (audit Finance 2026-11-30) — exports CSV du journal et du grand
 // livre. Par le builder commun `buildCsv` de `@breakery/domain` : BOM, CRLF,
-// montants en locale id-ID (format `idr`), dates métier telles quelles, et
+// montants en IDR entiers bruts (format `idr`), dates métier telles quelles, et
 // textes neutralisés contre l'injection de formule. Pas de pourcentage ici :
 // l'exception CSV de `packages/utils/src/format.ts` (point décimal en CSV) ne
 // s'applique donc à aucune colonne.

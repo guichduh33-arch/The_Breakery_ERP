@@ -18,6 +18,7 @@ export interface CsvColumn<T> {
 export interface CsvOptions {
   bom?:       boolean;
   delimiter?: ',' | ';';
+  /** Sans effet sur les montants (`idr`), toujours en entier brut — voir `csvIdr`. */
   locale?:    string;
 }
 
@@ -40,7 +41,28 @@ function escapeCell(v: string, delimiter: string): string {
   return v;
 }
 
-function formatCell(value: string | number | null | undefined, format: CsvFormat | undefined, locale: string): string {
+/**
+ * Montant IDR pour une cellule CSV : entier brut, sans séparateur ni symbole
+ * (`1500099`, `-25000`). Toute surface CSV de l'ERP passe par ici, back-office
+ * comme caisse.
+ *
+ * Pourquoi pas la locale id-ID (`1.500.099`) comme avant : ce séparateur de
+ * milliers est un POINT. Un tableur réglé en anglais ou en français lit
+ * « 12.500 » comme 12,5 — le montant sort divisé par 1 000 — tandis que
+ * « 1.500.099 », impossible à lire comme nombre, reste du texte. Le même
+ * fichier mêlait donc des montants justes, des montants divisés par 1 000 et
+ * des montants non additionnables, selon leur taille. Un entier brut se lit
+ * pareil dans toutes les locales.
+ */
+export function csvIdr(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '';
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return '';
+  const rounded = Math.round(num);
+  return String(rounded === 0 ? 0 : rounded);   // jamais « -0 »
+}
+
+function formatCell(value: string | number | null | undefined, format: CsvFormat | undefined): string {
   if (value === null || value === undefined) return '';
   if (format === undefined || format === 'text') {
     return typeof value === 'string' ? literalText(value) : String(value);
@@ -48,9 +70,7 @@ function formatCell(value: string | number | null | undefined, format: CsvFormat
 
   const num = typeof value === 'number' ? value : Number(value);
   if (format === 'idr' || format === 'idr-round100') {
-    if (!Number.isFinite(num)) return '';
-    const rounded = format === 'idr-round100' ? Math.round(num / 100) * 100 : num;
-    return new Intl.NumberFormat(locale, { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(rounded);
+    return format === 'idr-round100' ? csvIdr(Math.round(num / 100) * 100) : csvIdr(num);
   }
   if (format === 'number') {
     if (!Number.isFinite(num)) return '';
@@ -82,7 +102,7 @@ export function buildCsv<T>(rows: T[], columns: CsvColumn<T>[], opts?: CsvOption
   for (const row of rows) {
     lines.push(
       columns
-        .map((c) => escapeCell(formatCell(c.accessor(row), c.format, o.locale), o.delimiter))
+        .map((c) => escapeCell(formatCell(c.accessor(row), c.format), o.delimiter))
         .join(o.delimiter)
     );
   }

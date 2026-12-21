@@ -77,7 +77,7 @@ Supabase RPC (SECURITY DEFINER, _vN, REVOKE pair)
 
 ### V3 conventions (verified — use these, not the V2 ones)
 
-- **Currency: IDR.** Formatters `formatIdrFull` / `formatIdrCompact` / `formatIdrPrecise` in `features/reports/utils/chartColors.ts`; CSV uses the `'idr-round100'` format (rounds to nearest 100) from `packages/domain/src/reports/csv.ts`. Locale `'id-ID'`.
+- **Currency: IDR.** Formatters `formatIdrFull` / `formatIdrCompact` / `formatIdrPrecise` in `features/reports/utils/chartColors.ts`; CSV uses the `'idr-round100'` format (rounds to nearest 100) from `packages/domain/src/reports/csv.ts`. Locale `'id-ID'` à l'écran seulement : un montant CSV sort en entier brut, sans séparateur (`csvIdr`), car le point des milliers id-ID se lit comme une décimale dans un tableur anglais ou français.
 - **Timezone: `Asia/Makassar` (UTC+8).** Use `toLocalDateStr()` / `toLocalDayStartUTC()` / `toLocalDayEndUTC()` from `packages/domain/src/reports/toLocalDateStr.ts` for date-column comparisons — **`.toISOString()` slices for a local-date filter are an off-by-one bug.** (These helpers DO exist in V3.) Côté SQL en revanche, le fuseau métier est un **paramètre de session PostgreSQL posé pour toute la base** : un cast `::date` sur un `timestamptz` rend DÉJÀ le bon jour métier. Ne jamais conclure à un décalage de fuseau dans une RPC sans l'avoir vérifié **sur les données** ; `business_config.timezone` est un miroir, pas l'autorité.
 - **No i18n.** No `useTranslation` / i18next — don't flag a missing `t()`. Mais l'absence de lib i18n n'est PAS une absence de règle :
   **l'interface parle ANGLAIS, les commentaires et la doc parlent français** (`CLAUDE.md`). Les chaînes sont

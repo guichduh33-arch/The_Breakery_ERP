@@ -10,6 +10,7 @@
 import { type JSX } from 'react';
 import { TrendingUp, AlertTriangle } from 'lucide-react';
 import { Currency, SectionLabel, EmptyState, Button, cn } from '@breakery/ui';
+import { csvIdr } from '@breakery/domain';
 import { useAuthStore } from '@/stores/authStore';
 import { POSReportsLayout } from './components/POSReportsLayout';
 import {
@@ -40,12 +41,12 @@ function downloadCsv(period: ReportsPeriod, data: POSReportsMargin): void {
   const lines: string[] = ['section,label,qty,revenue_ht,cogs,margin,margin_pct'];
   for (const p of data.byProduct) {
     lines.push(
-      `product,${csvEscape(p.productName)},${p.qty},${p.revenueHt},${p.cogs},${p.margin},${p.marginPct}`,
+      `product,${csvEscape(p.productName)},${p.qty},${csvIdr(p.revenueHt)},${csvIdr(p.cogs)},${csvIdr(p.margin)},${p.marginPct}`,
     );
   }
   for (const c of data.byCategory) {
     lines.push(
-      `category,${csvEscape(c.categoryName)},${c.qty},${c.revenueHt},${c.cogs},${c.margin},${c.marginPct}`,
+      `category,${csvEscape(c.categoryName)},${c.qty},${csvIdr(c.revenueHt)},${csvIdr(c.cogs)},${csvIdr(c.margin)},${c.marginPct}`,
     );
   }
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });

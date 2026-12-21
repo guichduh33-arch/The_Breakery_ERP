@@ -32,7 +32,7 @@ RPC (SECURITY DEFINER)          Domain helpers (IO-free)         EF Deno
 ──────────────────────          ────────────────────────         ────────
 get_wastage_report              buildCsv<T>(rows, cols, opts?)   generate-pdf
 get_payments_by_method           ↓ RFC 4180 + UTF-8 BOM            ↓ registry TEMPLATES
-get_pb1_report                   ↓ id-ID locale (IDR)              ↓ rate-limit 30/min durable
+get_pb1_report                   ↓ IDR en entiers bruts (csvIdr)   ↓ rate-limit 30/min durable
 get_stock_movement_ledger        previousPeriod(start, end)        ↓ bucket reports-exports/ TTL 30j
                                 formatDelta(curr, prev) → Delta
 get_orders_list                 downloadCsv(csv, filename)       generate-zreport-pdf
