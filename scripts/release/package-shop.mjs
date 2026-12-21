@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { git, isMain, ROOT } from '../agents/lib.mjs';
 import { checkRelease, githubReader } from './preflight.mjs';
 import { inventory } from './bundle-files.mjs';
-import { files, hash, PRODUCTION_REF, verifyShop } from './verify-shop.mjs';
+import { files, hash, PRODUCTION_REF, productionBackendUrl, verifyShop } from './verify-shop.mjs';
 
 function resolvePackage(source, name) {
   const require = createRequire(join(source, 'package.json'));
@@ -33,6 +33,7 @@ export function copyRuntime(sourcePackage, destination, ancestors = []) {
 export async function packageShop(root, output, proof, validationOnly = false) {
   if (proof.projectRef !== PRODUCTION_REF || git(['rev-parse', 'HEAD']) !== proof.sha
     || git(['status', '--porcelain', '--untracked-files=normal'])) throw new Error('A clean verified production SHA is required');
+  const target = productionBackendUrl(proof.projectRef, proof.backendUrl);
   if (existsSync(output)) throw new Error('Package destination must be new');
   mkdirSync(output, { recursive: true });
   cpSync(join(root, 'apps/pos/dist'), join(output, 'payload/apps/pos/dist'), { recursive: true, dereference: true });
@@ -52,6 +53,7 @@ export async function packageShop(root, output, proof, validationOnly = false) {
   // Cette garde refuse clés privées, env et tokens service-role dans TOUS les fichiers du paquet.
   const entries = inventory(dirname(output), output);
   const manifest = { version: 1, installable: !validationOnly, sha: proof.sha, projectRef: PRODUCTION_REF, platform: 'win32-x64', node: '22.x',
+    ...(target === productionBackendUrl(PRODUCTION_REF) ? {} : { backendUrl: target }),
     lockfileSha256: hash(readFileSync(join(root, 'pnpm-lock.yaml'))), proofs: proof.proofs,
     backendContracts: ['defer_pos_order', 'settle_pos_outstanding', 'close_shift', 'refund-order', 'void-order'],
     files: entries };
@@ -62,7 +64,7 @@ export async function packageShop(root, output, proof, validationOnly = false) {
 if (isMain(import.meta.url)) {
   try {
     if (process.env.RELEASE_ENABLED !== 'true' || process.env.RELEASE_APPROVED !== 'true') throw new Error('Protected release approval required');
-    const proof = await checkRelease({ sha: process.env.RELEASE_SHA, projectRef: process.env.SUPABASE_PROJECT_REF_PRODUCTION,
+    const proof = await checkRelease({ sha: process.env.RELEASE_SHA, projectRef: process.env.SUPABASE_PROJECT_REF_PRODUCTION, backendUrl: process.env.SUPABASE_BACKEND_URL_PRODUCTION,
       get: githubReader(process.env.GITHUB_REPOSITORY, process.env.GITHUB_TOKEN) });
     const result = await packageShop(ROOT, resolve(ROOT, '.release-manifests/shop-package'), proof);
     console.log(JSON.stringify({ sha: result.sha, projectRef: result.projectRef, files: result.files.length }));
