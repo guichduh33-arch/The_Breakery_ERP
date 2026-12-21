@@ -1,6 +1,6 @@
 // apps/backoffice/src/features/btob/hooks/useAdjustB2bBalance.ts
 //
-// S76 — câblage inventaire ⚫ #13 : adjust_b2b_balance_v2 (JE + PIN manager).
+// S76 — câblage inventaire ⚫ #13 : adjust_b2b_balance (JE + PIN manager ; v5 : une baisse s'impute sur les factures ouvertes).
 // Idempotence flavor 2 (S25) : UUID stable par intention via useRef, rotation
 // après succès. PIN en arg RPC = pattern pré-existant S37 (cf. useSignZReport).
 
@@ -34,7 +34,7 @@ export function useAdjustB2bBalance(customerId: string) {
 
   return useMutation<AdjustB2bBalanceResult, Error, AdjustB2bBalanceInput>({
     mutationFn: async ({ delta, reason, managerPin, approverId, approverPin }) => {
-      const { data, error } = await supabase.rpc('adjust_b2b_balance_v4', {
+      const { data, error } = await supabase.rpc('adjust_b2b_balance_v5', {
         p_customer_id:     customerId,
         p_delta:           delta,
         p_reason:          reason,

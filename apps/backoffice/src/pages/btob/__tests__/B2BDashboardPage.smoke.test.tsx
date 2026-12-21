@@ -148,7 +148,10 @@ describe('B2BDashboardPage', () => {
     expect(screen.getByText(/active clients/i)).toBeInTheDocument();
     expect(screen.getByText(/monthly b2b revenue/i)).toBeInTheDocument();
     expect(screen.getByText(/outstanding ar/i)).toBeInTheDocument();
-    expect(screen.getByText(/pending orders/i)).toBeInTheDocument();
+    // Lot D : la tuile compte des factures non soldées, pas des « commandes en cours ».
+    expect(screen.getByText(/^unpaid invoices$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/pending orders/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/unpaid invoices by age/i)).toBeInTheDocument();
     expect(screen.getByText(/total orders/i)).toBeInTheDocument();
     // Les QuickLinks dupliquaient la navigation : une tuile de hub sans valeur
     // courante est un menu, et le menu existe déjà (DESIGN.md, archétype Hub).

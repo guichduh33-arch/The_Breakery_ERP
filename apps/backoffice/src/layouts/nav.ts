@@ -350,7 +350,7 @@ export const NAV_DOMAINS: NavDomain[] = [
         label: 'Finance & notifications',
         links: [
           { to: '/backoffice/settings/expense-thresholds', label: 'Expense thresholds', permission: 'expenses.thresholds.read' },
-          { to: '/backoffice/b2b/settings', label: 'B2B credit settings', permission: 'settings.read' },
+          { to: '/backoffice/b2b/settings', label: 'B2B settings', permission: 'settings.read' },
           { to: '/backoffice/settings/notifications', label: 'Notifications', permission: 'settings.read' },
           { to: '/backoffice/settings/templates/email', label: 'Email templates', permission: 'settings.read' },
           { to: '/backoffice/settings/templates/receipt', label: 'Receipt templates', permission: 'settings.read' },

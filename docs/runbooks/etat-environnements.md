@@ -26,25 +26,34 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
-## Complément du 16 décembre 2026, 19 h 58 — extras multiples et extras ajoutés après envoi en cuisine (ADR-074, PR #871) : base, caisse `1836c8b4` et APK tablettes 1.29
+## Complément du 21 décembre 2026, 21 h 42 — production ERP et Rekana sur VPS
 
-Relevé du 15 décembre 2026, 16 h 14, au 16 décembre 2026, 19 h 58, UTC+8.
-Base de production, poste de caisse `Pos` et tablettes ; aucune Edge Function,
-aucun back-office republié. Observé directement, sauf les lignes rapportées
-par GitHub.
+La bascule autorisée de la base, de l'API, des fichiers et des clients de
+production a été observée le 21 décembre, UTC+8. Le bilan détaillé, les SHA,
+les contrôles et les limites sont dans le [relevé de bascule VPS](vps-cutover-20261221.md).
+Le projet Supabase hébergé antérieur est conservé pour le retour contrôlé ; la
+CI de développement utilise encore son environnement distinct. Les sections
+historiques ci-dessous ne décrivent donc pas la cible de production actuelle.
 
-Motif : demande de Mamat — plusieurs extras sur un même produit, et ajout d'un
-extra depuis la tablette serveur quand la commande est déjà partie en cuisine.
-Mise en production décidée par Mamat le 15 décembre, sans code manager.
+## Complément du 16 décembre 2026, 15 h 32 — vente non saisie au rapprochement bancaire (ADR-075, PR #872) en production côté base et back-office `aeb6e157`
+
+Relevé du 16 décembre 2026, UTC+8. Base de production, base de dev et
+back-office ; aucune Edge Function, aucun paquet caisse, aucune APK.
+Observé directement, sauf les lignes rapportées par GitHub.
+
+Motif : rapprocher le versement QRIS du 13 décembre (2 965 368 IDR), supérieur
+aux ventes QRIS saisies du 12 (2 952 000 IDR) parce qu'une vente de 30 000 IDR
+n'a pas été saisie en caisse.
 
 | Surface | Observation | Limite |
 |---|---|---|
-| Base de production | Avant : corps des fonctions appelées identiques au dev (`md5`), table absente. Migration `20261215000001_adr074_tablet_item_extras` appliquée sous `20261215161418`. Après : `add_order_item_extras_v1` exécutable par `authenticated`, pas par `anon` ; RLS active sur `order_item_extras_idempotency_keys` ; 399 options `multi_select` actives, aucun groupe d'extras en `single_select` | Aucun extra ajouté en production pour vérifier |
-| Paquet caisse | `package-shop-release.yml`, run `49535225423`, vert sur `1836c8b4` (fusion de #871), après la preuve pgTAP `workflow_dispatch` (run `49529333960`). Archive SHA-256 `ab3be1b3…`, égale à son `.sha256` ; `release.json` porte `1836c8b4` | Rapporté par GitHub pour le run |
-| Poste de caisse `Pos` | Aucune session de caisse ouverte (dernière close à 18 h 11). Installation par MeshCentral dans `C:\BreakeryV3\updates-1836c8b4`, configuration reprise de `updates-779e4ed2`. `install-shop` : `SHOP_RELEASE_VERIFIED 1836c8b4`, code 0, état `verified` à 19 h 23. Les deux `/health` répondent `ok`, `release_sha` `1836c8b4` ; tâche planifiée en cours. Release précédente gardée : `779e4ed2` | Écran caisse non rechargé et imprimante non contrôlée au relevé |
-| APK 1.29 | Fabriquée sur `DESKTOP-EUP9I15` depuis le `dist` du paquet `1836c8b4` (point d'entrée `index-DqZgvGn-.js`), `assembleDebug` (JDK 21). `com.thebreakery.pos` 1.29 (code 30), SHA-256 `5e7a3ab6f7b786eecad8410b8fabc8f06fc85612673c646bb4b3be87ab10c4b8`, certificat `100d48b8…`, égal à celui de la 1.28. Conservée hors Git sous `.release-manifests/tablet-apk-1.29-20261216/` | — |
-| CS30 (`A59T11BGT3A01119`) | USB. Avant : 1.28 (code 29), certificat installé `100d48b8…`. `adb install -r` : 1.29 (code 30) à 19 h 55, première installation inchangée (8 octobre) ; l'application démarre | Écran non relu |
-| Galaxy Tab A8 (`R9RT200NJHB`) | USB. Avant : 1.28 (code 29), certificat installé `100d48b8…`. `adb install -r` : 1.29 (code 30) à 19 h 58, première installation inchangée (22 août) ; l'application démarre | Écran non relu. Batterie à 8 % au relevé |
+| Base de dev | `20261216000001_bank_reconciliation_unrecorded_sale` appliquée le 16 décembre avec l'accord de Mamat. Types régénérés : identiques à ceux de la PR pour `bank_reconciliation_post_v9` et `unrecorded_sale_amount` | — |
+| Preuves sur `aeb6e157` | `ci.yml` run `49730233956` (push) vert. `pgtap-pr.yml` run `49730428861` (`workflow_dispatch`) vert, `pgtap-exclusive` compris ; le nouveau fichier `bank_reconciliation_unrecorded_sale.test.sql` est passé sur la PR | Rapporté par GitHub. pgTAP tourne sur la base de dev |
+| Base de production, avant écriture | `bank_reconciliation_post_v8` : même corps (`md5` `8d64079328974c83509e226ef3f62643`) qu'en dev avant la migration ; comptes `4100`, `2110`, `1112`, `1115` actifs ; `current_pb1_rate`, `round_idr` et `_bank_money` présents | — |
+| Migration additive | `20261216000001` appliquée sans son `DROP FUNCTION` sous `20261216135524` (`bank_reconciliation_unrecorded_sale_additive`). Après : `bank_reconciliation_post_v9` de même corps qu'en dev (`md5` `7f2cfce23e54df82e042ef56558a7acb`), `anon` sans `EXECUTE`, `authenticated` avec | — |
+| Publication | `production-backoffice.yml`, run `49735022793`, approuvé par Mamat, job `publish` vert à 15 h 05 ; alias `backoffice.the-breakery.com` posé sur le build de `aeb6e157`, qui appelle `bank_reconciliation_post_v9` | Rapporté par GitHub. Fichiers servis non relus : le domaine n'était pas joignable depuis la session |
+| Retrait | Avant : aucune fonction de la base et aucun fichier de `apps` ou `supabase/functions` hors tests ne citaient `bank_reconciliation_post_v8`. Retrait appliqué sous `20261216153155` (`bank_reconciliation_unrecorded_sale_retire_v8`). Après : seule `bank_reconciliation_post_v9` reste, de même corps qu'en dev | Un onglet resté ouvert sur l'ancien back-office voit son envoi refusé jusqu'au rechargement |
+| Versement du 13 décembre | Non rapproché à la date du relevé | À faire par Mamat, avec son PIN : vente non saisie 30 000, frais 16 632 |
 
 ## Complément du 15 décembre 2026, 0 h 49 — APK tablettes 1.28 (bouton « Print Wi-Fi code », ADR-072) installée sur le CS30 et la Galaxy Tab A8
 

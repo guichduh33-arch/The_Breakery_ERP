@@ -1,4 +1,5 @@
 // ADR-074 — envoi des extras posés sur des articles déjà partis en cuisine.
+// ADR-076 — la caisse passe par le même envoi, avec sa session ouverte.
 //
 // La RPC fusionne les extras dans la ligne existante (prix, total, ingrédients
 // relus serveur) ; elle est idempotente par clé : un rejeu de la même
@@ -21,15 +22,18 @@ export async function sendTabletExtras(args: {
   idempotencyKey: string;
   extras: TabletExtraAdd[];
   signal: AbortSignal;
+  /** ADR-076 — caisse : session ouverte de l'appelant. Absente : tablette. */
+  sessionId?: string;
 }): Promise<void> {
   const payload = args.extras.map((extra) => ({
     order_item_id: extra.order_item_id,
     modifiers: extra.modifiers.map((m) => ({ group_name: m.group_name, option_label: m.option_label })),
   }));
-  const { error } = await supabase.rpc('add_order_item_extras_v1', {
+  const { error } = await supabase.rpc('add_order_item_extras_v2', {
     p_idempotency_key: args.idempotencyKey,
     p_order_id: args.orderId,
     p_extras: payload as unknown as Json,
+    ...(args.sessionId ? { p_session_id: args.sessionId } : {}),
   }).abortSignal(args.signal);
   if (error) throw Object.assign(new Error(error.message), { details: error });
 }

@@ -25,7 +25,9 @@ import {
   useCreateB2bOrder,
   CreateB2bOrderError,
   type CreditLimitExceededPayload,
+  type CreateB2bOrderResult,
 } from '../hooks/useCreateB2bOrder.js';
+import { b2bOrderFingerprint, resolveB2bOrderKey } from '../b2bOrderIdempotency.js';
 import { useB2bCustomers } from '../hooks/useB2bCustomers.js';
 import { useProductsForB2bOrder } from '../hooks/useProductsForB2bOrder.js';
 import { checkB2bStockAvailability, useB2bStockAvailability } from '../hooks/useB2bStockAvailability.js';
@@ -52,9 +54,11 @@ function newRow(): ItemRow {
 export interface CreateB2bOrderModalProps {
   open:    boolean;
   onClose: () => void;
+  /** Appelé avec la commande créée, juste avant la fermeture (numéros + lien). */
+  onCreated?: (result: CreateB2bOrderResult) => void;
 }
 
-export function CreateB2bOrderModal({ open, onClose }: CreateB2bOrderModalProps): JSX.Element {
+export function CreateB2bOrderModal({ open, onClose, onCreated }: CreateB2bOrderModalProps): JSX.Element {
   const createMut = useCreateB2bOrder();
   const customers = useB2bCustomers();
   const products  = useProductsForB2bOrder();
@@ -72,6 +76,8 @@ export function CreateB2bOrderModal({ open, onClose }: CreateB2bOrderModalProps)
   const [formError, setFormError]         = useState<string | null>(null);
   const [creditPayload, setCreditPayload] = useState<CreditLimitExceededPayload | null>(null);
   const submitting = useRef(false);
+  // Empreinte du dernier envoi fait avec la clé courante (voir b2bOrderIdempotency).
+  const sentFingerprint = useRef<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -80,6 +86,7 @@ export function CreateB2bOrderModal({ open, onClose }: CreateB2bOrderModalProps)
       setNotes('');
       setDeliveryDate('');
       setIdempotencyKey(crypto.randomUUID());
+      sentFingerprint.current = null;
       setFormError(null);
       setCreditPayload(null);
     }
@@ -146,7 +153,7 @@ export function CreateB2bOrderModal({ open, onClose }: CreateB2bOrderModalProps)
     setFormError(null);
     setCreditPayload(null);
 
-    const payload = {
+    const base = {
       customerId,
       items: items.map((r) => ({
         product_id: r.productId,
@@ -156,21 +163,28 @@ export function CreateB2bOrderModal({ open, onClose }: CreateB2bOrderModalProps)
       })),
       ...(notes.trim()        !== '' ? { notes:        notes.trim() }        : {}),
       ...(deliveryDate.trim() !== '' ? { deliveryDate: deliveryDate.trim() } : {}),
-      idempotencyKey,
     };
+    // Panier modifié après une erreur : nouvelle demande, nouvelle clé. Panier
+    // identique : même clé, pour qu'un envoi déjà abouti ne crée pas un doublon.
+    const fingerprint = b2bOrderFingerprint(base);
+    const key = resolveB2bOrderKey(idempotencyKey, sentFingerprint.current, fingerprint);
+    if (key !== idempotencyKey) setIdempotencyKey(key);
+    sentFingerprint.current = fingerprint;
+    const payload = { ...base, idempotencyKey: key };
 
     // Une vérification neuve porte sur le panier de CET envoi, jamais sur la
     // query d'un formulaire modifié ensuite. Sa fin ne retarde pas la création.
     const stockCheck = checkB2bStockAvailability(payload.items);
     try {
-      await createMut.mutateAsync(payload);
+      const created = await createMut.mutateAsync(payload);
+      onCreated?.(created);
       handleClose();
       // Le toast global reste visible après le démontage du dialogue.
       void stockCheck.then((available) => {
         if (available === false) {
-          toast.warning('B2B order created. Stock is currently insufficient. Replenish stock before confirming pickup.', { duration: 20000, closeButton: true });
+          toast.warning('B2B order created. Stock is currently insufficient. Replenish stock before marking it as collected.', { duration: 20000, closeButton: true });
         } else if (available === null) {
-          toast.warning('B2B order created. Stock availability was not verified. Stock must be checked again at pickup.', { duration: 20000, closeButton: true });
+          toast.warning('B2B order created. Stock availability was not verified. Stock is checked again when the order is marked as collected.', { duration: 20000, closeButton: true });
         }
       }).catch(() => undefined);
     } catch (err) {
@@ -189,6 +203,12 @@ export function CreateB2bOrderModal({ open, onClose }: CreateB2bOrderModalProps)
             break;
           case 'fiscal_period_closed':
             setFormError('The current fiscal period is closed. Reopen it before creating B2B orders.');
+            break;
+          case 'idempotency_key_reused':
+            setFormError('An earlier attempt was sent with different details and may already exist. Check the B2B order list before submitting again.');
+            // La clé est usée pour un autre panier : le prochain envoi en prend une neuve.
+            setIdempotencyKey(crypto.randomUUID());
+            sentFingerprint.current = null;
             break;
           default:
             setFormError(err.message);
@@ -332,12 +352,12 @@ export function CreateB2bOrderModal({ open, onClose }: CreateB2bOrderModalProps)
             </div>
           </div>
 
-          <p className="text-sm text-text-muted">Stock is not reserved. General stock is checked and deducted when pickup is confirmed.</p>
+          <p className="text-sm text-text-muted">Stock is not reserved. General stock is checked and deducted when the order is marked as collected.</p>
           {itemsValid && availability.isFetching && <p role="status" className="text-sm text-text-muted">Checking stock availability…</p>}
           {itemsValid && !availability.isFetching && availability.data === false && (
-            <p role="status" className="text-sm text-warning">There is not enough stock for this order right now. You can still create it. Stock must be sufficient when pickup is confirmed.</p>
+            <p role="status" className="text-sm text-warning">There is not enough stock for this order right now. You can still create it. Stock must be sufficient when the order is marked as collected.</p>
           )}
-          {itemsValid && availability.isError && <p role="status" className="text-sm text-warning">Stock availability could not be checked. You can still create this order. Stock is checked again at pickup.</p>}
+          {itemsValid && availability.isError && <p role="status" className="text-sm text-warning">Stock availability could not be checked. You can still create this order. Stock is checked again when the order is marked as collected.</p>}
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">

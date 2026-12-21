@@ -7,20 +7,22 @@
 // comptables vers Invoices), recherche (`q`), méthode (`method`) et période
 // (`period`) : le retour arrière rend la vue qu'on regardait (audit Sales
 // 2026-11-21). Une valeur inconnue retombe sur le défaut.
+// 2026-12-16 (lot A) : l'onglet Received vit dans B2bPaymentsReceivedTab
+// (rapprochement bancaire par ligne, détail, annulation) ; sa vue (`view` :
+// tous, non rapprochés, annulés) vit aussi dans l'URL.
 
-import { useMemo, useState, type JSX } from 'react';
+import { useCallback, useMemo, useState, type JSX } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   Clock,
-  CreditCard,
   FileText,
   Plus,
   Search,
 } from 'lucide-react';
 import { Select, Tabs, TabsContent } from '@breakery/ui';
 import { Button, Card, EmptyState, TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
-import { formatCurrency, formatDateTime } from '@breakery/utils';
+import { formatCurrency } from '@breakery/utils';
 import { PageHeader } from '@/components/PageHeader.js';
 import { Breadcrumb } from '@/components/Breadcrumb.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
@@ -44,7 +46,13 @@ import {
 } from '@/features/btob/hooks/useB2bPaymentsReceived.js';
 import { RecordB2bPaymentModal } from '@/features/btob/components/RecordB2bPaymentModal.js';
 import { B2bInvoicesTab } from '@/features/btob/components/B2bInvoicesTab.js';
+import {
+  B2bPaymentsReceivedTab,
+  B2B_RECEIVED_VIEW_LABEL,
+  type B2bReceivedView,
+} from '@/features/btob/components/B2bPaymentsReceivedTab.js';
 import { AgingBucketsGrid } from '@/features/btob/components/AgingBucketsGrid.js';
+import { useB2bOverdueCount, useB2bOverdueFilter } from '@/features/btob/hooks/useB2bOverdue.js';
 import {
   B2B_PAYMENT_METHODS,
   b2bPaymentMethodLabel,
@@ -84,6 +92,13 @@ export default function B2BPaymentsPage(): JSX.Element {
   const setTab = (next: TabKey): void => { patchParams({ tab: next === 'outstanding' ? null : next }); };
   const setSearch = (next: string): void => { patchParams({ q: next }); };
   const setMethod = (next: string): void => { patchParams({ method: next === 'all' ? null : next }); };
+  const viewParam = params.get('view') ?? '';
+  const receivedView: B2bReceivedView = Object.hasOwn(B2B_RECEIVED_VIEW_LABEL, viewParam)
+    ? (viewParam as B2bReceivedView)
+    : 'active';
+  const setReceivedView = (next: string): void => {
+    patchParams({ view: Object.hasOwn(B2B_RECEIVED_VIEW_LABEL, next) && next !== 'active' ? next : null });
+  };
   const setPeriod = (next: string): void => {
     patchParams({ period: Object.hasOwn(PERIOD_LABEL, next) && next !== 'all' ? next : null });
   };
@@ -91,6 +106,7 @@ export default function B2BPaymentsPage(): JSX.Element {
   const [recordCustomerId, setRecordCustomerId] = useState<string | undefined>(undefined);
   const [recordInvoiceIds, setRecordInvoiceIds] = useState<string[] | undefined>(undefined);
   const canCancel = hasPermission('b2b.order.cancel');
+  const canVoid   = hasPermission('b2b.payment.void');
 
   function openRecord(customerId?: string, invoiceIds?: string[]): void {
     setRecordCustomerId(customerId);
@@ -99,6 +115,11 @@ export default function B2BPaymentsPage(): JSX.Element {
   }
 
   const payments = useB2bPaymentsReceived(period);
+  // « Overdue » : définition unique du module (b2bOverdue.ts), comptée serveur.
+  const overdue = useB2bOverdueFilter();
+  const overdueCount = useB2bOverdueCount(overdue.filter);
+  // Les annulés se lisent à part : jamais dans les totaux ni le compteur.
+  const voidedPayments = useB2bPaymentsReceived(period, 'voided', tab === 'received' && receivedView === 'voided');
 
   // Options du filtre : toutes les méthodes que la modale enregistre, plus
   // toute valeur d'enum déjà présente en base hors de ce sous-ensemble
@@ -111,9 +132,8 @@ export default function B2BPaymentsPage(): JSX.Element {
   // Une méthode inconnue de l'URL est ignorée : elle ne filtre rien en silence.
   const method = methodOptions.includes(methodParam) ? methodParam : 'all';
 
-  const filteredPayments = useMemo<B2bPaymentReceivedRow[]>(() => {
-    const rows = payments.data?.rows ?? [];
-    return rows.filter((r) => {
+  const filterRows = useCallback((rows: readonly B2bPaymentReceivedRow[]): B2bPaymentReceivedRow[] =>
+    rows.filter((r) => {
       if (method !== 'all' && r.method !== method) return false;
       if (search === '') return true;
       const q = search.toLowerCase();
@@ -123,8 +143,9 @@ export default function B2BPaymentsPage(): JSX.Element {
         (r.customer_name ?? '').toLowerCase().includes(q) ||
         (r.reference     ?? '').toLowerCase().includes(q)
       );
-    });
-  }, [payments.data, method, search]);
+    }), [method, search]);
+  const filteredPayments = useMemo(() => filterRows(payments.data?.rows ?? []), [filterRows, payments.data]);
+  const filteredVoided = useMemo(() => filterRows(voidedPayments.data?.rows ?? []), [filterRows, voidedPayments.data]);
 
   const totalReceived = useMemo(
     () => filteredPayments.reduce((acc, r) => acc + r.amount, 0),
@@ -137,9 +158,6 @@ export default function B2BPaymentsPage(): JSX.Element {
 
   const totalOutstanding = dash.data?.outstandingAr ?? 0;
   const aging = dash.data?.aging ?? [];
-  const overdueCount = aging
-    .filter((b) => b.label !== 'Current')
-    .reduce((acc, b) => acc + b.count, 0);
 
   // Tous les débiteurs, pas le top 5 du dashboard (voir useB2bDebtors).
   const debtorsTotal = debtors.data?.total ?? 0;
@@ -205,12 +223,17 @@ export default function B2BPaymentsPage(): JSX.Element {
           unavailable={payments.data === undefined}
           testId="kpi-b2b-payments-count"
         />
+        {/* Même définition que la liste des commandes et Finance > AR aging :
+            échéance = date de facture + délai du client (30 j sinon). L'ancienne
+            tuile comptait les factures de plus de 30 j d'âge. */}
         <KpiTile
           label="Overdue"
-          value={dash.data === undefined ? '—' : formatCount(overdueCount)}
-          unavailable={dash.data === undefined}
+          value={overdueCount.data === undefined ? '—' : formatCount(overdueCount.data)}
+          unavailable={overdueCount.data === undefined}
           testId="kpi-b2b-overdue"
-        />
+        >
+          <span className={KPI_NOTE}>Invoices past due · customer terms, 30 days by default</span>
+        </KpiTile>
       </div>
 
       <Card variant="default" padding="none">
@@ -259,6 +282,17 @@ export default function B2BPaymentsPage(): JSX.Element {
                       <option key={m} value={m}>{b2bPaymentMethodLabel(m)}</option>
                     ))}
                   </Select>
+                  <label htmlFor="b2b-payments-view" className="sr-only">Payment status</label>
+                  <Select
+                    id="b2b-payments-view"
+                    value={receivedView}
+                    onChange={(e) => { setReceivedView(e.target.value); }}
+                    className="w-44"
+                  >
+                    {Object.entries(B2B_RECEIVED_VIEW_LABEL).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </Select>
                   <label htmlFor="b2b-payments-period" className="sr-only">Period</label>
                   <Select
                     id="b2b-payments-period"
@@ -277,45 +311,24 @@ export default function B2BPaymentsPage(): JSX.Element {
 
           <TabsContent value="received">
             <div className="border-t border-border-subtle">
-              {payments.error !== null ? (
-                <p role="alert" className="m-4 rounded-md border border-red bg-red-soft p-3 text-sm text-red-as-text">
-                  Payments could not be loaded.{' '}
-                  <button type="button" className={`rounded-sm underline ${FOCUS_RING}`} onClick={() => { void payments.refetch(); }}>
-                    Try again
-                  </button>
-                </p>
-              ) : payments.isLoading ? (
-                <div className="p-6 text-sm text-text-secondary">Loading…</div>
-              ) : filteredPayments.length === 0 ? (
-                <EmptyState
-                  icon={CreditCard}
-                  title="No payments"
-                  description="Received payments will appear here."
-                  size="md"
+              {receivedView === 'voided' ? (
+                <B2bPaymentsReceivedTab
+                  view="voided"
+                  rows={filteredVoided}
+                  isLoading={voidedPayments.isLoading}
+                  error={voidedPayments.error}
+                  onRetry={() => { void voidedPayments.refetch(); }}
+                  canVoid={false}
                 />
               ) : (
-                <ul className="divide-y divide-border-subtle">
-                  {filteredPayments.map((p) => (
-                    <li key={p.id} className="flex items-center justify-between px-4 py-3 text-sm">
-                      <div>
-                        <div className="font-data text-xs tabular-nums text-text-primary">{p.payment_number}</div>
-                        <div className="text-xs text-text-secondary">
-                          {p.company_name ?? p.customer_name ?? 'Unknown'}
-                          {' • '}
-                          <span className="font-data tabular-nums">{formatDateTime(p.paid_at)}</span>
-                          {' • '}
-                          {b2bPaymentMethodLabel(p.method)}
-                          {p.reference !== null && p.reference !== '' && (
-                            <> • <span className="text-text-muted">{p.reference}</span></>
-                          )}
-                        </div>
-                      </div>
-                      <span className="font-data text-base tabular-nums text-text-primary">
-                        {formatCurrency(p.amount)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <B2bPaymentsReceivedTab
+                  view={receivedView}
+                  rows={filteredPayments}
+                  isLoading={payments.isLoading}
+                  error={payments.error}
+                  onRetry={() => { void payments.refetch(); }}
+                  canVoid={canVoid}
+                />
               )}
             </div>
           </TabsContent>

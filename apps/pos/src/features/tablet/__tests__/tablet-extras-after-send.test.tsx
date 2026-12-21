@@ -72,7 +72,7 @@ describe('extras sur articles déjà envoyés', () => {
     const result = await setup().current.mutateAsync(args(cartWith([])));
 
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
-    expect(mocks.rpc).toHaveBeenCalledWith('add_order_item_extras_v1', {
+    expect(mocks.rpc).toHaveBeenCalledWith('add_order_item_extras_v2', {
       p_idempotency_key: 'uuid-1',
       p_order_id: 'order-1',
       p_extras: [{ order_item_id: 'oi-1', modifiers: [
@@ -93,7 +93,7 @@ describe('extras sur articles déjà envoyés', () => {
     mocks.rpc.mockImplementation((name: string) =>
       rpcResult(name === 'create_tablet_order_v12' ? 'order-1' : { order_id: 'order-1' }));
     await setup().current.mutateAsync(args(cartWith([newItem])));
-    expect(mocks.rpc.mock.calls.map((call): unknown => call[0])).toEqual(['create_tablet_order_v12', 'add_order_item_extras_v1']);
+    expect(mocks.rpc.mock.calls.map((call): unknown => call[0])).toEqual(['create_tablet_order_v12', 'add_order_item_extras_v2']);
     expect(mocks.print).toHaveBeenCalledTimes(2);
   });
 

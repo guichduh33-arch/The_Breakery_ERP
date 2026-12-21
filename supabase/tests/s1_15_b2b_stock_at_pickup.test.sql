@@ -22,18 +22,18 @@ BEGIN
  result:=public.check_b2b_stock_availability_v1(jsonb_build_array(jsonb_build_object('product_id',p,'quantity',4)));
  INSERT INTO s115_checks VALUES('availability returns a boolean without quantities',result='{"available":false}'::jsonb);
  k:=gen_random_uuid();
- result:=public.create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',4,'unit_price',1)),NULL,NULL,k);
+ result:=public.create_b2b_order_v12(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',4,'unit_price',1)),NULL,NULL,k);
  o:=(result->>'order_id')::uuid;
  INSERT INTO s115_checks SELECT 'creation accepts future stock and ignores client price',total=40000 AND tax_amount=0
   AND b2b_stock_consumed_at IS NULL FROM public.orders WHERE id=o;
  INSERT INTO s115_checks SELECT 'creation is stock neutral',current_stock=2
   AND NOT EXISTS(SELECT 1 FROM public.stock_movements WHERE reference_id=o) FROM public.products WHERE id=p;
- result:=public.create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',4)),NULL,NULL,k);
+ result:=public.create_b2b_order_v12(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',4)),NULL,NULL,k);
  INSERT INTO s115_checks VALUES('create response lost replay is stock neutral',(result->>'idempotent_replay')::boolean
   AND NOT EXISTS(SELECT 1 FROM public.stock_movements WHERE reference_id=o));
  SELECT id INTO line FROM public.order_items WHERE order_id=o;
  SELECT updated_at INTO rev FROM public.orders WHERE id=o;
- result:=public.edit_b2b_order_v4(o,jsonb_build_array(jsonb_build_object('id',line,'product_id',p,'quantity',6)),NULL,rev,gen_random_uuid());
+ result:=public.edit_b2b_order_v5(o,jsonb_build_array(jsonb_build_object('id',line,'product_id',p,'quantity',6)),NULL,rev,gen_random_uuid());
  INSERT INTO s115_checks SELECT 'edit without stock changes financial amount only',total=60000
   AND NOT EXISTS(SELECT 1 FROM public.stock_movements WHERE reference_id=o) FROM public.orders WHERE id=o;
  PERFORM public.update_b2b_pickup_v4(o,current_date+1,false);
@@ -70,18 +70,18 @@ BEGIN
   AND (SELECT count(*)=1 AND sum(quantity)=-6 FROM public.display_movements WHERE reference_id=o)
   FROM public.display_stock WHERE product_id=p;
  k:=gen_random_uuid();
- PERFORM public.cancel_b2b_order_v6(o,'Collected cancellation',k);
+ UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); PERFORM public.cancel_b2b_order_v7(o,'Collected cancellation','112233',k);
  INSERT INTO s115_checks SELECT 'collected cancellation restores actual stock',current_stock=10
   AND (SELECT sum(quantity)=0 FROM public.stock_movements WHERE reference_id=o) FROM public.products WHERE id=p;
  INSERT INTO s115_checks SELECT 'collected cancellation restores vitrine',quantity=0
   AND (SELECT count(*)=2 AND sum(quantity)=0 FROM public.display_movements WHERE reference_id=o)
   FROM public.display_stock WHERE product_id=p;
- result:=public.cancel_b2b_order_v6(o,'Collected cancellation',k);
+ UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); result:=public.cancel_b2b_order_v7(o,'Collected cancellation','112233',k);
  INSERT INTO s115_checks VALUES('cancel replay never restores twice',(result->>'idempotent_replay')::boolean
   AND (SELECT count(*)=2 FROM public.stock_movements WHERE reference_id=o));
- result:=public.create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',20)),NULL,NULL,gen_random_uuid());
+ result:=public.create_b2b_order_v12(c,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',20)),NULL,NULL,gen_random_uuid());
  other_order:=(result->>'order_id')::uuid;
- PERFORM public.cancel_b2b_order_v6(other_order,'Uncollected cancellation',gen_random_uuid());
+ UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); PERFORM public.cancel_b2b_order_v7(other_order,'Uncollected cancellation','112233',gen_random_uuid());
  INSERT INTO s115_checks SELECT 'uncollected cancellation has no stock restoration',current_stock=10
   AND NOT EXISTS(SELECT 1 FROM public.stock_movements WHERE reference_id=other_order) FROM public.products WHERE id=p;
 
@@ -95,7 +95,7 @@ BEGIN
  INSERT INTO public.products(sku,name,category_id,retail_price,current_stock,track_inventory,deduct_stock,unit)
  VALUES('S115-'||gen_random_uuid(),'Pickup recipe',(SELECT id FROM public.categories LIMIT 1),10000,0,false,true,'pcs') RETURNING id INTO r;
  INSERT INTO public.recipes(product_id,material_id,quantity,unit) VALUES(s,m,100,'g'),(r,s,2,'pcs'),(r,m,50,'g');
- result:=public.create_b2b_order_v11(c,jsonb_build_array(jsonb_build_object('product_id',r,'quantity',2),
+ result:=public.create_b2b_order_v12(c,jsonb_build_array(jsonb_build_object('product_id',r,'quantity',2),
   jsonb_build_object('product_id',s,'quantity',1),jsonb_build_object('product_id',m,'quantity',1)),NULL,NULL,gen_random_uuid());
  o:=(result->>'order_id')::uuid;
  INSERT INTO s115_checks VALUES('recipe creation remains stock neutral',
@@ -109,7 +109,7 @@ BEGIN
  INSERT INTO s115_checks SELECT 'snapshot contains only actual base-unit consumption',count(*)=2 AND sum(quantity)=6.1
   FROM public.b2b_order_stock_consumptions WHERE order_id=o;
  UPDATE public.recipes SET quantity=999 WHERE product_id=r;
- PERFORM public.cancel_b2b_order_v6(o,'Recipe changed after pickup',gen_random_uuid());
+ UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); PERFORM public.cancel_b2b_order_v7(o,'Recipe changed after pickup','112233',gen_random_uuid());
  INSERT INTO s115_checks VALUES('cancel uses snapshot despite changed recipe',
   (SELECT current_stock=5 FROM public.products WHERE id=s) AND (SELECT current_stock=10 FROM public.products WHERE id=m));
  INSERT INTO s115_checks SELECT 'recipe sale and return net to zero on vitrine',quantity=0

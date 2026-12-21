@@ -52,7 +52,7 @@ BEGIN
   SELECT id INTO v_line FROM public.order_items WHERE order_id=v_order;
   SELECT updated_at INTO v_revision FROM public.orders WHERE id=v_order;
   v_items := jsonb_build_array(jsonb_build_object('id',v_line,'product_id',v_product,'quantity',4));
-  v_result := public.edit_b2b_order_v4(v_order,v_items,NULL,v_revision,gen_random_uuid());
+  v_result := public.edit_b2b_order_v5(v_order,v_items,NULL,v_revision,gen_random_uuid());
   INSERT INTO channel_stock_checks SELECT 'edit increase keeps general stock, case '||v_case,
    current_stock=10 FROM public.products WHERE id=v_product;
   SELECT updated_at INTO v_revision FROM public.orders WHERE id=v_order;
@@ -62,7 +62,7 @@ BEGIN
   INSERT INTO channel_stock_checks SELECT 'availability check leaves general unchanged, case '||v_case,
    current_stock=10 FROM public.products WHERE id=v_product;
   v_items := jsonb_build_array(jsonb_build_object('id',v_line,'product_id',v_product,'quantity',1));
-  v_result := public.edit_b2b_order_v4(v_order,v_items,NULL,v_revision,gen_random_uuid());
+  v_result := public.edit_b2b_order_v5(v_order,v_items,NULL,v_revision,gen_random_uuid());
   INSERT INTO channel_stock_checks SELECT 'edit decrease keeps general stock, case '||v_case,
    current_stock=10 FROM public.products WHERE id=v_product;
   INSERT INTO channel_stock_checks SELECT 'create and edit leave display untouched, case '||v_case,
@@ -75,7 +75,7 @@ BEGIN
   -- ADR-065 : jamais bloquant ; une vitrine absente se crée, et passe sous zéro.
   INSERT INTO channel_stock_checks SELECT 'pickup deducts display without blocking, case '||v_case,
    quantity=v_initial-1 FROM public.display_stock WHERE product_id=v_product;
-  PERFORM public.cancel_b2b_order_v6(v_order,'Independent display test',gen_random_uuid());
+  UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); PERFORM public.cancel_b2b_order_v7(v_order,'Independent display test','112233',gen_random_uuid());
   INSERT INTO channel_stock_checks SELECT 'cancel restores general stock, case '||v_case,
    current_stock=10 FROM public.products WHERE id=v_product;
   INSERT INTO channel_stock_checks SELECT 'cancel restores display, case '||v_case,
@@ -103,7 +103,7 @@ BEGIN
    current_stock=6 FROM public.products WHERE id=v_product;
  INSERT INTO channel_stock_checks SELECT 'recipe pickup deducts displayed ingredient display',
    quantity=-4 FROM public.display_stock WHERE product_id=v_product;
- PERFORM public.cancel_b2b_order_v6(v_order,'Independent recipe display test',gen_random_uuid());
+ UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); PERFORM public.cancel_b2b_order_v7(v_order,'Independent recipe display test','112233',gen_random_uuid());
  INSERT INTO channel_stock_checks SELECT 'recipe cancellation restores general stock',
    current_stock=10 FROM public.products WHERE id=v_product;
  INSERT INTO channel_stock_checks SELECT 'recipe cancellation restores display exactly',

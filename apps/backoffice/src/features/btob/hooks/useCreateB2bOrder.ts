@@ -7,7 +7,7 @@
 //
 // The RPC creates a B2B order in status='b2b_pending' with paid_at=NULL,
 // emits the JE (DR B2B_AR / CR SALE_B2B_REVENUE) and
-// bumps customers.b2b_current_balance. Gate validate_b2b_credit_limit_v1
+// bumps customers.b2b_current_balance. Gate validate_b2b_credit_limit_v2
 // raises 'credit_limit_exceeded' (P0011) when the proposed order would
 // push the customer over its credit_limit — we surface the DETAIL payload
 // to the caller so the UI can show would_exceed_by.
@@ -15,6 +15,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
 import { B2B_DASHBOARD_QUERY_KEY } from './useB2bDashboard.js';
+import { B2B_CUSTOMERS_QUERY_KEY } from './useB2bCustomers.js';
 
 export type CreateB2bOrderErrorCode =
   | 'not_authenticated'
@@ -29,9 +30,10 @@ export type CreateB2bOrderErrorCode =
   | 'invalid_total'
   | 'credit_limit_exceeded'
   | 'fiscal_period_closed'
+  | 'idempotency_key_reused'
   | 'unknown';
 
-// Mirrors the validate_b2b_credit_limit_v1 jsonb payload exactly
+// Mirrors the validate_b2b_credit_limit_v2 jsonb payload exactly
 // (migration 20260517000131). NOTE: the RPC does NOT echo the proposed order
 // amount; `available` is the remaining credit (limit - current_balance).
 export interface CreditLimitExceededPayload {
@@ -77,6 +79,7 @@ export interface CreateB2bOrderResult {
 }
 
 export function classify(message: string): CreateB2bOrderErrorCode {
+  if (message.includes('idempotency_key_reused')) return 'idempotency_key_reused';
   if (message.includes('credit_limit_exceeded'))   return 'credit_limit_exceeded';
   if (message.includes('insufficient_stock'))      return 'insufficient_stock';
   if (message.includes('product_not_found'))       return 'product_not_found';
@@ -128,7 +131,7 @@ export function useCreateB2bOrder() {
       if (args.deliveryDate !== undefined && args.deliveryDate     !== '') rpcArgs.p_delivery_date = args.deliveryDate;
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await supabase.rpc('create_b2b_order_v11', rpcArgs as any);
+      const { data, error } = await supabase.rpc('create_b2b_order_v12', rpcArgs as any);
       if (error) {
         const code = classify(error.message);
         // Supabase exposes Postgres DETAIL on `error.details` (snake_case differs by SDK version);
@@ -146,6 +149,9 @@ export function useCreateB2bOrder() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: B2B_DASHBOARD_QUERY_KEY }),
         qc.invalidateQueries({ queryKey: ['customers'] }),
+        // Le sélecteur B2B affiche l'encours et le plafond : une commande les change.
+        qc.invalidateQueries({ queryKey: B2B_CUSTOMERS_QUERY_KEY }),
+        qc.invalidateQueries({ queryKey: ['customer-detail'] }),
         qc.invalidateQueries({ queryKey: ['b2b-invoices'] }),
       ]);
     },

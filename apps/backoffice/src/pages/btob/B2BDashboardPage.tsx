@@ -43,6 +43,8 @@ import {
 } from '@/features/btob/hooks/useB2bDashboard.js';
 import { useB2bBalanceDrift } from '@/features/btob/hooks/useB2bBalanceDrift.js';
 import { CreateB2bOrderModal } from '@/features/btob/components/CreateB2bOrderModal.js';
+import { CreatedB2bOrderNotice } from '@/features/btob/components/CreatedB2bOrderNotice.js';
+import type { CreateB2bOrderResult } from '@/features/btob/hooks/useCreateB2bOrder.js';
 import { AgingBucketsGrid } from '@/features/btob/components/AgingBucketsGrid.js';
 import {
   TOOLBAR_BTN_PRIMARY,
@@ -52,11 +54,14 @@ import {
 
 // Rampe de GRAVITÉ uniquement — `cat-*` est réservé à l'identité d'une
 // catégorie de produit, jamais à une sévérité (DESIGN.md, Named Rules).
+// Clés = `B2bAgingBucket.key`. Les tranches comptent l'ÂGE de la facture, pas
+// le retard : elles ne s'appellent plus « Overdue / Critical / Default », mots
+// réservés au retard après les conditions de paiement (b2bOverdue.ts).
 const AGING_TONES: Record<string, string> = {
-  Current:  'text-success',
-  Overdue:  'text-warning',
-  Critical: 'text-danger',
-  Default:  'text-danger',
+  current: 'text-success',
+  '31-60': 'text-warning',
+  '61-90': 'text-danger',
+  '90+':   'text-danger',
 };
 
 // Un échec ou un chargement rendent des tirets, jamais des zéros (ADR-025) :
@@ -72,6 +77,7 @@ export default function B2BDashboardPage(): JSX.Element {
   const canRead   = hasPermission('customers.read');
   const canCreate = hasPermission('b2b.order.create');
   const [createOpen, setCreateOpen] = useState<boolean>(false);
+  const [created, setCreated] = useState<CreateB2bOrderResult | null>(null);
 
   const dash = useB2bDashboard();
 
@@ -113,6 +119,10 @@ export default function B2BDashboardPage(): JSX.Element {
           </>
         }
       />
+
+      {created !== null && (
+        <CreatedB2bOrderNotice created={created} onDismiss={() => { setCreated(null); }} />
+      )}
 
       {drifted.length > 0 ? (
         <div
@@ -182,13 +192,16 @@ export default function B2BDashboardPage(): JSX.Element {
         >
           <span className={KPI_NOTE}>Across all wholesale clients</span>
         </KpiTile>
+        {/* Ce que la RPC compte : les factures sans date de règlement complet
+            (`paid_at IS NULL`), réglées en partie comprises. « Pending orders ·
+            Processing » laissait lire des commandes en préparation. */}
         <KpiTile
-          label="Pending orders"
+          label="Unpaid invoices"
           value={formatCount(dash.data?.pendingOrders)}
           unavailable={dash.data === undefined}
           testId="kpi-b2b-pending-orders"
         >
-          <span className={KPI_NOTE}>Processing</span>
+          <span className={KPI_NOTE}>Not fully paid, partly paid included</span>
         </KpiTile>
         <KpiTile
           label="Total orders"
@@ -209,7 +222,7 @@ export default function B2BDashboardPage(): JSX.Element {
 
       <AgingSummaryCard buckets={dash.data?.aging ?? []} loading={dash.isLoading} unavailable={dash.data === undefined} />
 
-      <CreateB2bOrderModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <CreateB2bOrderModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={setCreated} />
     </div>
   );
 }
@@ -317,13 +330,13 @@ function AgingSummaryCard({ buckets, loading, unavailable }: AgingSummaryCardPro
       <div className="flex items-center justify-between">
         <SectionLabel as="div" size="xs">
           <span className="inline-flex items-center gap-2">
-            <Calendar className="h-3.5 w-3.5" aria-hidden /> Aging summary (AR)
+            <Calendar className="h-3.5 w-3.5" aria-hidden /> Unpaid invoices by age
           </span>
         </SectionLabel>
         <div className="font-data font-semibold flex flex-wrap items-center gap-2 text-xs uppercase tracking-widest">
-          <Legend tone="text-success"  label="0-30 Days" />
-          <Legend tone="text-warning" label="31-60 Days" />
-          <Legend tone="text-danger"    label="61-90+ Days" />
+          <Legend tone="text-success"  label="0-30 days" />
+          <Legend tone="text-warning" label="31-60 days" />
+          <Legend tone="text-danger"    label="61+ days" />
         </div>
       </div>
       {loading ? (

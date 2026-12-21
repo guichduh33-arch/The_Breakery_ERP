@@ -38,6 +38,8 @@ export interface B2bRecentOrder {
 }
 
 export interface B2bAgingBucket {
+  /** Clé stable de la tranche (sert aux tons). */
+  key?: string;
   label: string;
   range: string;
   count: number;
@@ -133,11 +135,14 @@ export function useB2bDashboard() {
 
       const bucket = (key: AgingBucketKey): { count: number; total: number } =>
         counters.aging[key] ?? { count: 0, total: 0 };
+      // Tranches d'ÂGE depuis la date de facture (view_ar_aging), pas de
+      // retard : les libellés le disent. Le retard après les conditions de
+      // paiement a sa propre définition (b2bOverdue.ts).
       const aging: B2bAgingBucket[] = [
-        { label: 'Current',  range: '0-30 days',  ...bucket('current') },
-        { label: 'Overdue',  range: '31-60 days', ...bucket('31-60')   },
-        { label: 'Critical', range: '61-90 days', ...bucket('61-90')   },
-        { label: 'Default',  range: '90+ days',   ...bucket('90+')     },
+        { key: 'current', label: '0-30 days',  range: 'since invoice date', ...bucket('current') },
+        { key: '31-60',   label: '31-60 days', range: 'since invoice date', ...bucket('31-60')   },
+        { key: '61-90',   label: '61-90 days', range: 'since invoice date', ...bucket('61-90')   },
+        { key: '90+',     label: '90+ days',   range: 'since invoice date', ...bucket('90+')     },
       ];
 
       const topClients: B2bClientRow[] = counters.top_clients.map((c) => ({

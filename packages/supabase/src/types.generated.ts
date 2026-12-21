@@ -760,29 +760,107 @@ export type Database = {
           },
         ]
       }
+      b2b_balance_adjustments: {
+        Row: {
+          allocation: Json
+          created_at: string
+          created_by: string
+          customer_id: string
+          delta: number
+          id: string
+          idempotency_key: string | null
+          journal_entry_id: string
+          reason: string
+          second_approver_id: string | null
+        }
+        Insert: {
+          allocation?: Json
+          created_at?: string
+          created_by: string
+          customer_id: string
+          delta: number
+          id?: string
+          idempotency_key?: string | null
+          journal_entry_id: string
+          reason: string
+          second_approver_id?: string | null
+        }
+        Update: {
+          allocation?: Json
+          created_at?: string
+          created_by?: string
+          customer_id?: string
+          delta?: number
+          id?: string
+          idempotency_key?: string | null
+          journal_entry_id?: string
+          reason?: string
+          second_approver_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "b2b_balance_adjustments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_balance_adjustments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_balance_adjustments_journal_entry_id_fkey"
+            columns: ["journal_entry_id"]
+            isOneToOne: false
+            referencedRelation: "journal_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_balance_adjustments_second_approver_id_fkey"
+            columns: ["second_approver_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       b2b_payment_allocations: {
         Row: {
+          adjustment_id: string | null
           amount_applied: number
           created_at: string
           id: string
           invoice_id: string
-          payment_id: string
+          payment_id: string | null
         }
         Insert: {
+          adjustment_id?: string | null
           amount_applied: number
           created_at?: string
           id?: string
           invoice_id: string
-          payment_id: string
+          payment_id?: string | null
         }
         Update: {
+          adjustment_id?: string | null
           amount_applied?: number
           created_at?: string
           id?: string
           invoice_id?: string
-          payment_id?: string
+          payment_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "b2b_payment_allocations_adjustment_id_fkey"
+            columns: ["adjustment_id"]
+            isOneToOne: false
+            referencedRelation: "b2b_balance_adjustments"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "b2b_payment_allocations_invoice_id_fkey"
             columns: ["invoice_id"]
@@ -820,7 +898,12 @@ export type Database = {
           notes: string | null
           paid_at: string
           payment_number: string
+          proof_path: string | null
           reference: string | null
+          void_journal_entry_id: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
         Insert: {
           allocation?: Json
@@ -835,7 +918,12 @@ export type Database = {
           notes?: string | null
           paid_at?: string
           payment_number: string
+          proof_path?: string | null
           reference?: string | null
+          void_journal_entry_id?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
           allocation?: Json
@@ -850,7 +938,12 @@ export type Database = {
           notes?: string | null
           paid_at?: string
           payment_number?: string
+          proof_path?: string | null
           reference?: string | null
+          void_journal_entry_id?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
           {
@@ -872,6 +965,20 @@ export type Database = {
             columns: ["journal_entry_id"]
             isOneToOne: false
             referencedRelation: "journal_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_payments_void_journal_entry_id_fkey"
+            columns: ["void_journal_entry_id"]
+            isOneToOne: false
+            referencedRelation: "journal_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_payments_voided_by_fkey"
+            columns: ["voided_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -9026,7 +9133,7 @@ export type Database = {
         Returns: Json
       }
       get_ar_aging_v2: { Args: never; Returns: Json }
-      get_b2b_invoice_v3: { Args: { p_order_id: string }; Returns: Json }
+      get_b2b_invoice_v4: { Args: { p_order_id: string }; Returns: Json }
       get_balance_sheet_v7: { Args: { p_as_of_date: string }; Returns: Json }
       get_basket_analysis_v7: {
         Args: {
@@ -10397,6 +10504,15 @@ export type Database = {
         }
         Returns: Json
       }
+      add_order_item_extras_v2: {
+        Args: {
+          p_extras: Json
+          p_idempotency_key: string
+          p_order_id: string
+          p_session_id?: string
+        }
+        Returns: Json
+      }
       add_order_item_v6: {
         Args: {
           p_idempotency_key: string
@@ -10407,7 +10523,7 @@ export type Database = {
         }
         Returns: Json
       }
-      adjust_b2b_balance_v4: {
+      adjust_b2b_balance_v5: {
         Args: {
           p_approver_id?: string
           p_approver_pin?: string
@@ -11892,18 +12008,47 @@ export type Database = {
           has_drift: boolean
         }[]
       }
-      record_b2b_payment_v7: {
+      record_b2b_payment_v8: {
         Args: {
           p_amount: number
+          p_confirm_backdate?: boolean
           p_customer_id: string
           p_idempotency_key?: string
           p_invoice_ids?: string[]
           p_method: Database["public"]["Enums"]["payment_method"]
           p_notes?: string
           p_paid_at?: string
+          p_proof_path?: string
           p_reference?: string
         }
         Returns: Json
+      }
+      void_b2b_payment_v1: {
+        Args: {
+          p_idempotency_key: string
+          p_manager_pin: string
+          p_payment_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      get_b2b_payment_reconciliation_v1: {
+        Args: { p_payment_ids: string[] }
+        Returns: {
+          bank_amount: number
+          bank_line_ids: string[]
+          bank_reference: string
+          bank_transaction_date: string
+          in_transit: boolean
+          match_kind: string
+          method: Database["public"]["Enums"]["payment_method"]
+          payment_id: string
+          payment_number: string
+          reconciled: boolean
+          reconciliation_id: string
+          reconciliation_status: string
+          voided: boolean
+        }[]
       }
       record_batch_production_v10: {
         Args: { p_batch: Json; p_items: Json }
@@ -12673,7 +12818,7 @@ export type Database = {
         Returns: string
       }
       upsert_section_v2: { Args: { p_payload: Json }; Returns: Json }
-      validate_b2b_credit_limit_v1: {
+      validate_b2b_credit_limit_v2: {
         Args: { p_customer_id: string; p_order_amount: number }
         Returns: Json
       }
@@ -12704,9 +12849,10 @@ export type Database = {
         Args: { p_items: Json }
         Returns: Json
       }
-      cancel_b2b_order_v6: {
+      cancel_b2b_order_v7: {
         Args: {
           p_idempotency_key?: string
+          p_manager_pin: string
           p_order_id: string
           p_reason: string
         }
@@ -12720,7 +12866,7 @@ export type Database = {
         }
         Returns: Json
       }
-      edit_b2b_order_v4: {
+      edit_b2b_order_v5: {
         Args: {
           p_expected_updated_at: string
           p_idempotency_key: string
@@ -12730,7 +12876,11 @@ export type Database = {
         }
         Returns: Json
       }
-      create_b2b_order_v11: {
+      _b2b_order_request_fingerprint_v1: {
+        Args: { p_customer_id: string; p_items: Json }
+        Returns: string
+      }
+      create_b2b_order_v12: {
         Args: {
           p_customer_id: string
           p_delivery_date?: string

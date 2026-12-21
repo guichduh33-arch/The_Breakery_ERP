@@ -30,3 +30,9 @@ export const B2B_PAYMENT_METHODS = Object.keys(B2B_PAYMENT_METHOD_LABEL) as read
 export function b2bPaymentMethodLabel(method: string): string {
   return (B2B_PAYMENT_METHOD_LABEL as Record<string, string>)[method] ?? method.replace(/_/g, ' ');
 }
+
+/** Moyens sans référence obligatoire (record_b2b_payment_v8 : `reference_required`
+ *  pour tout autre moyen — virement, QRIS, carte, EDC). */
+export function b2bPaymentMethodNeedsReference(method: B2bPaymentMethod): boolean {
+  return method !== 'cash' && method !== 'store_credit';
+}

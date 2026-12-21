@@ -42,12 +42,12 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', manager_auth)::text, true);
   refused := false;
   BEGIN
-    PERFORM cancel_b2b_order_v6(b2b_order, 'Lot4 manager cancel');
+    UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); PERFORM cancel_b2b_order_v7(b2b_order,'Lot4 manager cancel','112233');
   EXCEPTION WHEN SQLSTATE 'P0003' THEN refused := SQLERRM = 'delivered_b2b_cancel_super_admin_only'; END;
   INSERT INTO lot4c_results VALUES ('T1 a manager cannot cancel a delivered B2B order', refused);
 
   PERFORM set_config('request.jwt.claims', json_build_object('sub', super_auth)::text, true);
-  PERFORM cancel_b2b_order_v6(b2b_order, 'Lot4 owner cancel');
+  UPDATE public.user_profiles SET pin_hash=hash_pin('112233'),failed_login_attempts=0,locked_until=NULL WHERE auth_user_id=auth.uid(); PERFORM cancel_b2b_order_v7(b2b_order,'Lot4 owner cancel','112233');
   INSERT INTO lot4c_results VALUES ('T2 the owner cancels a delivered B2B order, traced as delivered',
     (SELECT status = 'voided' FROM orders WHERE id = b2b_order)
     AND EXISTS (SELECT 1 FROM audit_logs WHERE entity_id = b2b_order AND action = 'b2b.order.cancelled'
@@ -132,17 +132,17 @@ SELECT ok(to_regprocedure('public.cancel_b2b_order_v5(uuid, text, uuid)') IS NUL
   'T11 previous versions are dropped');
 SELECT ok(NOT bool_or(has_function_privilege('anon', f, 'EXECUTE')),
   'T12 anon cannot execute the new versions')
-  FROM unnest(ARRAY['public.cancel_b2b_order_v6(uuid, text, uuid)', 'public.close_fiscal_period_v4(uuid, text, boolean, text)',
+  FROM unnest(ARRAY['public.cancel_b2b_order_v7(uuid, text, text, uuid)', 'public.close_fiscal_period_v4(uuid, text, boolean, text)',
     'public.close_fiscal_year_v4(integer, text)', 'public.record_po_payment_v4(uuid, numeric, text, text, uuid, timestamptz)',
     'public.record_supplier_payment_v3(uuid, uuid[], numeric, text, text, timestamptz, uuid)']) f;
 SELECT ok(NOT bool_or(has_function_privilege('public', f, 'EXECUTE')),
   'T13 PUBLIC cannot execute the new versions')
-  FROM unnest(ARRAY['public.cancel_b2b_order_v6(uuid, text, uuid)', 'public.close_fiscal_period_v4(uuid, text, boolean, text)',
+  FROM unnest(ARRAY['public.cancel_b2b_order_v7(uuid, text, text, uuid)', 'public.close_fiscal_period_v4(uuid, text, boolean, text)',
     'public.close_fiscal_year_v4(integer, text)', 'public.record_po_payment_v4(uuid, numeric, text, text, uuid, timestamptz)',
     'public.record_supplier_payment_v3(uuid, uuid[], numeric, text, text, timestamptz, uuid)']) f;
 SELECT ok(bool_and(has_function_privilege('authenticated', f, 'EXECUTE')),
   'T14 authenticated can execute the new versions')
-  FROM unnest(ARRAY['public.cancel_b2b_order_v6(uuid, text, uuid)', 'public.close_fiscal_period_v4(uuid, text, boolean, text)',
+  FROM unnest(ARRAY['public.cancel_b2b_order_v7(uuid, text, text, uuid)', 'public.close_fiscal_period_v4(uuid, text, boolean, text)',
     'public.close_fiscal_year_v4(integer, text)', 'public.record_po_payment_v4(uuid, numeric, text, text, uuid, timestamptz)',
     'public.record_supplier_payment_v3(uuid, uuid[], numeric, text, text, timestamptz, uuid)']) f;
 

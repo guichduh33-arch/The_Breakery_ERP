@@ -13,9 +13,9 @@ export function B2bPickupDialog({ order, delivered, onClose }: {
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending) onClose(); }}>
       <DialogContent>
-        <DialogTitle>{delivered ? 'Confirm pickup' : 'Schedule pickup'} — {order.order_number}</DialogTitle>
+        <DialogTitle>{delivered ? 'Mark as collected' : 'Schedule pickup'} — {order.order_number}</DialogTitle>
         <DialogDescription>
-          {delivered ? 'Confirm that the customer has collected this order. General stock is checked and deducted now. Payment is recorded separately.' : 'Set the date the customer will collect this order. Stock is not reserved or deducted until pickup is confirmed.'}
+          {delivered ? 'Confirm that the customer has collected this order. General stock is checked and deducted now. Payment is recorded separately.' : 'Set the date the customer will collect this order. Stock is not reserved or deducted until the order is marked as collected.'}
         </DialogDescription>
         <form className="flex flex-col gap-4" onSubmit={(e) => {
           e.preventDefault();
@@ -34,7 +34,7 @@ export function B2bPickupDialog({ order, delivered, onClose }: {
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" disabled={mutation.isPending} onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={mutation.isPending || (!delivered && date === '')}>
-              {mutation.isPending ? 'Saving…' : delivered ? 'Mark delivered' : 'Save pickup date'}
+              {mutation.isPending ? 'Saving…' : delivered ? 'Mark as collected' : 'Save pickup date'}
             </Button>
           </div>
         </form>

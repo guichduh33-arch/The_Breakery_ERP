@@ -84,6 +84,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'b2b.order.delivered': 'B2B delivery confirmed',
   'b2b.order.pickup_updated': 'B2B pickup details changed',
   'b2b.payment.recorded': 'B2B payment recorded',
+  'b2b.payment.voided': 'B2B payment voided',
   'customer_price.upserted': 'Customer price saved',
   'customer_price.deleted': 'Customer price removed',
   'customer.update_credit_terms': 'Customer credit terms changed',

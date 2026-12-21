@@ -9,7 +9,7 @@ const { rpc, select, product, toastWarning, abortSignals } = vi.hoisted(() => ({
   product: { id: 'mini', sku: 'MINI', name: 'Mini Chocolatine', price: 5000, current_stock: 0, track_inventory: false, deduct_stock: true, unit: 'pcs' },
 }));
 vi.mock('sonner', () => ({ toast: { warning: toastWarning } }));
-vi.mock('../hooks/useB2bCustomers.js', () => ({ useB2bCustomers: () => ({ data: [
+vi.mock('../hooks/useB2bCustomers.js', () => ({ B2B_CUSTOMERS_QUERY_KEY: ['b2b-customers'], useB2bCustomers: () => ({ data: [
   { id: 'customer', name: 'Hotel', b2b_company_name: 'Hotel', b2b_current_balance: 0, b2b_credit_limit: null },
 ], isLoading: false }) }));
 // Le prix est lu au serveur (useB2bLinePrices, testé à part) : ici il est servi tel quel.
@@ -57,7 +57,7 @@ describe('B2B stock validation', () => {
     expect(screen.queryByText(/Only .* in stock/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create B2B order' }));
     await waitFor(() => { expect(close).toHaveBeenCalledOnce(); });
-    expect(rpc).toHaveBeenCalledWith('create_b2b_order_v11', expect.objectContaining({ p_items: [{ product_id: 'mini', quantity: 2, unit_price: 5000 }] }));
+    expect(rpc).toHaveBeenCalledWith('create_b2b_order_v12', expect.objectContaining({ p_items: [{ product_id: 'mini', quantity: 2, unit_price: 5000 }] }));
   });
 
   it('submits a tracked product without reading or revealing its hidden stock', async () => {
@@ -142,7 +142,7 @@ describe('B2B stock validation', () => {
     expect(screen.getByRole('button', { name: 'Create B2B order' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Create B2B order' }));
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
-    expect(rpc).toHaveBeenCalledWith('create_b2b_order_v11', expect.objectContaining({ p_items: [
+    expect(rpc).toHaveBeenCalledWith('create_b2b_order_v12', expect.objectContaining({ p_items: [
       { product_id: 'mini', quantity: 0.1, unit_price: 5000 },
       { product_id: 'mini', quantity: 0.2, unit_price: 5000 },
     ] }));
@@ -162,7 +162,7 @@ describe('B2B stock validation', () => {
     expect(toastWarning).not.toHaveBeenCalled();
     await act(async () => { finish({ data: { available: false }, error: null }); await pendingCheck; });
     await waitFor(() => expect(toastWarning).toHaveBeenCalledWith(expect.stringContaining('Stock is currently insufficient'), { duration: 20000, closeButton: true }));
-    expect(rpc.mock.calls.filter(([name]) => name === 'create_b2b_order_v11')).toHaveLength(1);
+    expect(rpc.mock.calls.filter(([name]) => name === 'create_b2b_order_v12')).toHaveLength(1);
   });
 
   it('keeps the fresh submission check tied to its captured basket when the form changes', async () => {
@@ -191,7 +191,7 @@ describe('B2B stock validation', () => {
       { p_items: [{ product_id: 'mini', quantity: 2 }] },
       { p_items: [{ product_id: 'mini', quantity: 9 }] },
     ]);
-    expect(rpc).toHaveBeenCalledWith('create_b2b_order_v11', expect.objectContaining({
+    expect(rpc).toHaveBeenCalledWith('create_b2b_order_v12', expect.objectContaining({
       p_items: [{ product_id: 'mini', quantity: 2, unit_price: 5000 }],
     }));
   });

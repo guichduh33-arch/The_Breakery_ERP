@@ -138,23 +138,31 @@ BEGIN
   -- Passage en perte B2B (permission b2b.balance.adjust).
   INSERT INTO customers(id, name, customer_type, b2b_current_balance)
     VALUES (customer, 'Lot4 second B2B customer', 'b2b', 3000000);
+  -- adjust v5 : une baisse s'impute sur les factures ouvertes du client.
+  INSERT INTO orders(id, order_number, order_type, status, customer_id, subtotal, tax_amount, total)
+    VALUES (gen_random_uuid(), 'L4S-' || left(gen_random_uuid()::text, 8), 'b2b', 'b2b_pending', customer, 3000000, 0, 3000000);
   v_err := NULL;
   BEGIN
-    PERFORM adjust_b2b_balance_v4(customer, -1500000, 'Lot4 write-off', '285741', gen_random_uuid());
+    PERFORM adjust_b2b_balance_v5(customer, -1500000, 'Lot4 write-off', '285741', gen_random_uuid());
   EXCEPTION WHEN SQLSTATE 'P0001' THEN v_err := SQLERRM; END;
   INSERT INTO lot4s_results VALUES ('T11 a B2B write-off above 1M needs a second profile',
     v_err = 'second_approver_required'
     AND (SELECT b2b_current_balance FROM customers WHERE id = customer) = 3000000);
 
-  envelope := adjust_b2b_balance_v4(customer, -1500000, 'Lot4 write-off', '285741', gen_random_uuid(), admin_b, '364152');
+  envelope := adjust_b2b_balance_v5(customer, -1500000, 'Lot4 write-off', '285741', gen_random_uuid(), admin_b, '364152');
   INSERT INTO lot4s_results VALUES ('T12 a B2B write-off with a second profile posts and is traced',
     (envelope->>'balance_after')::numeric = 1500000
     AND EXISTS (SELECT 1 FROM audit_logs WHERE action = 'b2b.balance.adjusted' AND entity_id = customer
                   AND (metadata->>'second_approver_id')::uuid = admin_b));
 
-  envelope := adjust_b2b_balance_v4(customer, 1500000, 'Lot4 recovery', '285741', gen_random_uuid());
-  INSERT INTO lot4s_results VALUES ('T13 a positive B2B adjustment needs no second profile',
-    (envelope->>'balance_after')::numeric = 3000000);
+  -- Revue 2026-12-16 B1 : une hausse est refusée quel que soit le montant (passer par une commande B2B).
+  v_err := NULL;
+  BEGIN
+    PERFORM adjust_b2b_balance_v5(customer, 1500000, 'Lot4 recovery', '285741', gen_random_uuid());
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN v_err := SQLERRM; END;
+  INSERT INTO lot4s_results VALUES ('T13 a positive B2B adjustment is refused',
+    v_err = 'adjustment_increase_not_supported'
+    AND (SELECT b2b_current_balance FROM customers WHERE id = customer) = 1500000);
 
   -- Liste des seconds profils.
   INSERT INTO lot4s_results VALUES ('T14 the approver list excludes the caller and keeps permitted profiles',
@@ -179,13 +187,13 @@ SELECT ok(NOT bool_or(has_function_privilege('anon', f, 'EXECUTE') OR has_functi
   'T18 anon and PUBLIC cannot execute the new versions')
   FROM unnest(ARRAY['public.create_manual_je_v3(text, date, jsonb, text, uuid, text)',
     'public.record_cash_wallet_movement_v4(text, numeric, date, text, uuid, text, uuid, text)',
-    'public.adjust_b2b_balance_v4(uuid, numeric, text, text, uuid, uuid, text)',
+    'public.adjust_b2b_balance_v5(uuid, numeric, text, text, uuid, uuid, text)',
     'public.list_second_approvers_v1(text)', 'public._verify_second_approver_v1(uuid, uuid, text, text)']) f;
 SELECT ok(bool_and(has_function_privilege('authenticated', f, 'EXECUTE')),
   'T19 authenticated can execute the public new versions')
   FROM unnest(ARRAY['public.create_manual_je_v3(text, date, jsonb, text, uuid, text)',
     'public.record_cash_wallet_movement_v4(text, numeric, date, text, uuid, text, uuid, text)',
-    'public.adjust_b2b_balance_v4(uuid, numeric, text, text, uuid, uuid, text)',
+    'public.adjust_b2b_balance_v5(uuid, numeric, text, text, uuid, uuid, text)',
     'public.list_second_approvers_v1(text)']) f;
 
 SELECT * FROM finish();
