@@ -26,6 +26,15 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 21 décembre 2026, 21 h 42 — production ERP et Rekana sur VPS
+
+La bascule autorisée de la base, de l'API, des fichiers et des clients de
+production a été observée le 21 décembre, UTC+8. Le bilan détaillé, les SHA,
+les contrôles et les limites sont dans le [relevé de bascule VPS](vps-cutover-20261221.md).
+Le projet Supabase hébergé antérieur est conservé pour le retour contrôlé ; la
+CI de développement utilise encore son environnement distinct. Les sections
+historiques ci-dessous ne décrivent donc pas la cible de production actuelle.
+
 ## Complément du 16 décembre 2026, 15 h 32 — vente non saisie au rapprochement bancaire (ADR-075, PR #872) en production côté base et back-office `aeb6e157`
 
 Relevé du 16 décembre 2026, UTC+8. Base de production, base de dev et
