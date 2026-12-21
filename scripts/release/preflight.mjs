@@ -1,5 +1,6 @@
 import { isMain, ROOT } from '../agents/lib.mjs';
 import { writeEvidence } from './bundle-files.mjs';
+import { productionBackendUrl } from './verify-shop.mjs';
 
 export const REQUIRED_JOBS = ['governance-guards', 'lint-typecheck-test-build'];
 export const REQUIRED_PROTECTION = [...REQUIRED_JOBS, 'db-gate'];
@@ -79,9 +80,10 @@ async function workflowProof(get, file, sha, events, required) {
   successfulRun([run], sha, run.event, jobs, required);
   return { runId: run.id, runAttempt: run.run_attempt ?? 1, sha, workflow: file };
 }
-export async function checkRelease({ sha, projectRef, get }) {
+export async function checkRelease({ sha, projectRef, backendUrl, get }) {
   validateSha(sha);
   validateProject(projectRef);
+  const target = productionBackendUrl(projectRef, backendUrl);
   const branch = await get('branches/master');
   if (branch.commit?.sha !== sha) throw new Error('Le SHA demandé doit être la tête actuelle de master.');
   validateProtection(await pages(get, 'rules/branches/master'), await get('environments/Production'),
@@ -93,7 +95,7 @@ export async function checkRelease({ sha, projectRef, get }) {
   // La dernière PR ne couvre pas toutes les modifications depuis la publication précédente.
   // Exiger une preuve du candidat complet, sans déclencher de tests cloud ici.
   proofs.push(await workflowProof(get, 'pgtap-pr.yml', sha, ['workflow_dispatch'], REQUIRED_DB_JOBS));
-  return { sha, projectRef, pr: pr.number, proofs, scope: 'BO uniquement ; ne certifie pas le schéma prod ni le matériel boutique.' };
+  return { sha, projectRef, ...(target === productionBackendUrl(projectRef) ? {} : { backendUrl: target }), pr: pr.number, proofs, scope: 'BO uniquement ; ne certifie pas le schéma prod ni le matériel boutique.' };
 }
 if (isMain(import.meta.url)) {
   try {
@@ -102,7 +104,7 @@ if (isMain(import.meta.url)) {
     if (process.env.RELEASE_ENABLED !== 'true' || process.env.RELEASE_APPROVED !== 'true') {
       throw new Error('Activation de release et confirmation manuelle requises.');
     }
-    const result = await checkRelease({ sha: process.env.RELEASE_SHA, projectRef: process.env.SUPABASE_PROJECT_REF_PRODUCTION,
+    const result = await checkRelease({ sha: process.env.RELEASE_SHA, projectRef: process.env.SUPABASE_PROJECT_REF_PRODUCTION, backendUrl: process.env.SUPABASE_BACKEND_URL_PRODUCTION,
       get: githubReader(process.env.GITHUB_REPOSITORY, process.env.GITHUB_TOKEN) });
     console.log(JSON.stringify(result, null, 2));
     if (args.includes('--save-proof')) writeEvidence(ROOT, 'backoffice', 'preflight.json', result);

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { BUNDLES, createManifest, verifyManifest } from './manifest.mjs';
 import { inventory, safePath, writeEvidence } from './bundle-files.mjs';
 import { verifyBuild } from './verify-build.mjs';
+import { PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL } from './verify-shop.mjs';
 
 const sha = 'a'.repeat(40), projectRef = 'c'.repeat(20);
 function fixture(t, component = 'pos') {
@@ -100,4 +101,24 @@ test('bundle BO : chaque asset compte, même si index.html est identique', (t) =
   f.put('.vercel/output/static/style.css', 'body{}');
   rmSync(join(f.root, '.vercel/output/static/app.js'));
   assert.throws(() => verifyBuild(f.root, projectRef), /tous les fichiers/);
+});
+
+test('self-hosted BO manifests bind backend and proof to the approved HTTPS endpoint', (t) => {
+  const f = fixture(t, 'backoffice');
+  for (const dir of ['apps/backoffice/dist', '.vercel/output/static']) {
+    f.put(`${dir}/index.html`, '<html>BO</html>');
+    f.put(`${dir}/app.js`, `const url="${SELF_HOSTED_PRODUCTION_URL}"`);
+  }
+  assert.equal(verifyBuild(f.root, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL).verified, true);
+  assert.throws(() => verifyBuild(f.root, PRODUCTION_REF), /cible/);
+  const options = { ...f.options, projectRef: PRODUCTION_REF, backendUrl: SELF_HOSTED_PRODUCTION_URL };
+  assert.throws(() => createManifest(f.root, { ...options, proof: { sha, projectRef: PRODUCTION_REF, proofs: [] } }), /preuves/);
+  const proof = { sha, projectRef: PRODUCTION_REF, backendUrl: SELF_HOSTED_PRODUCTION_URL, proofs: [] };
+  const manifest = createManifest(f.root, { ...options, proof });
+  assert.equal(manifest.backendUrl, SELF_HOSTED_PRODUCTION_URL);
+  assert.equal(verifyManifest(f.root, manifest).verified, true);
+  for (const dir of ['apps/backoffice/dist', '.vercel/output/static']) {
+    f.put(`${dir}/app.js`, `const url="${SELF_HOSTED_PRODUCTION_URL}";const wrong="https://ikcyvlovptebroadgtvd.supabase.co";`);
+  }
+  assert.throws(() => verifyBuild(f.root, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL), /cible/);
 });
