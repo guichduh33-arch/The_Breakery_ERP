@@ -70,6 +70,7 @@ jobs:
       RELEASE_APPROVED: ${{ inputs.approve_release }}
       RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
       SUPABASE_PROJECT_REF_PRODUCTION: ${{ vars.SUPABASE_PROJECT_REF_PRODUCTION }}
+      SUPABASE_BACKEND_URL_PRODUCTION: ${{ vars.SUPABASE_BACKEND_URL_PRODUCTION }}
     steps:
       - name: Require protected master release
         shell: pwsh
@@ -87,7 +88,7 @@ jobs:
       - run: node --test scripts/release/verify-shop.test.mjs scripts/release/install-shop.test.mjs
       - name: Build production POS and bridge together
         env:
-          VITE_SUPABASE_URL: https://yjhhhmjgsmyzyymvixot.supabase.co
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_BACKEND_URL_PRODUCTION || 'https://yjhhhmjgsmyzyymvixot.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY_PRODUCTION }}
         shell: pwsh
         run: |

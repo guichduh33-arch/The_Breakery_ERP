@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { isMain } from '../agents/lib.mjs';
 import { validateProject, validateSha } from './preflight.mjs';
+import { productionBackendUrl } from './verify-shop.mjs';
 
 /** Les deux modes utilisent les mêmes précontrôles et le même bundle vérifié. */
 export function deploymentArgs(env) {
   validateSha(env.RELEASE_SHA);
   validateProject(env.SUPABASE_PROJECT_REF_PRODUCTION);
+  productionBackendUrl(env.SUPABASE_PROJECT_REF_PRODUCTION, env.SUPABASE_BACKEND_URL_PRODUCTION);
   if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REF !== 'refs/heads/master' ||
       env.RELEASE_ENABLED !== 'true' || env.RELEASE_APPROVED !== 'true') {
     throw new Error('Publication réservée au workflow Production approuvé sur master.');

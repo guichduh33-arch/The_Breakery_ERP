@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { files, hash, PRODUCTION_REF, regularPath, requireInstallable, verifyInstalled, verifyShop } from './verify-shop.mjs';
+import { files, hash, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL, regularPath, requireInstallable, verifyInstalled, verifyShop } from './verify-shop.mjs';
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture(ref = PRODUCTION_REF) {
@@ -61,4 +61,30 @@ test('verifies the copied bridge and dependencies before stopping the old servic
   verifyInstalled(f.root, destination);
   writeFileSync(join(destination, 'apps/print-bridge/dist/server.js'), 'changed');
   assert.throws(() => verifyInstalled(f.root, destination), /Installed payload/);
+});
+
+test('self-hosted production requires explicit manifest identity and rejects cloud, HTTP and spoofed hosts', () => {
+  const f = fixture();
+  const rel = 'payload/apps/pos/dist/assets/main.js';
+  const writeTarget = (text, backendUrl) => {
+    const path = join(f.root, rel);
+    writeFileSync(path, text);
+    const bytes = readFileSync(path);
+    Object.assign(f.manifest.files.find((item) => item.path === rel), { bytes: bytes.length, sha256: hash(bytes) });
+    if (backendUrl === undefined) delete f.manifest.backendUrl; else f.manifest.backendUrl = backendUrl;
+    writeFileSync(join(f.root, 'release.json'), JSON.stringify(f.manifest));
+  };
+  const selfHosted = `const url='${SELF_HOSTED_PRODUCTION_URL}';`;
+  writeTarget(selfHosted, SELF_HOSTED_PRODUCTION_URL);
+  assert.equal(verifyShop(f.root).backendUrl, SELF_HOSTED_PRODUCTION_URL);
+  writeTarget(selfHosted, undefined);
+  assert.throws(() => verifyShop(f.root), /target/);
+  writeTarget(selfHosted + `const legacy='https://${PRODUCTION_REF}.supabase.co';`, SELF_HOSTED_PRODUCTION_URL);
+  assert.throws(() => verifyShop(f.root), /target/);
+  writeTarget(selfHosted.replace('https:', 'http:'), SELF_HOSTED_PRODUCTION_URL);
+  assert.throws(() => verifyShop(f.root), /target/);
+  writeTarget(selfHosted.replace('.com', '.com.attacker.test'), SELF_HOSTED_PRODUCTION_URL);
+  assert.throws(() => verifyShop(f.root), /target/);
+  writeTarget(selfHosted, 'https://unapproved.example');
+  assert.throws(() => verifyShop(f.root), /target/);
 });
