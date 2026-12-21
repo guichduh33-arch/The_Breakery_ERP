@@ -1,3 +1,4 @@
+import { backendProjectRef } from '@breakery/utils';
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@breakery/ui';
 import { FOCUS_RING } from '@/components/focusRing.js';
@@ -8,7 +9,7 @@ import { historicalProductPayload, parseReferencePackage } from './referencePack
 import type { ProductReference, ReferencePackage, SupplierReference } from './referencePackage.js';
 import { lookupSupplierReference } from './supplierReferenceLookup.js';
 
-const project = new URL(supabaseUrl).hostname.split('.')[0] ?? '';
+const project = backendProjectRef(supabaseUrl);
 export function HistoricalReferencePanel() {
   const [pack, setPack] = useState<ReferencePackage | null>(null);
   const [results, setResults] = useState<string[]>([]);
@@ -23,6 +24,7 @@ export function HistoricalReferencePanel() {
     running.current = true; setBusy(true); setPack(null); setResults([]); setConfirmed(false); setError('');
     try {
       if (file.size > 200_000) throw new Error('The reference file exceeds 200 KB.');
+      if (!project) throw new Error('Unrecognized database origin. Import blocked.');
       const parsed = parseReferencePackage(await file.text(), project);
       if (mounted.current) setPack(parsed);
     } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : 'Cannot read references.'); }

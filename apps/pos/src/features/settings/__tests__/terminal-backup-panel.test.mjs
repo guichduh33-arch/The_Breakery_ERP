@@ -4,8 +4,8 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { TerminalBackupPanel } from '../components/TerminalBackupPanel';
 
 const state = vi.hoisted(() => ({ authenticated: true, allowed: true, locked: false,
-  capture: vi.fn(), encrypt: vi.fn() }));
-vi.mock('@/lib/supabase', () => ({ supabaseUrl: 'https://getctmbpjnrrjzncaqze.supabase.co' }));
+  capture: vi.fn(), encrypt: vi.fn(), backend: 'https://getctmbpjnrrjzncaqze.supabase.co' }));
+vi.mock('@/lib/supabase', () => ({ get supabaseUrl() { return state.backend; } }));
 vi.mock('@/stores/authStore', () => ({ useAuthStore: { getState: () => ({
   isAuthenticated: state.authenticated, isLocked: state.locked, hasPermission: () => state.allowed,
 }) } }));
@@ -18,7 +18,7 @@ vi.mock('@/features/lan/terminalBackup', () => ({
 
 describe('terminal encrypted export action', () => {
   beforeEach(() => {
-    state.authenticated = true; state.allowed = true; state.locked = false;
+    state.authenticated = true; state.allowed = true; state.locked = false; state.backend = 'https://getctmbpjnrrjzncaqze.supabase.co';
     state.capture.mockReset().mockResolvedValue({ version: 1 });
     state.encrypt.mockReset().mockResolvedValue(new Blob(['encrypted fixture']));
     vi.stubGlobal('crypto', { subtle: { digest: async () => new Uint8Array(32).buffer } });
@@ -60,6 +60,15 @@ describe('terminal encrypted export action', () => {
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
   });
 
+  it('exports the same production lineage after migration to the VPS', async () => {
+    state.backend = 'https://erp-api.the-breakery.com';
+    render(React.createElement(TerminalBackupPanel, { readOnly: false }));
+    await selectKey();
+    fireEvent.click(screen.getByRole('button', { name: /Download encrypted/ }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('download requested'));
+    expect(state.capture.mock.calls[0][0].projectRef).toBe('yjhhhmjgsmyzyymvixot');
+    expect(state.encrypt).toHaveBeenCalledTimes(1);
+  });
   it('does not export after the session is locked', async () => {
     render(React.createElement(TerminalBackupPanel, { readOnly: false }));
     await selectKey();

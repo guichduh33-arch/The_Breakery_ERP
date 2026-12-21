@@ -5,6 +5,25 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const PRODUCTION_REF = 'yjhhhmjgsmyzyymvixot';
+export const SELF_HOSTED_PRODUCTION_URL = 'https://erp-api.the-breakery.com';
+
+/** Project ref remains the production data lineage; the endpoint must be explicitly approved. */
+export function productionBackendUrl(projectRef, configured) {
+  const legacy = `https://${projectRef}.supabase.co`;
+  if (configured === undefined || configured === '' || configured === legacy) return legacy;
+  if (projectRef === PRODUCTION_REF && configured === SELF_HOSTED_PRODUCTION_URL) return configured;
+  throw new Error('Unapproved production backend target');
+}
+
+export function verifyBackendTargets(scripts, expected) {
+  // Check complete origins, including disallowed suffixes, HTTP and ports.
+  const origins = new Set(scripts.flatMap((text) =>
+    (text.match(/https?:\/\/[a-z0-9.-]+(?::[0-9]+)?/gi) ?? []).filter((origin) => {
+      const candidate = origin.toLowerCase();
+      return /[a-z0-9]{20}\.supabase\.co/.test(candidate) || candidate.includes('erp-api.the-breakery.com');
+    })));
+  if (origins.size !== 1 || !origins.has(expected)) throw new Error('Backend bundle target mismatch');
+}
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export function regularPath(root, name) {
   if (typeof name !== 'string' || !name || name.includes('\\') || name.split('/').some((p) => !p || p === '.' || p === '..' || p.includes(':')))
@@ -48,12 +67,10 @@ export function verifyShop(root, expectedSha) {
   const bridge = JSON.parse(readFileSync(regularPath(root, 'payload/apps/print-bridge/package.json'), 'utf8'));
   if (bridge.type !== 'module') throw new Error('Bridge ESM package required');
   regularPath(root, 'payload/apps/pos/dist/index.html');
-  const refs = new Set();
-  for (const path of actual.filter((p) => p.startsWith('payload/apps/pos/dist/') && /\.(js|html)$/.test(p))) {
-    const text = readFileSync(regularPath(root, path), 'utf8');
-    for (const match of text.matchAll(/([a-z0-9]{20})\.supabase\.co/g)) refs.add(match[1]);
-  }
-  if (refs.size !== 1 || !refs.has(PRODUCTION_REF)) throw new Error('POS bundle target mismatch');
+  const expectedBackend = productionBackendUrl(manifest.projectRef, manifest.backendUrl);
+  const scripts = actual.filter((p) => p.startsWith('payload/apps/pos/dist/') && /\.(js|html)$/.test(p))
+    .map((path) => readFileSync(regularPath(root, path), 'utf8'));
+  verifyBackendTargets(scripts, expectedBackend);
   return manifest;
 }
 export function requireInstallable(manifest) {

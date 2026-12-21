@@ -26,6 +26,35 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 21 décembre 2026, 21 h 42 — production ERP et Rekana sur VPS
+
+La bascule autorisée de la base, de l'API, des fichiers et des clients de
+production a été observée le 21 décembre, UTC+8. Le bilan détaillé, les SHA,
+les contrôles et les limites sont dans le [relevé de bascule VPS](vps-cutover-20261221.md).
+Le projet Supabase hébergé antérieur est conservé pour le retour contrôlé ; la
+CI de développement utilise encore son environnement distinct. Les sections
+historiques ci-dessous ne décrivent donc pas la cible de production actuelle.
+
+## Complément du 16 décembre 2026, 19 h 58 — extras multiples et extras ajoutés après envoi en cuisine (ADR-074, PR #871) : base, caisse `1836c8b4` et APK tablettes 1.29
+
+Relevé du 15 décembre 2026, 16 h 14, au 16 décembre 2026, 19 h 58, UTC+8.
+Base de production, poste de caisse `Pos` et tablettes ; aucune Edge Function,
+aucun back-office republié. Observé directement, sauf les lignes rapportées
+par GitHub.
+
+Motif : demande de Mamat — plusieurs extras sur un même produit, et ajout d'un
+extra depuis la tablette serveur quand la commande est déjà partie en cuisine.
+Mise en production décidée par Mamat le 15 décembre, sans code manager.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Base de production | Avant : corps des fonctions appelées identiques au dev (`md5`), table absente. Migration `20261215000001_adr074_tablet_item_extras` appliquée sous `20261215161418`. Après : `add_order_item_extras_v1` exécutable par `authenticated`, pas par `anon` ; RLS active sur `order_item_extras_idempotency_keys` ; 399 options `multi_select` actives, aucun groupe d'extras en `single_select` | Aucun extra ajouté en production pour vérifier |
+| Paquet caisse | `package-shop-release.yml`, run `49535225423`, vert sur `1836c8b4` (fusion de #871), après la preuve pgTAP `workflow_dispatch` (run `49529333960`). Archive SHA-256 `ab3be1b3…`, égale à son `.sha256` ; `release.json` porte `1836c8b4` | Rapporté par GitHub pour le run |
+| Poste de caisse `Pos` | Aucune session de caisse ouverte (dernière close à 18 h 11). Installation par MeshCentral dans `C:\BreakeryV3\updates-1836c8b4`, configuration reprise de `updates-779e4ed2`. `install-shop` : `SHOP_RELEASE_VERIFIED 1836c8b4`, code 0, état `verified` à 19 h 23. Les deux `/health` répondent `ok`, `release_sha` `1836c8b4` ; tâche planifiée en cours. Release précédente gardée : `779e4ed2` | Écran caisse non rechargé et imprimante non contrôlée au relevé |
+| APK 1.29 | Fabriquée sur `DESKTOP-EUP9I15` depuis le `dist` du paquet `1836c8b4` (point d'entrée `index-DqZgvGn-.js`), `assembleDebug` (JDK 21). `com.thebreakery.pos` 1.29 (code 30), SHA-256 `5e7a3ab6f7b786eecad8410b8fabc8f06fc85612673c646bb4b3be87ab10c4b8`, certificat `100d48b8…`, égal à celui de la 1.28. Conservée hors Git sous `.release-manifests/tablet-apk-1.29-20261216/` | — |
+| CS30 (`A59T11BGT3A01119`) | USB. Avant : 1.28 (code 29), certificat installé `100d48b8…`. `adb install -r` : 1.29 (code 30) à 19 h 55, première installation inchangée (8 octobre) ; l'application démarre | Écran non relu |
+| Galaxy Tab A8 (`R9RT200NJHB`) | USB. Avant : 1.28 (code 29), certificat installé `100d48b8…`. `adb install -r` : 1.29 (code 30) à 19 h 58, première installation inchangée (22 août) ; l'application démarre | Écran non relu. Batterie à 8 % au relevé |
+
 ## Complément du 16 décembre 2026, 15 h 32 — vente non saisie au rapprochement bancaire (ADR-075, PR #872) en production côté base et back-office `aeb6e157`
 
 Relevé du 16 décembre 2026, UTC+8. Base de production, base de dev et
