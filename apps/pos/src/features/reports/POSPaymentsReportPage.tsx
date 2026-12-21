@@ -11,6 +11,7 @@
 import { type JSX } from 'react';
 import { Wallet } from 'lucide-react';
 import { Currency, KpiTile, SectionLabel, EmptyState, Button, cn } from '@breakery/ui';
+import { csvIdr } from '@breakery/domain';
 import { useAuthStore } from '@/stores/authStore';
 import { POSReportsLayout } from './components/POSReportsLayout';
 import { usePOSReportsPayments, type POSReportsPaymentMethod } from './hooks/usePOSReports';
@@ -45,7 +46,7 @@ export default function POSPaymentsReportPage(): JSX.Element {
 
 function downloadCsv(period: ReportsPeriod, rows: POSReportsPaymentMethod[]): void {
   const header = ['method', 'amount', 'tenders', 'share_pct'];
-  const body = rows.map((r) => [methodLabel(r.method), r.amount, r.tenders, r.share_pct].join(','));
+  const body = rows.map((r) => [methodLabel(r.method), csvIdr(r.amount), r.tenders, r.share_pct].join(','));
   const csv = [header.join(','), ...body].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

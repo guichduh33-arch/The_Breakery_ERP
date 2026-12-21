@@ -5,7 +5,7 @@
 // opening · debit · credit · closing (convention de signe : trialBalanceRows.ts).
 //
 // Revue F6 (M4c) — passe désormais par le builder commun `buildCsv` de
-// `@breakery/domain` : BOM, CRLF, montants en locale id-ID (`idr`), et surtout
+// `@breakery/domain` : BOM, CRLF, montants en IDR entiers bruts (`idr`), et surtout
 // neutralisation d'un texte qui commencerait par `=`, `+`, `-` ou `@` (un nom
 // de compte devenait sinon une formule dans le tableur). Le builder maison
 // d'origine n'existait que pour garder des fins de ligne `\n` exigées par

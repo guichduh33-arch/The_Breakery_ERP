@@ -53,8 +53,8 @@ describe('CSV exports (F6-06)', () => {
   it('exports the journal with its debit and credit totals and the account summary', () => {
     const lines = buildJournalCsv([{ ...row, total_credit: 1_400_000 }]).replace(/^﻿/, '').trimEnd().split('\r\n');
     expect(lines[0]).toBe('Date,Entry #,Description,Debit accounts,Credit accounts,Debit,Credit,Source,Status');
-    // Formule neutralisée, montants en locale id-ID — un écart se voit au tableur.
-    expect(lines[1]).toBe("2026-11-30,JE-20261130-0001,'=SUM(A1),1110,4100,1.500.000,1.400.000,,posted");
+    // Formule neutralisée, montants en IDR entiers bruts — un écart se voit au tableur.
+    expect(lines[1]).toBe("2026-11-30,JE-20261130-0001,'=SUM(A1),1110,4100,1500000,1400000,,posted");
   });
 
   it('exports the ledger with an opening row, its running balance and a closing row', () => {
@@ -64,8 +64,8 @@ describe('CSV exports (F6-06)', () => {
     }], { start: '2026-11-01', end: '2026-11-30', opening: 1_000_000, closing: 2_500_000 })
       .replace(/^﻿/, '').trimEnd().split('\r\n');
     expect(lines[0]).toBe('Date,Entry #,Description,Debit,Credit,Balance');
-    expect(lines[1]).toBe('2026-11-01,,Opening balance,0,0,1.000.000');
-    expect(lines[2]).toBe('2026-11-30,JE-1,Sale,1.500.000,0,2.500.000');
-    expect(lines[3]).toBe('2026-11-30,,Closing balance,0,0,2.500.000');
+    expect(lines[1]).toBe('2026-11-01,,Opening balance,0,0,1000000');
+    expect(lines[2]).toBe('2026-11-30,JE-1,Sale,1500000,0,2500000');
+    expect(lines[3]).toBe('2026-11-30,,Closing balance,0,0,2500000');
   });
 });

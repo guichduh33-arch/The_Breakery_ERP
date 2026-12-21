@@ -27,7 +27,9 @@ export interface DashboardCsvRow {
 const COLUMNS: CsvColumn<DashboardCsvRow>[] = [
   { header: 'Section', accessor: (r) => r.section },
   { header: 'Metric',  accessor: (r) => r.metric },
-  { header: 'Value',   accessor: (r) => r.value, format: 'number' },
+  // Une ligne en IDR sort en entier brut, comme tous les montants CSV ;
+  // un pourcentage ou un compte garde sa valeur telle quelle.
+  { header: 'Value',   accessor: (r) => (r.unit === 'IDR' && r.value !== null ? Math.round(r.value) : r.value), format: 'number' },
   { header: 'Unit',    accessor: (r) => r.unit },
 ];
 

@@ -14,6 +14,7 @@ import { UndoShiftCloseModal } from '@/features/shift/components/UndoShiftCloseM
 import { Layers, Coins, Scale } from 'lucide-react';
 import { Currency, KpiTile, EmptyState, Button, cn } from '@breakery/ui';
 import { formatIdr } from '@breakery/utils';
+import { csvIdr } from '@breakery/domain';
 import { useAuthStore } from '@/stores/authStore';
 import { POSReportsLayout } from './components/POSReportsLayout';
 import {
@@ -61,7 +62,7 @@ function csvEscape(value: string): string {
 }
 
 function voletCsv(v: POSReportsReconVolet): string {
-  const cell = (n: number | null) => (n === null ? '' : String(n));
+  const cell = (n: number | null) => csvIdr(n);
   return `${cell(v.expected)},${cell(v.counted)},${cell(v.variance)}`;
 }
 
@@ -80,11 +81,11 @@ function downloadCsv(period: ReportsPeriod, data: POSReportsSessions): void {
         csvEscape(s.closedByName ?? ''),
         s.openedAt,
         s.closedAt ?? '',
-        String(s.openingCash),
-        String(s.salesTotal),
+        csvIdr(s.openingCash),
+        csvIdr(s.salesTotal),
         String(s.orderCount),
-        String(s.refundsTotal),
-        String(s.voidsTotal),
+        csvIdr(s.refundsTotal),
+        csvIdr(s.voidsTotal),
         voletCsv(s.cash),
         voletCsv(s.qris),
         voletCsv(s.card),

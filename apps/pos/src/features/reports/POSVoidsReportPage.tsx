@@ -12,6 +12,7 @@
 import { type JSX, type ReactNode } from 'react';
 import { Ban, Undo2, Percent } from 'lucide-react';
 import { Currency, KpiTile, SectionLabel, EmptyState, Button } from '@breakery/ui';
+import { csvIdr } from '@breakery/domain';
 import { useAuthStore } from '@/stores/authStore';
 import { POSReportsLayout } from './components/POSReportsLayout';
 import {
@@ -54,14 +55,14 @@ function csvEscape(value: string): string {
 function downloadCsv(period: ReportsPeriod, data: POSReportsVoidsRefunds): void {
   const lines: string[] = ['section,label,count,amount'];
   const { reversals: rv, discounts: ds } = data;
-  lines.push(`voids,Full voids,${rv.voids.count},${rv.voids.amount}`);
-  lines.push(`refunds,Partial refunds,${rv.refunds.count},${rv.refunds.amount}`);
+  lines.push(`voids,Full voids,${rv.voids.count},${csvIdr(rv.voids.amount)}`);
+  lines.push(`refunds,Partial refunds,${rv.refunds.count},${csvIdr(rv.refunds.amount)}`);
   lines.push(`item_cancellations,Item cancellations,${rv.itemCancellations.count},`);
-  for (const r of rv.byReason) lines.push(`reversal_reason,${csvEscape(r.reason)},${r.count},${r.amount}`);
-  for (const o of rv.byOperator) lines.push(`reversal_operator,${csvEscape(operatorLabel(o))},${o.count},${o.amount}`);
-  for (const a of rv.byAuthorizer) lines.push(`reversal_authorizer,${csvEscape(operatorLabel(a))},${a.count},${a.amount}`);
-  for (const t of ds.byType) lines.push(`discount_type,${csvEscape(discountTypeLabel(t.type))},${t.count},${t.amount}`);
-  for (const o of ds.byOperator) lines.push(`discount_operator,${csvEscape(operatorLabel(o))},${o.count},${o.amount}`);
+  for (const r of rv.byReason) lines.push(`reversal_reason,${csvEscape(r.reason)},${r.count},${csvIdr(r.amount)}`);
+  for (const o of rv.byOperator) lines.push(`reversal_operator,${csvEscape(operatorLabel(o))},${o.count},${csvIdr(o.amount)}`);
+  for (const a of rv.byAuthorizer) lines.push(`reversal_authorizer,${csvEscape(operatorLabel(a))},${a.count},${csvIdr(a.amount)}`);
+  for (const t of ds.byType) lines.push(`discount_type,${csvEscape(discountTypeLabel(t.type))},${t.count},${csvIdr(t.amount)}`);
+  for (const o of ds.byOperator) lines.push(`discount_operator,${csvEscape(operatorLabel(o))},${o.count},${csvIdr(o.amount)}`);
 
   const csv = lines.join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

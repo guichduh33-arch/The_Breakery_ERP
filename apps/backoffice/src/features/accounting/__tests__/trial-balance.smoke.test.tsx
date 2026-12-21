@@ -2,7 +2,7 @@
 //
 // Session 26b / Wave 4 — smoke for TrialBalancePage + CSV builder.
 //   T1 — Renders balanced badge + lines from get_trial_balance_v4.
-//   T2 — buildTrialBalanceCsv emits BOM + header + locale-formatted numbers.
+//   T2 — buildTrialBalanceCsv emits BOM + header + raw integer IDR amounts.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -103,7 +103,7 @@ describe('TrialBalancePage (S26b Wave 4)', () => {
     expect(screen.queryByTestId('tb-drilldown-Total')).toBeNull();
   });
 
-  it('T2 — buildTrialBalanceCsv emits BOM + header + locale numbers', () => {
+  it('T2 — buildTrialBalanceCsv emits BOM + header + raw integer amounts', () => {
     const csv = buildTrialBalanceCsv(TB_PAYLOAD);
     // BOM
     expect(csv.charCodeAt(0)).toBe(0xFEFF);
@@ -112,12 +112,12 @@ describe('TrialBalancePage (S26b Wave 4)', () => {
     const lines = csv.replace(/^﻿/, '').trimEnd().split('\r\n');
     // Lot F6-01 : mêmes colonnes que l'écran — opening · debit · credit · closing.
     expect(lines[0]).toBe('code,name,class,opening,debit,credit,closing');
-    // First row code 1110, class Asset, opening 0, debit 1.500.000 (id-ID locale)
-    expect(lines[1]).toBe('1110,Cash,Asset,0,1.500.000,0,1.500.000');
-    // 1500000 formatted in id-ID uses thousand-dot separator -> "1.500.000"
-    expect(lines[1]).toContain('1.500.000');
+    // First row code 1110, class Asset, opening 0, debit 1500000 — raw integer,
+    // never the id-ID "1.500.000" that a spreadsheet misreads (12.500 → 12,5).
+    expect(lines[1]).toBe('1110,Cash,Asset,0,1500000,0,1500000');
+    expect(lines[1]).not.toContain('1.500.000');
     // Total footer
-    expect(lines[lines.length - 1]).toMatch(/^,TOTAL,,,1\.500\.000,1\.500\.000,$/);
+    expect(lines[lines.length - 1]).toBe(',TOTAL,,,1500000,1500000,');
   });
 
   // Revue F6 (M4c) — un nom de compte qui commence par `=` reste du texte.

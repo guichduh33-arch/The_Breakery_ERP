@@ -12,6 +12,7 @@
 import { type JSX } from 'react';
 import { PieChart, ShoppingBag } from 'lucide-react';
 import { Currency, SectionLabel, EmptyState, Button, cn } from '@breakery/ui';
+import { csvIdr } from '@breakery/domain';
 import { useAuthStore } from '@/stores/authStore';
 import { POSReportsLayout } from './components/POSReportsLayout';
 import {
@@ -53,12 +54,12 @@ function downloadCsv(period: ReportsPeriod, data: POSReportsMix): void {
   const lines: string[] = ['section,label,revenue,count_or_qty,share_pct'];
   for (const t of data.byOrderType) {
     lines.push(
-      `order_type,${csvEscape(orderTypeLabel(t.orderType))},${t.revenue},${t.orderCount},${t.sharePct}`,
+      `order_type,${csvEscape(orderTypeLabel(t.orderType))},${csvIdr(t.revenue)},${t.orderCount},${t.sharePct}`,
     );
   }
   for (const c of data.byCategory) {
     lines.push(
-      `category,${csvEscape(c.categoryName)},${c.revenue},${c.qty},${c.sharePct}`,
+      `category,${csvEscape(c.categoryName)},${csvIdr(c.revenue)},${c.qty},${c.sharePct}`,
     );
   }
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
