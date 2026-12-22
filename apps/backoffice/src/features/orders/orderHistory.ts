@@ -41,6 +41,7 @@ export const ORDER_HISTORY_LABELS: Readonly<Record<string, string>> = {
   // Fin d'encaissement en caisse (`complete_order`) : distincte des lignes
   // « Payment completed » tirées de chaque paiement, d'où un autre libellé.
   'order.complete': 'Checkout completed',
+  'order.backoffice_created': 'Entered in the back-office, off the till',
   'order.outstanding_created': 'Left outstanding on customer account',
   'order.outstanding_payment': 'Outstanding balance paid',
   'order.attach_tab_customer': 'Customer attached',
