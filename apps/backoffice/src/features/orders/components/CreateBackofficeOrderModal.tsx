@@ -255,11 +255,11 @@ export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOr
             <legend className={LABEL}>Settlement</legend>
             <div className="flex gap-4 text-sm text-text-primary">
               <label className="inline-flex items-center gap-2">
-                <input type="radio" name={`${reactId}-settlement`} checked={settlement === 'paid'} onChange={() => setSettlement('paid')} />
+                <input type="radio" name={`${reactId}-settlement`} checked={settlement === 'paid'} onChange={() => setSettlement('paid')} className={`accent-gold ${FOCUS_RING}`} />
                 Paid off-till
               </label>
               <label className="inline-flex items-center gap-2">
-                <input type="radio" name={`${reactId}-settlement`} checked={settlement === 'outstanding'} onChange={() => setSettlement('outstanding')} />
+                <input type="radio" name={`${reactId}-settlement`} checked={settlement === 'outstanding'} onChange={() => setSettlement('outstanding')} className={`accent-gold ${FOCUS_RING}`} />
                 Unpaid (customer tab)
               </label>
             </div>
