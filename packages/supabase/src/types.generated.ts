@@ -12890,6 +12890,18 @@ export type Database = {
         }
         Returns: Json
       }
+      create_backoffice_order_v1: {
+        Args: {
+          p_customer_id?: string
+          p_idempotency_key: string
+          p_items: Json
+          p_notes?: string
+          p_order_type?: Database["public"]["Enums"]["order_type"]
+          p_outstanding?: boolean
+          p_payments: Json
+        }
+        Returns: Json
+      }
     }
     Enums: {
       cash_flow_section: "operating" | "investing" | "financing" | "none"
