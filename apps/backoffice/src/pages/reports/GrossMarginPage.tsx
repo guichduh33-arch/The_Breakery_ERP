@@ -56,9 +56,10 @@ const csvColumns: CsvColumn<GrossMarginProductRow>[] = [
   { header: 'Category',   accessor: (r) => r.category_name ?? '',    format: 'text' },
   { header: 'Qty',        accessor: (r) => r.qty,                    format: 'number' },
   { header: 'Revenue',    accessor: (r) => r.revenue,                format: 'idr-round100' },
-  { header: 'COGS (WAC)', accessor: (r) => r.cogs,                   format: 'idr-round100' },
-  { header: 'Margin',     accessor: (r) => r.margin,                 format: 'idr-round100' },
-  { header: 'Margin %',   accessor: (r) => r.margin_pct.toFixed(1),  format: 'text' },
+  { header: 'COGS (known minimum if incomplete)', accessor: (r) => r.cogs,                   format: 'idr-round100' },
+  { header: 'Margin (upper bound if incomplete)',     accessor: (r) => r.margin,                 format: 'idr-round100' },
+  { header: 'Margin % (upper bound if incomplete)', accessor: (r) => r.margin_pct.toFixed(1), format: 'text' },
+  { header: 'Incomplete cost lines', accessor: (r) => r.incomplete_cost_lines ?? 0, format: 'number' },
 ];
 
 const NUM_CELL = 'py-2 text-right font-data tabular-nums';
@@ -141,12 +142,13 @@ export default function GrossMarginPage(): JSX.Element {
 
   const summary = data?.summary;
   const leader  = rows[0];
+  const incomplete = (summary?.incomplete_cost_lines ?? 0) > 0;
 
   const tiles: KpiDescriptor[] = [
     {
       // Lot F6-02 (D3) : la tuile NOMME sa base — le P&L porte une autre
       // « marge brute », celle du journal.
-      key: 'margin', label: 'Margin at current cost',
+      key: 'margin', label: incomplete ? 'Margin upper bound' : 'Margin at current cost',
       value: formatIdrCompact(summary?.margin ?? 0), title: formatIdrFull(summary?.margin ?? 0),
       note:  `${fmtPct(summary?.margin_pct ?? 0)} of revenue`,
       ...(prev !== undefined ? { delta: pctChange(summary?.margin ?? 0, prev.margin) } : {}),
@@ -163,7 +165,7 @@ export default function GrossMarginPage(): JSX.Element {
       ...(prev !== undefined ? { delta: pctChange(summary?.cogs ?? 0, prev.cogs), invert: true } : {}),
     },
     {
-      key: 'margin-pct', label: 'Margin % at current cost',
+      key: 'margin-pct', label: incomplete ? 'Margin % upper bound' : 'Margin % at current cost',
       value: fmtPct(summary?.margin_pct ?? 0),
       // Un taux se compare en points ; sans revenu comparé, pas de base.
       ...(prev !== undefined
@@ -262,8 +264,14 @@ export default function GrossMarginPage(): JSX.Element {
         className="rounded-sm border border-border-subtle bg-surface-4 px-3 py-2 text-xs text-text-secondary"
         data-testid="wac-caveat"
       >
-        Cost basis = current weighted-average cost (<code>products.cost_price</code>), not a
-        snapshot captured at the moment of each sale. Margins shift when supplier prices change.
+        Cost basis = current weighted-average cost of the selected combo components and their recorded extras,
+        not a snapshot captured at the moment of each sale. Margins shift when supplier prices change.
+        {incomplete && (
+          <strong className="ml-2 text-gold">
+            {summary?.incomplete_cost_lines} sale line(s) have incomplete costs. COGS is a known minimum;
+            displayed margin is an upper bound, not a verified profit.
+          </strong>
+        )}
       </p>
 
       {/* Lot F6-02 (D3) — le P&L ne se filtre pas par catégorie : l'écart ne
@@ -352,9 +360,9 @@ export default function GrossMarginPage(): JSX.Element {
                   <td className="py-2 text-text-secondary">{r.category_name ?? '—'}</td>
                   <td className={NUM_CELL}>{formatCount(r.qty)}</td>
                   <td className={NUM_CELL}>{formatIdrFull(r.revenue)}</td>
-                  <td className={NUM_CELL}>{formatIdrFull(r.cogs)}</td>
-                  <td className={NUM_CELL}>{formatIdrFull(r.margin)}</td>
-                  <td className={NUM_CELL}>{fmtPct(r.margin_pct)}</td>
+                  <td className={NUM_CELL}>{(r.incomplete_cost_lines ?? 0) > 0 ? '≥ ' : ''}{formatIdrFull(r.cogs)}</td>
+                  <td className={NUM_CELL}>{(r.incomplete_cost_lines ?? 0) > 0 ? '≤ ' : ''}{formatIdrFull(r.margin)}</td>
+                  <td className={NUM_CELL}>{(r.incomplete_cost_lines ?? 0) > 0 ? '≤ ' : ''}{fmtPct(r.margin_pct)}</td>
                 </tr>
               ))}
             </tbody>
