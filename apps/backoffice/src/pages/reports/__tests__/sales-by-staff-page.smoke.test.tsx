@@ -30,7 +30,7 @@ vi.mock('@/lib/supabase.js', () => ({
   supabase: {
     rpc: (fn: string, args: Record<string, unknown>) => {
       mockRpc(fn, args);
-      if (fn === 'get_sales_by_staff_v6') return Promise.resolve({ data: ROWS, error: null });
+      if (fn === 'get_sales_by_staff_v7') return Promise.resolve({ data: ROWS, error: null });
       return Promise.resolve({ data: null, error: null });
     },
   },
@@ -72,7 +72,7 @@ function renderPage(search = `?start=${START}&end=${END}`) {
 
 function callsOf(): Record<string, unknown>[] {
   return mockRpc.mock.calls
-    .filter(([fn]) => fn === 'get_sales_by_staff_v6')
+    .filter(([fn]) => fn === 'get_sales_by_staff_v7')
     .map(([, args]) => args as Record<string, unknown>);
 }
 
@@ -168,16 +168,28 @@ describe('SalesByStaffPage — S3-22 filters', () => {
     renderPage(FILTERED);
     await screen.findAllByText('Alice Cashier');
     const card = screen.getByTestId('breakdown-staff');
-    const href = within(card).getByRole('link', { name: /Alice Cashier/ }).getAttribute('href') ?? '';
+    const href = (await within(card).findByRole('link', { name: /Alice Cashier/ })).getAttribute('href') ?? '';
     const url = new URL(href, 'http://x');
     expect(url.pathname).toBe('/backoffice/orders');
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      served_by: 'u-1', start: START, end: END,
+      sales_staff_id: 'u-1', sales_attribution: 'sales', start: START, end: END,
       order_type: 'dine_in', payment_method: 'cash', table_number: 'T-07',
     });
     const table = screen.getByTestId('sbs-staff-detail');
     expect(within(table).getByRole('link', { name: 'Alice Cashier' }))
       .toHaveAttribute('href', '/backoffice/users/u-1');
+  });
+
+  it('selects waiter attribution for both periods and carries it into the drill-down', async () => {
+    renderPage(FILTERED);
+    await screen.findAllByText('Alice Cashier');
+    fireEvent.change(screen.getByTestId('filter-attribution'), { target: { value: 'waiter' } });
+    await expectBothPeriodsFiltered({ attribution: 'waiter', order_type: 'dine_in' });
+    const card = screen.getByTestId('breakdown-staff');
+    const href = (await within(card).findByRole('link', { name: /Alice Cashier/ })).getAttribute('href') ?? '';
+    expect(href).toContain('sales_attribution=waiter');
+    expect(href).toContain('sales_staff_id=u-1');
+    expect(screen.getByTestId('location')).toHaveTextContent('attribution=waiter');
   });
 
   it('staff search narrows the table without calling the server, and Clear filters removes it', async () => {

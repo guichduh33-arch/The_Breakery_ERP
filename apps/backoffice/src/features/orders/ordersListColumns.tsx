@@ -38,6 +38,7 @@ export interface OrdersListColumnOptions {
   hasEditOpen:   boolean;
   hasVoid:       boolean;
   hasUnpaidVoid: boolean;
+  showAttribution?: boolean;
   onDetails:     (id: string) => void;
   onEditItems:   (id: string, orderNumber: string) => void;
   onVoid:        (id: string, orderNumber: string) => void;
@@ -105,6 +106,10 @@ export function buildOrdersListColumns(o: OrdersListColumnOptions): readonly Dat
           : DASH
       ),
     },
+    ...(o.showAttribution ? [
+      { id: 'waiter', header: 'Waiter', render: (r: OrdersListLine) => r.waiter_name ?? 'Unassigned' },
+      { id: 'cashier', header: 'Cashier', render: (r: OrdersListLine) => r.served_by_name ?? 'Unassigned' },
+    ] : []),
     {
       id: 'items', header: 'Items', align: 'right', width: '4.5rem',
       render: (r) => <span className="font-data tabular-nums">{r.items_count}</span>,

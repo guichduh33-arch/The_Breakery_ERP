@@ -145,6 +145,9 @@ export default function OrdersListPage(): JSX.Element {
     const pm = params.get('payment_method'); if (pm) f.payment_method = pm;
     const ci = params.get('customer_id');    if (ci) f.customer_id = ci;
     const sb = params.get('served_by');      if (sb) f.served_by = sb;
+    const ss = params.get('sales_staff_id'); if (ss) f.sales_staff_id = ss;
+    const sa = params.get('sales_attribution');
+    if (ss && (sa === 'sales' || sa === 'waiter' || sa === 'cashier')) f.sales_attribution = sa;
     const ct = params.get('customer_type');
     if (ct === 'retail' || ct === 'b2b') f.customer_type = ct;
     const tmin = numParam(params.get('total_min')); if (tmin !== undefined) f.total_min = tmin;
@@ -248,13 +251,14 @@ export default function OrdersListPage(): JSX.Element {
   // S3-21 — les colonnes vivent dans features/orders (page sous 500 lignes).
   const columns = useMemo(() => buildOrdersListColumns({
     hasEditOpen, hasVoid, hasUnpaidVoid,
+    showAttribution: Boolean(serverFilters.sales_staff_id),
     onDetails:    (id) => { setDetailId(id); },
     onEditItems:  (id, number) => { void loadItemsAndOpenEdit(id, number); },
     onVoid:       (id, number) => { setVoidTarget({ id, number }); },
     onVoidUnpaid: (id) => { setUnpaidVoidId(id); },
   }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [hasEditOpen, hasVoid, hasUnpaidVoid]);
+  [hasEditOpen, hasVoid, hasUnpaidVoid, serverFilters.sales_staff_id]);
 
   return (
     <div className="flex flex-col gap-[13px]">
@@ -306,6 +310,14 @@ export default function OrdersListPage(): JSX.Element {
           </>
         }
       />
+
+      {serverFilters.sales_staff_id && (
+        <p className="text-xs text-text-secondary" data-testid="orders-sales-attribution">
+          Sales attribution: {serverFilters.sales_attribution ?? 'sales'} · dates refer to recognized sales.
+          Waiter and cashier are separate identities.{' '}
+          <button type="button" className="text-gold underline" onClick={() => { patchParams({ sales_staff_id: null, sales_attribution: null }); }}>Clear attribution</button>
+        </p>
+      )}
 
       {countersDown && (
         <QueryErrorBanner

@@ -19,6 +19,10 @@ export function exportOrdersCsv(lines: OrdersListLine[], start: string, end: str
     { header: 'Table',    accessor: (o) => o.table_number ?? '' },
     { header: 'Type',     accessor: (o) => o.order_type },
     { header: 'Customer', accessor: (o) => o.customer_name ?? '' },
+    ...(lines.some((o) => o.waiter_id !== undefined) ? [
+      { header: 'Waiter', accessor: (o: OrdersListLine) => o.waiter_name ?? 'Unassigned' },
+      { header: 'Cashier', accessor: (o: OrdersListLine) => o.served_by_name ?? 'Unassigned' },
+    ] : []),
     { header: 'Items',    accessor: (o) => o.items_count, format: 'number' },
     { header: 'Amount',   accessor: (o) => o.total, format: 'idr' },
     { header: 'Status',   accessor: (o) => o.status },

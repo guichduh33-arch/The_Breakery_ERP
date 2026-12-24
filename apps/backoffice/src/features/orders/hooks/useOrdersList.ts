@@ -35,6 +35,8 @@ export interface OrdersListLine {
   customer_type:          'retail' | 'b2b' | null;
   served_by:              string | null;
   served_by_name:         string | null;
+  waiter_id?:             string | null;
+  waiter_name?:           string | null;
   terminal_id:            string | null;
   refund_status:          'none' | 'partial' | 'full';
   has_modifiers:          boolean;
@@ -60,6 +62,8 @@ export interface OrdersListFilters {
   order_type?:     string;
   customer_id?:    string;
   served_by?:      string;
+  sales_staff_id?: string;
+  sales_attribution?: 'sales' | 'waiter' | 'cashier';
   total_min?:      number;
   total_max?:      number;
   customer_type?:  'retail' | 'b2b';
@@ -105,7 +109,7 @@ export function useOrdersList(params: UseOrdersListParams) {
     queryKey: ['orders', 'list', params],
     queryFn: async ({ pageParam }) => {
       const cursor = pageParam as OrdersListCursor | null;
-      const { data, error } = await supabase.rpc('get_orders_list_v8', {
+      const { data, error } = await supabase.rpc(params.filters?.sales_staff_id ? 'get_orders_list_v9' : 'get_orders_list_v8', {
         p_start:   params.start,
         p_end:     params.end,
         p_filters: toJsonbFilters(params.filters),
@@ -127,6 +131,9 @@ export function useOrdersList(params: UseOrdersListParams) {
           ...l,
           paid_at:      toNullableText(l.paid_at),
           table_number: toNullableText(l.table_number),
+          ...(params.filters?.sales_staff_id ? {
+            waiter_id: toNullableText(l.waiter_id), waiter_name: toNullableText(l.waiter_name),
+          } : {}),
         })),
       };
     },
