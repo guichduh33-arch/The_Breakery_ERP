@@ -16,6 +16,7 @@ const mockUseSalesByStaff = vi.fn();
 
 vi.mock('@/features/reports/hooks/useSalesByStaff.js', () => ({
   useSalesByStaff: (...a: unknown[]): unknown => mockUseSalesByStaff(...a),
+  UNASSIGNED_STAFF: 'unassigned',
 }));
 vi.mock('@/lib/supabase.js', () => ({ supabase: { rpc: vi.fn() } }));
 
@@ -85,7 +86,8 @@ describe('SalesByStaffPage — archétype Report + drill-down (S31)', () => {
     const link = within(card).getByRole('link', { name: /Alice Cashier/ });
     const href = link.getAttribute('href') ?? '';
     expect(href).toContain('/backoffice/orders');
-    expect(href).toContain('served_by=u-1');
+    expect(href).toContain('sales_staff_id=u-1');
+    expect(href).toContain('sales_attribution=sales');
     expect(href).toContain(`start=${START}`);
     expect(within(card).getByText('75%')).toBeInTheDocument();
   });

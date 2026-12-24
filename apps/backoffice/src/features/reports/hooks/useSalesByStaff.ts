@@ -18,6 +18,10 @@ import {
   salesFiltersKey, toRpcFilters, type SalesOrderFilters,
 } from '../utils/salesFilters.js';
 
+export type StaffAttribution = 'sales' | 'waiter' | 'cashier';
+
+export const UNASSIGNED_STAFF = 'unassigned';
+
 export interface SalesStaffRow {
   staff_id:    string;
   staff_name:  string;
@@ -32,9 +36,10 @@ export function useSalesByStaff(
   dateStart: string,
   dateEnd:   string,
   filters?:  SalesOrderFilters,
+  attribution: StaffAttribution = 'sales',
 ) {
   return useQuery<SalesStaffRow[]>({
-    queryKey: [...SALES_BY_STAFF_QK, dateStart, dateEnd, ...salesFiltersKey(filters)] as const,
+    queryKey: [...SALES_BY_STAFF_QK, dateStart, dateEnd, attribution, ...salesFiltersKey(filters)] as const,
     staleTime: 60_000,
     queryFn: async () => {
       // `exactOptionalPropertyTypes` : on omet l'arg optionnel plutôt que de
@@ -44,11 +49,13 @@ export function useSalesByStaff(
         p_date_end:   dateEnd,
       };
       const rpcFilters = toRpcFilters(filters);
-      if (rpcFilters !== null) args.p_filters = rpcFilters;
-      const { data, error } = await supabase.rpc('get_sales_by_staff_v6', args);
+      if (rpcFilters !== null || attribution !== 'sales') {
+        args.p_filters = { ...rpcFilters, ...(attribution === 'sales' ? {} : { attribution }) };
+      }
+      const { data, error } = await supabase.rpc('get_sales_by_staff_v7', args);
       if (error) throw error;
       return (data ?? []).map((r) => ({
-        staff_id:    r.staff_id,
+        staff_id:    r.staff_id ?? UNASSIGNED_STAFF,
         staff_name:  r.staff_name,
         total:       Number(r.total),
         order_count: Number(r.order_count),
