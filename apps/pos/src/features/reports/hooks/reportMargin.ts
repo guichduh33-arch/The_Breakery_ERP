@@ -7,8 +7,9 @@ export interface POSReportsMarginSummary {
   cogs: number;
   grossMargin: number;
   marginPct: number;
+  incompleteCostLines?: number;
   orders: number;
-  /** Products sold with NULL/0 cost_price — margin is overstated when > 0. */
+  /** Products with at least one incomplete sale line — margin is overstated when > 0. */
   productsWithoutCost: number;
 }
 
@@ -21,6 +22,7 @@ export interface POSReportsMarginProductRow {
   cogs: number;
   margin: number;
   marginPct: number;
+  incompleteCostLines?: number;
 }
 
 export interface POSReportsMarginCategoryRow {
@@ -31,6 +33,7 @@ export interface POSReportsMarginCategoryRow {
   cogs: number;
   margin: number;
   marginPct: number;
+  incompleteCostLines?: number;
 }
 
 export interface POSReportsMargin {
@@ -49,6 +52,7 @@ interface RawMarginProductRow {
   cogs: number | string;
   margin: number | string;
   margin_pct: number | string;
+  incomplete_cost_lines?: number | string;
 }
 interface RawMarginCategoryRow {
   category_id: string | null;
@@ -58,6 +62,7 @@ interface RawMarginCategoryRow {
   cogs: number | string;
   margin: number | string;
   margin_pct: number | string;
+  incomplete_cost_lines?: number | string;
 }
 interface MarginPayload {
   timezone: string;
@@ -67,6 +72,7 @@ interface MarginPayload {
     cogs: number | string;
     gross_margin: number | string;
     margin_pct: number | string;
+    incomplete_cost_lines?: number | string;
     orders: number | string;
     products_without_cost: number | string;
   };
@@ -78,7 +84,7 @@ export function usePOSReportsMargin(period: ReportsPeriod) {
   return useQuery<POSReportsMargin>({
     queryKey: ['pos-reports-margin', period.startDate, period.endDate],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_pos_margin_v4', {
+      const { data, error } = await supabase.rpc('get_pos_margin_v5', {
         p_start_date: period.startDate,
         p_end_date: period.endDate,
       });
@@ -95,6 +101,7 @@ export function usePOSReportsMargin(period: ReportsPeriod) {
           marginPct: Number(s.margin_pct),
           orders: Number(s.orders),
           productsWithoutCost: Number(s.products_without_cost),
+          incompleteCostLines: Number(s.incomplete_cost_lines ?? 0),
         },
         byProduct: (p.by_product ?? []).map((r) => ({
           productId: r.product_id,
@@ -105,6 +112,7 @@ export function usePOSReportsMargin(period: ReportsPeriod) {
           cogs: Number(r.cogs),
           margin: Number(r.margin),
           marginPct: Number(r.margin_pct),
+          incompleteCostLines: Number(r.incomplete_cost_lines ?? 0),
         })),
         byCategory: (p.by_category ?? []).map((r) => ({
           categoryId: r.category_id,
@@ -114,6 +122,7 @@ export function usePOSReportsMargin(period: ReportsPeriod) {
           cogs: Number(r.cogs),
           margin: Number(r.margin),
           marginPct: Number(r.margin_pct),
+          incompleteCostLines: Number(r.incomplete_cost_lines ?? 0),
         })),
       };
     },

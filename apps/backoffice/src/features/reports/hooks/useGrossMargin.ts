@@ -1,6 +1,6 @@
 // apps/backoffice/src/features/reports/hooks/useGrossMargin.ts
 //
-// S57 P2.6 — Query hook for get_gross_margin_by_product_v6 RPC.
+// S57 P2.6 — Query hook for get_gross_margin_by_product_v7 RPC.
 // Gross margin per product/category over a date window.
 // Caveat: COGS uses the CURRENT WAC (products.cost_price), not a snapshot
 // captured at sale time — surfaced in the page UI.
@@ -17,6 +17,7 @@ export interface GrossMarginProductRow {
   cogs:          number;
   margin:        number;
   margin_pct:    number;
+  incomplete_cost_lines?: number;
 }
 
 export interface GrossMarginCategoryRow {
@@ -27,6 +28,7 @@ export interface GrossMarginCategoryRow {
   cogs:          number;
   margin:        number;
   margin_pct:    number;
+  incomplete_cost_lines?: number;
 }
 
 export interface GrossMarginSummary {
@@ -34,6 +36,7 @@ export interface GrossMarginSummary {
   cogs:       number;
   margin:     number;
   margin_pct: number;
+  incomplete_cost_lines?: number;
 }
 
 export interface GrossMarginData {
@@ -72,7 +75,7 @@ export function useGrossMargin(params: UseGrossMarginParams) {
         p_end_date:   end,
       };
       if (categoryId) args.p_category_id = categoryId;
-      const { data, error } = await supabase.rpc('get_gross_margin_by_product_v6', args);
+      const { data, error } = await supabase.rpc('get_gross_margin_by_product_v7', args);
       if (error) throw error as Error;
       const r = (data ?? {}) as Record<string, unknown>;
       const period  = (r.period  ?? {}) as Record<string, unknown>;
@@ -89,6 +92,7 @@ export function useGrossMargin(params: UseGrossMarginParams) {
           cogs:       toNum(summary.cogs),
           margin:     toNum(summary.margin),
           margin_pct: toNum(summary.margin_pct),
+          incomplete_cost_lines: toNum(summary.incomplete_cost_lines),
         },
         by_product: byProduct.map((p) => {
           const o = (p ?? {}) as Record<string, unknown>;
@@ -101,6 +105,7 @@ export function useGrossMargin(params: UseGrossMarginParams) {
             cogs:          toNum(o.cogs),
             margin:        toNum(o.margin),
             margin_pct:    toNum(o.margin_pct),
+            incomplete_cost_lines: toNum(o.incomplete_cost_lines),
           };
         }),
         by_category: byCategory.map((c) => {
@@ -113,6 +118,7 @@ export function useGrossMargin(params: UseGrossMarginParams) {
             cogs:          toNum(o.cogs),
             margin:        toNum(o.margin),
             margin_pct:    toNum(o.margin_pct),
+            incomplete_cost_lines: toNum(o.incomplete_cost_lines),
           };
         }),
       } satisfies GrossMarginData;

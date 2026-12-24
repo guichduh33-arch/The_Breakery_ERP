@@ -9273,6 +9273,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_gross_margin_by_product_v7: {
+        Args: {
+          p_category_id?: string
+          p_end_date: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
       get_low_stock_v5: {
         Args: never
         Returns: {
@@ -9350,6 +9358,10 @@ export type Database = {
         Returns: Json
       }
       get_pos_margin_v4: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_pos_margin_v5: {
         Args: { p_end_date: string; p_start_date: string }
         Returns: Json
       }
