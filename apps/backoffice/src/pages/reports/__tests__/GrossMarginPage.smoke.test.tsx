@@ -62,7 +62,7 @@ vi.mock('@/lib/supabase.js', () => {
       from: () => build(),
       rpc:  (fn: string, args: Record<string, unknown>) => {
         mockRpc(fn, args);
-        if (fn === 'get_gross_margin_by_product_v6') {
+        if (fn === 'get_gross_margin_by_product_v7') {
           return Promise.resolve({ data: marginPayload, error: null });
         }
         return Promise.resolve({ data: null, error: null });
@@ -114,10 +114,10 @@ describe('GrossMarginPage smoke', () => {
     expect(nav).toHaveTextContent(/Finance.*Statements.*Gross margin/);
   });
 
-  it('calls get_gross_margin_by_product_v6 with p_start_date and p_end_date', async () => {
+  it('calls get_gross_margin_by_product_v7 with p_start_date and p_end_date', async () => {
     renderPage();
     await waitFor(() => {
-      const call = mockRpc.mock.calls.find(([fn]) => fn === 'get_gross_margin_by_product_v6');
+      const call = mockRpc.mock.calls.find(([fn]) => fn === 'get_gross_margin_by_product_v7');
       expect(call).toBeDefined();
       const args = (call as [string, { p_start_date: string; p_end_date: string }])[1];
       expect(args.p_start_date).toBe('2026-06-01');
@@ -139,6 +139,22 @@ describe('GrossMarginPage smoke', () => {
     renderPage();
     await screen.findAllByText('Croissant');
     expect(screen.getByTestId('wac-caveat')).toHaveTextContent(/weighted-average cost/i);
+  });
+
+  it('labels incomplete component costs as a margin upper bound', async () => {
+    marginPayload = {
+      ...MARGIN_DATA,
+      summary: { ...MARGIN_DATA.summary, incomplete_cost_lines: 2 },
+      by_product: MARGIN_DATA.by_product.map((r) =>
+        r.product_id === 'p2' ? { ...r, incomplete_cost_lines: 2 } : r),
+    };
+    renderPage();
+    await screen.findAllByText('Croissant');
+    expect(screen.getByTestId('wac-caveat')).toHaveTextContent(/2 sale line.*incomplete costs/i);
+    expect(screen.getByTestId('kpi-margin')).toHaveTextContent(/margin upper bound/i);
+    const row = within(screen.getByTestId('gm-product-detail')).getAllByRole('row')
+      .find((r) => r.textContent?.includes('Croissant'));
+    expect(row).toHaveTextContent('≤');
   });
 
   it('bande KPI : marge en hero, un seul graphe en Pareto', async () => {
