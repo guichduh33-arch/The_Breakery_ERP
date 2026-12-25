@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn<(args: Record<string, unknown>) => Promise<unknown>>(),
@@ -149,6 +149,42 @@ describe('Back-office order entered off-till (ADR-077)', () => {
     expect(screen.getByLabelText('Product for line 1')).toBeDisabled();
     expect(sessionStorage.length).toBe(1);
     expect(mocks.mutate.mock.calls[1]![0]).toEqual(mocks.mutate.mock.calls[0]![0]);
+  });
+
+  it('does not clear a newer pending order if the original unmounted request resolves late', async () => {
+    let resolveFirst: (result: unknown) => void = () => undefined;
+    mocks.mutate.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }));
+    const firstClose = vi.fn();
+    const first = render(<CreateBackofficeOrderModal ownerId="owner-fixture" open onClose={firstClose} />);
+    pickCapuccino();
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add paid order' }));
+    const firstRequest = mocks.mutate.mock.calls[0]![0];
+    first.unmount();
+
+    const secondClose = vi.fn();
+    const second = render(<CreateBackofficeOrderModal ownerId="owner-fixture" open onClose={secondClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry same order' }));
+    await waitFor(() => expect(secondClose).toHaveBeenCalledOnce());
+    expect(mocks.mutate.mock.calls[1]![0]).toEqual(firstRequest);
+    second.unmount();
+
+    let resolveNew: (result: unknown) => void = () => undefined;
+    mocks.mutate.mockImplementationOnce(() => new Promise((r) => { resolveNew = r; }));
+    const thirdClose = vi.fn();
+    render(<CreateBackofficeOrderModal ownerId="owner-fixture" open onClose={thirdClose} />);
+    pickCapuccino();
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add paid order' }));
+    const newRequest = mocks.mutate.mock.calls[2]![0];
+    expect(newRequest.idempotencyKey).not.toBe(firstRequest.idempotencyKey);
+    await act(async () => { resolveFirst({ order_number: 'BO-OLD', total: 31500 }); });
+    expect(firstClose).not.toHaveBeenCalled();
+    expect(thirdClose).not.toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem('breakery.bo.pending-order.v1.owner-fixture') ?? 'null')).toEqual(newRequest);
+    await act(async () => { resolveNew({ order_number: 'BO-NEW', total: 31500 }); });
+    await waitFor(() => expect(thirdClose).toHaveBeenCalledOnce());
+    expect(sessionStorage.length).toBe(0);
   });
 
   it('classifies the server refusals', () => {

@@ -89,6 +89,11 @@ export function CreateBackofficeOrderModal({ open, onClose, ownerId }: CreateBac
   const attemptRef = useRef<CreateBackofficeOrderArgs | null>(null);
   const storageKey = 'breakery.bo.pending-order.v1.' + ownerId;
   const submitting = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -158,6 +163,10 @@ export function CreateBackofficeOrderModal({ open, onClose, ownerId }: CreateBac
     };
     const wasUnresolved = attemptRef.current !== null;
     function clearAttempt(): void {
+      const raw = sessionStorage.getItem(storageKey);
+      const saved = raw === null ? null : JSON.parse(raw) as CreateBackofficeOrderArgs;
+      // A late callback must never erase an attempt started after this one.
+      if (saved?.idempotencyKey !== body.idempotencyKey) throw new Error('Saved attempt changed');
       sessionStorage.removeItem(storageKey);
       attemptRef.current = null; setAttempt(null);
     }
@@ -171,6 +180,7 @@ export function CreateBackofficeOrderModal({ open, onClose, ownerId }: CreateBac
     }
     try {
       const created = await createMut.mutateAsync(body);
+      if (!mounted.current) return;
       try {
         clearAttempt();
       } catch {
@@ -182,6 +192,7 @@ export function CreateBackofficeOrderModal({ open, onClose, ownerId }: CreateBac
         : `Order ${created.order_number} added and paid off-till (${formatCurrency(created.total)}).`);
       onClose();
     } catch (err) {
+      if (!mounted.current) return;
       // The server checks owner access before replay lookup, so permission
       // refusal on a retry cannot prove the earlier attempt was rolled back.
       // Other explicit business refusals occur after the replay lookup.
