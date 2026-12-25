@@ -21,6 +21,8 @@ import {
   type SectionId,
 } from '../controlsContract.js';
 import { useRemoveExplanation } from '../hooks/useControls.js';
+import { RegisterFilters, initial, matches } from './RegisterFilters.js';
+import { RegisterProof } from './RegisterProof.js';
 import { ExplainFindingDialog } from './ExplainFindingDialog.js';
 
 const SECTION_TONE: Readonly<Record<SectionId, string>> = {
@@ -46,12 +48,16 @@ interface Props {
 
 export function ControlsFindings({ findings, businessDay, emptyLabel }: Props): JSX.Element {
   const [explaining, setExplaining] = useState<Finding | null>(null);
-  const sections = buildSections(findings);
+  const [limits, change] = useState(initial);
+  const register = findings.some(f => f.registerDay);
+  const visible = register ? findings.filter(f => matches(f, limits)) : findings;
+  const sections = buildSections(visible);
   const counts = Object.fromEntries(SECTION_ORDER.map((id) => [id, 0])) as Record<SectionId, number>;
   for (const s of sections) counts[s.id] = s.count;
 
   return (
     <div className="flex flex-col gap-4">
+      {register && <RegisterFilters all={findings} visible={visible} limits={limits} change={change} />}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="controls-counts">
         {SECTION_ORDER.map((id) => (
           <div key={id} className="rounded-md border border-border-subtle bg-bg-elevated px-3 py-2">
@@ -67,7 +73,7 @@ export function ControlsFindings({ findings, businessDay, emptyLabel }: Props): 
       </dl>
 
       {sections.length === 0 ? (
-        <EmptyState title={emptyLabel} description="Every control ran and found nothing to report." />
+        <EmptyState title={register ? 'No matching reversals' : emptyLabel} description={register ? 'Change the filters to see other findings.' : 'Every control ran and found nothing to report.'} />
       ) : (
         sections.map((s) => <Section key={s.id} section={s} onExplain={setExplaining} />)
       )}
@@ -107,10 +113,9 @@ function FindingRow({ finding, onExplain }: { finding: Finding; onExplain: (f: F
   const remove = useRemoveExplanation();
   const ex = finding.explanation;
 
-  const onRemove = async (): Promise<void> => {
-    if (ex === null) return;
+  const onRemove = async (id: string): Promise<void> => {
     try {
-      await remove.mutateAsync(ex.id);
+      await remove.mutateAsync(id);
       toast.success('Note removed. The alert is back in its section.');
     } catch (e) {
       toast.error(controlsErrorText(e));
@@ -123,14 +128,18 @@ function FindingRow({ finding, onExplain }: { finding: Finding; onExplain: (f: F
         <p className="text-sm font-medium text-text-primary">{finding.subject}</p>
         <p className="text-sm text-text-secondary">{finding.detail}</p>
         {finding.proofView}
-        {ex !== null && (
-          <div className="mt-1 rounded border border-border-subtle bg-surface-inert px-2 py-1 text-sm" data-testid="controls-explanation">
-            <p className="text-text-primary">{ex.note}</p>
+        {finding.registerDay && <RegisterProof key={finding.registerDay} day={finding.registerDay} eventKey={finding.key} />}
+        {(finding.notes?.length ? finding.notes : ex ? [ex] : []).map(note => (
+          <div key={note.id} className="mt-1 rounded border border-border-subtle bg-surface-inert px-2 py-1 text-sm" data-testid="controls-explanation">
+            <p className="text-text-primary">{note.note}</p>
             <p className="text-xs text-text-muted">
-              {ex.by ?? 'Unknown user'} · {formatDateTimeShortWita(ex.at)} · {ex.permanent ? 'Permanent' : 'This day only'}
+              {note.by ?? 'Unknown user'} · {formatDateTimeShortWita(note.at)} · {note.permanent ? 'Permanent' : 'This day only'}
             </p>
+            <Button type="button" variant="secondary" size="sm" onClick={() => { void onRemove(note.id); }} disabled={remove.isPending}>
+              {remove.isPending ? 'Removing…' : 'Remove note'}
+            </Button>
           </div>
-        )}
+        ))}
       </div>
       <div className="flex shrink-0 items-center gap-3">
         {finding.amount !== null && (
@@ -138,13 +147,9 @@ function FindingRow({ finding, onExplain }: { finding: Finding; onExplain: (f: F
             {formatCurrency(finding.amount)}
           </span>
         )}
-        {ex === null ? (
+        {ex === null && (
           <Button type="button" variant="secondary" size="sm" onClick={() => onExplain(finding)}>
             Mark as explained
-          </Button>
-        ) : (
-          <Button type="button" variant="secondary" size="sm" onClick={() => { void onRemove(); }} disabled={remove.isPending}>
-            {remove.isPending ? 'Removing…' : 'Remove note'}
           </Button>
         )}
       </div>

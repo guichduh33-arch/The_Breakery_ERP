@@ -6,6 +6,7 @@
 // première ligne.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOwnerScope } from './useOwnerScope.js';
 import { supabase } from '@/lib/supabase.js';
 import { parseDailyPayload, parseWeeklyPayload, type ControlsResult } from '../controlsContract.js';
 
@@ -19,21 +20,28 @@ export function controlsQueryKey(view: ControlsView, date: string) {
 }
 
 export function useControls(view: ControlsView, date: string) {
-  return useQuery<ControlsResult>({
-    queryKey: controlsQueryKey(view, date),
+  const scope = useOwnerScope();
+  const query = useQuery<ControlsResult>({
+    queryKey: [...controlsQueryKey(view, date), scope],
+    enabled: scope !== null,
+    gcTime: 0, retry: false,
     // Calcul en direct : on relit à chaque ouverture, pas de cache durable.
     staleTime: 0,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (view === 'daily') {
-        const { data, error } = await supabase.rpc('controls_daily_v2', { p_day: date });
+        const { data, error } = await supabase.rpc('controls_register_v1', { p_day: date }).abortSignal(signal);
         if (error !== null) throw error;
-        return parseDailyPayload(data);
+        const parsed = parseDailyPayload(data);
+        if (parsed.day !== date) throw new Error('Unavailable');
+        return parsed;
       }
-      const { data, error } = await supabase.rpc('controls_weekly_v1', { p_end: date });
+      const { data, error } = await supabase.rpc('controls_weekly_v1', { p_end: date }).abortSignal(signal);
       if (error !== null) throw error;
       return parseWeeklyPayload(data);
     },
   });
+  return { isLoading: query.isLoading, error: query.error,
+    data: scope && query.isSuccess && !query.isFetching ? query.data : undefined };
 }
 
 export interface ExplainInput {

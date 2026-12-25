@@ -133,7 +133,7 @@ function ControlsView({ view, date, max, onDate }: ViewProps): JSX.Element {
               {result.rejected} alert{result.rejected > 1 ? 's' : ''} could not be displayed (unexpected format).
             </p>
           )}
-          <ControlsFindings
+          <ControlsFindings key={date}
             findings={result.findings}
             businessDay={result.day}
             emptyLabel={view === 'daily' ? 'No findings for this day' : 'No findings for this week'}
