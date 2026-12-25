@@ -178,11 +178,11 @@ describe('Back-office order entered off-till (ADR-077)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add paid order' }));
     const newRequest = mocks.mutate.mock.calls[2]![0];
     expect(newRequest.idempotencyKey).not.toBe(firstRequest.idempotencyKey);
-    await act(async () => { resolveFirst({ order_number: 'BO-OLD', total: 31500 }); });
+    await act(async () => { resolveFirst({ order_number: 'BO-OLD', total: 31500 }); await Promise.resolve(); });
     expect(firstClose).not.toHaveBeenCalled();
     expect(thirdClose).not.toHaveBeenCalled();
     expect(JSON.parse(sessionStorage.getItem('breakery.bo.pending-order.v1.owner-fixture') ?? 'null')).toEqual(newRequest);
-    await act(async () => { resolveNew({ order_number: 'BO-NEW', total: 31500 }); });
+    await act(async () => { resolveNew({ order_number: 'BO-NEW', total: 31500 }); await Promise.resolve(); });
     await waitFor(() => expect(thirdClose).toHaveBeenCalledOnce());
     expect(sessionStorage.length).toBe(0);
   });
