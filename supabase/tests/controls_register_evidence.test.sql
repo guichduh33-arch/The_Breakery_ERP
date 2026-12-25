@@ -65,7 +65,8 @@ BEGIN
       RETURNING id INTO sale;
     IF scenario='T04' THEN
       INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
-        VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic prior partial',1000,other_id,owner_id,shift_id,false,stamp-interval '1 second');
+        VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic prior partial',1000,other_id,owner_id,shift_id,false,stamp-interval '1 second') RETURNING id INTO mirror;
+      r_key := 'Q3:refund:'||mirror;
     END IF;
     IF scenario NOT IN ('T07','T09','T14','T17','T18','T21','REV-05') THEN
       UPDATE public.orders SET status='voided',voided_at=stamp,voided_by=owner_id,void_reason='Synthetic void' WHERE id=sale;
@@ -111,6 +112,17 @@ BEGIN
     INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
       VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic mirror',due,other_id,owner_id,shift_id,true,stamp)
       RETURNING id INTO mirror;
+    IF scenario='T04' THEN
+      note_id := public.control_explanation_set_v1('Q3:refund:'||mirror,'Synthetic void only',NULL);
+      SELECT f INTO finding FROM jsonb_array_elements(public.controls_register_v1(d-1)->'findings') f
+        WHERE f->>'key'=r_key;
+      INSERT INTO register_checks VALUES ('T19 partial does not inherit mirror note',
+        finding->>'event'='Partial refund' AND finding->>'explanation' IS NULL);
+      SELECT f INTO finding FROM jsonb_array_elements(public.controls_register_v1(d)->'findings') f
+        WHERE f->>'key'=v_key;
+      INSERT INTO register_checks VALUES ('T20 contradiction visible with mirror note',
+        finding#>>'{explanation,id}'=note_id::text AND finding->>'status'='Confirmed discrepancy' AND finding->>'sev'='red');
+    END IF;
     IF scenario='T07' THEN
       doc := public.controls_register_v1(d,'Q3:refund:'||mirror);
       INSERT INTO register_checks VALUES ('T07 orphan',doc->>'status'='Missing evidence' AND doc->'rules' ? 'REV-02');
