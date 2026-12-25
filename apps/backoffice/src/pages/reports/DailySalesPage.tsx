@@ -143,7 +143,7 @@ export default function DailySalesPage(): JSX.Element {
 
   const categories = useSalesByCategory(start, end);
   const payments   = usePaymentsByMethod({ start, end });
-  const staff      = useSalesByStaff(start, end);
+  const staff      = useSalesByStaff(start, end, undefined, 'cashier');
   const margin     = useGrossMargin({ start, end });
   const holidays   = useHolidaysList();
 
@@ -218,7 +218,7 @@ export default function DailySalesPage(): JSX.Element {
   });
 
   const cashierRows: BreakdownRow[] = cash.rows.map((s) => {
-    const url = buildDrilldownUrl('order_list', '', { served_by: s.staff_id, start, end });
+    const url = buildDrilldownUrl('order_list', '', { sales_staff_id: s.staff_id, sales_attribution: 'cashier', start, end });
     return {
       key: s.staff_id, label: s.staff_name, amount: s.total,
       count: `${formatCount(s.order_count)} orders`,

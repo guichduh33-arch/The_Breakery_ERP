@@ -36,11 +36,11 @@ import {
   PaymentFilterNote, SALES_ORDER_FILTER_DEFS, toSalesOrderFilters,
 } from '@/features/reports/components/salesOrderFilters.js';
 import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
-import { useReportFilters } from '@/features/reports/hooks/useReportFilters.js';
+import { useReportFilters, type ReportFilterDef } from '@/features/reports/hooks/useReportFilters.js';
 import type { SortSpec } from '@/features/reports/hooks/useSortedRows.js';
 import type { SalesOrderFilters } from '@/features/reports/utils/salesFilters.js';
 import {
-  useSalesByStaff, type SalesStaffRow,
+  useSalesByStaff, UNASSIGNED_STAFF, type SalesStaffRow, type StaffAttribution,
 } from '@/features/reports/hooks/useSalesByStaff.js';
 import { buildDrilldownUrl } from '@/features/reports/utils/buildDrilldownUrl.js';
 import {
@@ -57,6 +57,25 @@ const csvColumns: CsvColumn<SalesStaffRow>[] = [
   { header: 'Order Count', accessor: (r) => r.order_count, format: 'number' },
   { header: 'Avg Basket',  accessor: (r) => r.avg_basket,  format: 'idr-round100' },
 ];
+
+// Contrat du gabarit PDF sales_by_staff, distinct du résultat de la RPC.
+interface SalesStaffPdfRow {
+  staff_name: string;
+  revenue: number;
+  orders: number;
+  avg_basket: number;
+  attribution: StaffAttribution;
+}
+
+function toPdfRows(rows: SalesStaffRow[], attribution: StaffAttribution): SalesStaffPdfRow[] {
+  return rows.map((row) => ({
+    staff_name: row.staff_name,
+    revenue: row.total,
+    orders: row.order_count,
+    avg_basket: row.avg_basket,
+    attribution,
+  }));
+}
 
 const INK_LINK = 'text-gold underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold';
 const MAX_BARS = 8;
@@ -81,6 +100,18 @@ function truncate(s: string): string {
 /** Clé d'URL de la recherche sur le nom : « Clear filters » la vide aussi. */
 const SEARCH_KEY = 'q';
 const EXTRA_FILTER_KEYS: readonly string[] = [SEARCH_KEY];
+type StaffFilterKey = 'order_type' | 'payment_method' | 'table_number' | 'attribution';
+const STAFF_FILTER_DEFS: readonly ReportFilterDef<StaffFilterKey>[] = [
+  ...SALES_ORDER_FILTER_DEFS,
+  { kind: 'select', key: 'attribution', label: 'Attribution', allLabel: 'Sales (waiter first)', strict: true, options: [
+    { value: 'waiter', label: 'Waiter' }, { value: 'cashier', label: 'Cashier' },
+  ] },
+];
+const ATTRIBUTION_NOTE: Record<StaffAttribution, string> = {
+  sales: 'attributed to waiter, or cashier if no waiter recorded',
+  waiter: 'attributed to waiter only; sales without waiter are Unassigned',
+  cashier: 'attributed to cashier only; sales without cashier are Unassigned',
+};
 
 type SortKey = 'name' | 'total' | 'orders' | 'avg';
 
@@ -102,7 +133,7 @@ function buildColumns(
       id: 'name', header: 'Staff', sortKey: 'name', className: 'font-medium',
       searchText: (r) => r.staff_name,
       cell: (r) => {
-        const url = buildDrilldownUrl('user', r.staff_id);
+        const url = r.staff_id === UNASSIGNED_STAFF ? null : buildDrilldownUrl('user', r.staff_id);
         return url !== null
           ? <Link to={url} className={INK_LINK}>{r.staff_name}</Link>
           : r.staff_name;
@@ -137,17 +168,19 @@ export default function SalesByStaffPage(): JSX.Element {
   const period = useReportPeriod();
   const { start, end, compareRange } = period;
 
-  const filters = useReportFilters(SALES_ORDER_FILTER_DEFS, { extraKeys: EXTRA_FILTER_KEYS });
+  const filters = useReportFilters(STAFF_FILTER_DEFS, { extraKeys: EXTRA_FILTER_KEYS });
   const { order_type: orderType, payment_method: paymentMethod, table_number: tableNumber } =
     filters.values;
+  const attribution: StaffAttribution = filters.values.attribution === 'waiter' || filters.values.attribution === 'cashier'
+    ? filters.values.attribution : 'sales';
   const orderFilters = useMemo<SalesOrderFilters>(() => toSalesOrderFilters({
     order_type: orderType, payment_method: paymentMethod, table_number: tableNumber,
   }), [orderType, paymentMethod, tableNumber]);
 
   // Courant et comparaison sous la MÊME portée : sinon chaque delta comparerait
   // un jeu filtré à un jeu entier.
-  const current = useSalesByStaff(start, end, orderFilters);
-  const compare = useSalesByStaff(compareRange.start, compareRange.end, orderFilters);
+  const current = useSalesByStaff(start, end, orderFilters, attribution);
+  const compare = useSalesByStaff(compareRange.start, compareRange.end, orderFilters, attribution);
 
   const rows    = useMemo(() => current.data ?? [], [current.data]);
   const cmpRows = useMemo(() => compare.data ?? [], [compare.data]);
@@ -172,7 +205,7 @@ export default function SalesByStaffPage(): JSX.Element {
   const topRows: BreakdownRow[] = top.rows.map((r, i) => {
     // Les commandes servies, sous la même portée que le chiffre affiché.
     const url = buildDrilldownUrl('order_list', '', {
-      served_by: r.staff_id, start, end, ...orderFilters,
+      sales_staff_id: r.staff_id, sales_attribution: attribution, start, end, ...orderFilters,
     });
     return {
       key:      r.staff_id,
@@ -188,7 +221,9 @@ export default function SalesByStaffPage(): JSX.Element {
   const prevAvgBasket = comparable !== undefined && comparable.orders > 0
     ? comparable.total / comparable.orders
     : undefined;
-  const leader = sorted[0];
+  const leader = sorted.find((r) => r.staff_id !== UNASSIGNED_STAFF);
+  const staffCount = rows.filter((r) => r.staff_id !== UNASSIGNED_STAFF).length;
+  const previousStaffCount = cmpRows.filter((r) => r.staff_id !== UNASSIGNED_STAFF).length;
 
   const tiles: KpiDescriptor[] = [
     {
@@ -206,8 +241,8 @@ export default function SalesByStaffPage(): JSX.Element {
       delta: pctChange(avgBasket, prevAvgBasket),
     },
     {
-      key: 'staff-count', label: 'Staff selling', value: formatCount(rows.length),
-      delta: pctChange(rows.length, comparable !== undefined ? cmpRows.length : undefined),
+      key: 'staff-count', label: 'Staff selling', value: formatCount(staffCount),
+      delta: pctChange(staffCount, comparable !== undefined ? previousStaffCount : undefined),
     },
     {
       // Une variation n'a pas de sens sur un NOM : la tuile porte la part.
@@ -222,8 +257,8 @@ export default function SalesByStaffPage(): JSX.Element {
   const activeCount = Object.keys(filters.active).length;
   const meta = [
     periodLabel(start, end),
-    `${formatCount(rows.length)} staff member${rows.length === 1 ? '' : 's'}`,
-    'revenue attributed to the cashier who served',
+    `${formatCount(staffCount)} staff member${staffCount === 1 ? '' : 's'}`,
+    ATTRIBUTION_NOTE[attribution],
     // Dans la ligne méta, donc dans l'annonce live de ReportShell : changer de
     // filtre réécrit les chiffres, et il faut le dire.
     ...(activeCount > 0 ? [`${activeCount} filter${activeCount === 1 ? '' : 's'} active`] : []),
@@ -233,7 +268,7 @@ export default function SalesByStaffPage(): JSX.Element {
 
   const filterBar = (
     <ReportFilterBar
-      defs={SALES_ORDER_FILTER_DEFS}
+      defs={STAFF_FILTER_DEFS}
       filters={filters}
       note={paymentMethod !== '' ? <PaymentFilterNote /> : undefined}
     />
@@ -245,12 +280,12 @@ export default function SalesByStaffPage(): JSX.Element {
       {/* PDF sans annexe de comparaison : le gabarit `sales_by_staff` n'en
           attend pas, et lui en pousser une n'est pas un geste de mise en page. */}
       <ExportMenu
-        csv={{ rows, columns: csvColumns, filename: `sales-by-staff-${start}_${end}` }}
+        csv={{ rows, columns: csvColumns, filename: `sales-by-staff-${attribution}-${start}_${end}` }}
         pdf={{
           template: 'sales_by_staff',
-          data:     rows,
+          data:     toPdfRows(rows, attribution),
           period:   { start, end },
-          filename: `sales-by-staff-${start}_${end}`,
+          filename: `sales-by-staff-${attribution}-${start}_${end}`,
         }}
         disabled={rows.length === 0}
       />

@@ -38,15 +38,15 @@ function csvEscape(value: string): string {
 }
 
 function downloadCsv(period: ReportsPeriod, data: POSReportsMargin): void {
-  const lines: string[] = ['section,label,qty,revenue_ht,cogs,margin,margin_pct'];
+  const lines: string[] = ['section,label,qty,revenue_ht,cogs_known_minimum,margin_upper_bound,margin_pct_upper_bound,incomplete_cost_lines'];
   for (const p of data.byProduct) {
     lines.push(
-      `product,${csvEscape(p.productName)},${p.qty},${csvIdr(p.revenueHt)},${csvIdr(p.cogs)},${csvIdr(p.margin)},${p.marginPct}`,
+      `product,${csvEscape(p.productName)},${p.qty},${csvIdr(p.revenueHt)},${csvIdr(p.cogs)},${csvIdr(p.margin)},${p.marginPct},${p.incompleteCostLines ?? 0}`,
     );
   }
   for (const c of data.byCategory) {
     lines.push(
-      `category,${csvEscape(c.categoryName)},${c.qty},${csvIdr(c.revenueHt)},${csvIdr(c.cogs)},${csvIdr(c.margin)},${c.marginPct}`,
+      `category,${csvEscape(c.categoryName)},${c.qty},${csvIdr(c.revenueHt)},${csvIdr(c.cogs)},${csvIdr(c.margin)},${c.marginPct},${c.incompleteCostLines ?? 0}`,
     );
   }
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -86,7 +86,7 @@ function MarginReport({ period }: { period: ReportsPeriod }): JSX.Element {
         className="rounded-lg border border-border-subtle bg-bg-elevated px-4 py-3 text-xs text-text-secondary"
         data-testid="pos-margin-caveat"
       >
-        COGS uses the <strong>current WAC</strong> (products.cost_price), not a cost
+        COGS uses the <strong>current WAC</strong> of the selected combo components and recorded extras, not a cost
         frozen at sale time — historical margins shift when purchase costs change.
         {s.productsWithoutCost > 0 && (
           <span
@@ -94,7 +94,7 @@ function MarginReport({ period }: { period: ReportsPeriod }): JSX.Element {
             data-testid="pos-margin-nocost-badge"
           >
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
-            {s.productsWithoutCost} product(s) without cost — margin overstated.
+            {s.productsWithoutCost} product(s) without complete cost ({s.incompleteCostLines ?? 0} lines) — margin overstated.
           </span>
         )}
       </div>
@@ -107,10 +107,10 @@ function MarginReport({ period }: { period: ReportsPeriod }): JSX.Element {
         <KpiCard testId="pos-margin-kpi-cogs" label="COGS (current WAC)">
           <Currency amount={s.cogs} />
         </KpiCard>
-        <KpiCard testId="pos-margin-kpi-margin" label="Gross margin">
+        <KpiCard testId="pos-margin-kpi-margin" label={s.productsWithoutCost > 0 ? "Margin upper bound" : "Gross margin"}>
           <Currency amount={s.grossMargin} emphasis="gold" />
         </KpiCard>
-        <KpiCard testId="pos-margin-kpi-pct" label="Margin %">
+        <KpiCard testId="pos-margin-kpi-pct" label={s.productsWithoutCost > 0 ? "Margin % upper bound" : "Margin %"}>
           <span className="text-lg font-semibold tabular-nums">{s.marginPct.toFixed(1)}%</span>
         </KpiCard>
       </div>
@@ -183,6 +183,7 @@ function ProductRow({ row }: { row: POSReportsMarginProductRow }): JSX.Element {
         cogs={row.cogs}
         margin={row.margin}
         marginPct={row.marginPct}
+        incomplete={(row.incompleteCostLines ?? 0) > 0}
       />
     </li>
   );
@@ -201,6 +202,7 @@ function CategoryRow({ row }: { row: POSReportsMarginCategoryRow }): JSX.Element
         cogs={row.cogs}
         margin={row.margin}
         marginPct={row.marginPct}
+        incomplete={(row.incompleteCostLines ?? 0) > 0}
       />
     </li>
   );
@@ -213,6 +215,7 @@ function MarginLine({
   cogs,
   margin,
   marginPct,
+  incomplete,
 }: {
   title: string;
   subtitle: string;
@@ -220,18 +223,19 @@ function MarginLine({
   cogs: number;
   margin: number;
   marginPct: number;
+  incomplete: boolean;
 }): JSX.Element {
   return (
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm text-text-primary truncate">
-          {title} <span className="text-text-muted">· {subtitle}</span>
+          {title} <span className="text-text-muted">· {subtitle}{incomplete ? " · incomplete cost" : ""}</span>
         </span>
         <div className="flex items-baseline gap-3 shrink-0 text-xs text-text-muted font-mono tabular-nums">
           <span>HT <Currency amount={revenueHt} className="text-text-secondary" /></span>
-          <span>COGS <Currency amount={cogs} className="text-text-secondary" /></span>
-          <span className="w-12 text-right">{marginPct.toFixed(1)}%</span>
-          <Currency amount={margin} className="text-sm font-semibold" />
+          <span>COGS {incomplete ? "≥ " : ""}<Currency amount={cogs} className="text-text-secondary" /></span>
+          <span className="w-12 text-right">{incomplete ? "≤ " : ""}{marginPct.toFixed(1)}%</span>
+          <span>{incomplete ? "≤ " : ""}<Currency amount={margin} className="text-sm font-semibold" /></span>
         </div>
       </div>
       <div className={cn('mt-1.5 h-1.5 rounded-full bg-bg-overlay overflow-hidden')}>

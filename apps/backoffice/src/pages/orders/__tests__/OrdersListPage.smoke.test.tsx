@@ -323,6 +323,21 @@ describe('OrdersListPage smoke', () => {
     expect(dashes.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('uses attribution-aware list and counters for the staff report drill-down', async () => {
+    rpcMock.mockImplementation((name: string) => Promise.resolve({
+      data: name === 'get_orders_counters_v7' ? SAMPLE_COUNTERS : {
+        lines: [{ ...SAMPLE_ROW, waiter_id: 'u-2', waiter_name: 'Server Bob', served_by_name: 'Cashier Alice' }], next_cursor_val: null,
+      }, error: null,
+    }));
+    renderRoute('/backoffice/orders?sales_staff_id=u-2&sales_attribution=waiter&start=2026-05-01&end=2026-05-01');
+    expect(await screen.findByText('Server Bob')).toBeInTheDocument();
+    expect(screen.getByText('Cashier Alice')).toBeInTheDocument();
+    expect(screen.getByTestId('orders-sales-attribution')).toHaveTextContent('recognized sales');
+    const filters = { sales_staff_id: 'u-2', sales_attribution: 'waiter' };
+    expect(rpcMock).toHaveBeenCalledWith('get_orders_list_v9', expect.objectContaining({ p_filters: filters }));
+    expect(rpcMock).toHaveBeenCalledWith('get_orders_counters_v7', expect.objectContaining({ p_filters: filters }));
+  });
+
   it('T11 ?table_number reaches p_filters of BOTH the list and the counters', async () => {
     renderRoute('/backoffice/orders?table_number=T-07');
     await screen.findByText(/ORD-001/);

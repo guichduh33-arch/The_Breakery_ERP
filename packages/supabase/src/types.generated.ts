@@ -9273,6 +9273,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_gross_margin_by_product_v7: {
+        Args: {
+          p_category_id?: string
+          p_end_date: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
       get_low_stock_v5: {
         Args: never
         Returns: {
@@ -9307,7 +9315,24 @@ export type Database = {
         Args: { p_end: string; p_filters?: Json; p_start: string }
         Returns: Json
       }
+      get_orders_counters_v7: {
+        Args: { p_end: string; p_filters?: Json; p_start: string }
+        Returns: Json
+      }
       get_orders_list_v8: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_val?: string
+          p_dir?: string
+          p_end: string
+          p_filters?: Json
+          p_limit?: number
+          p_sort?: string
+          p_start: string
+        }
+        Returns: Json
+      }
+      get_orders_list_v9: {
         Args: {
           p_cursor_id?: string
           p_cursor_val?: string
@@ -9350,6 +9375,10 @@ export type Database = {
         Returns: Json
       }
       get_pos_margin_v4: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: Json
+      }
+      get_pos_margin_v5: {
         Args: { p_end_date: string; p_start_date: string }
         Returns: Json
       }
@@ -9511,6 +9540,16 @@ export type Database = {
         Returns: Json
       }
       get_sales_by_staff_v6: {
+        Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
+        Returns: {
+          avg_basket: number
+          order_count: number
+          staff_id: string
+          staff_name: string
+          total: number
+        }[]
+      }
+      get_sales_by_staff_v7: {
         Args: { p_date_end: string; p_date_start: string; p_filters?: Json }
         Returns: {
           avg_basket: number

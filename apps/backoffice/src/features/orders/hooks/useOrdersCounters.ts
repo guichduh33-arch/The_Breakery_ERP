@@ -64,7 +64,7 @@ export function useOrdersCounters(params: UseOrdersCountersParams) {
     placeholderData: keepPreviousData,
     enabled: Boolean(params.start && params.end),
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_orders_counters_v6', {
+      const { data, error } = await supabase.rpc(params.filters?.sales_staff_id ? 'get_orders_counters_v7' : 'get_orders_counters_v6', {
         p_start:   params.start,
         p_end:     params.end,
         p_filters: toJsonbFilters(params.filters),

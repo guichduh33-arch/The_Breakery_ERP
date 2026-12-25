@@ -9,6 +9,7 @@ export interface SalesByStaffRow {
   revenue:     number;
   orders:      number;
   avg_basket:  number;
+  attribution?: 'sales' | 'waiter' | 'cashier';
 }
 
 export type SalesByStaffData = SalesByStaffRow[];
@@ -49,10 +50,18 @@ export async function render(
   let grandRevenue = 0;
   let grandOrders  = 0;
 
+  // Les anciens appelants n'envoient pas de mode ; conserver leur titre.
+  const attribution = data[0]?.attribution;
+  const mode = attribution === 'waiter' ? 'Waiter'
+    : attribution === 'cashier' ? 'Cashier'
+    : attribution === 'sales' ? 'Sales (waiter first)' : null;
+  const title = mode && data.every((row) => row.attribution === attribution)
+    ? `Sales by Staff - ${mode}` : 'Sales by Staff';
+
   const newPage = (): void => {
     pageNum++;
     page = ctx.doc.addPage([595, 842]);
-    y = drawHeader(page, ctx, 'Sales by Staff', period ?? undefined);
+    y = drawHeader(page, ctx, title, period ?? undefined);
     y = drawTableHeader(page, ctx, y);
   };
 
