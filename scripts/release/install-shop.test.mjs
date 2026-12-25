@@ -1,3 +1,4 @@
+import { clientFixture, invalidEntries } from './backend-fixture.mjs';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { files, hash, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL } from './verify-shop.mjs';
+import { files, hash, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL, verifyShop } from './verify-shop.mjs';
 import { layout, literal, MODES, readConfig, readDigestFile, readZipEntry, restoreLauncher, rewriteLauncher,
   stage, switchLauncher, verify, verifyRestored } from './install-shop.mjs';
 
@@ -39,11 +40,16 @@ function zip(entries) {
 }
 
 // Paquet installable minimal ; le faux bridge affiche ce que le lanceur lui transmet.
-function makePackage(root, { installable = true } = {}) {
-  const content = { 'payload/apps/pos/dist/index.html': '<script src="assets/main.js"></script>',
-    'payload/apps/pos/dist/assets/main.js': `const url='${SELF_HOSTED_PRODUCTION_URL}';`,
+function makePackage(root, { installable = true, override } = {}) {
+  const client = clientFixture();
+  const content = { 'payload/apps/pos/dist/index.html': client.index,
+    'payload/apps/pos/dist/assets/main.js': client.js,
     'payload/apps/print-bridge/dist/server.js': 'console.log(JSON.stringify({ entry: import.meta.url, pos: process.env.POS_DIST_DIR, hub: process.env.HUB_BUFFER_FILE }));',
     'payload/apps/print-bridge/package.json': '{"type":"module"}', 'verify-shop.mjs': 'export {};', 'install-shop.ps1': '# installer' };
+  if (override) {
+    content['payload/apps/pos/dist/assets/main.js'] = override;
+    content['payload/apps/pos/dist/assets/stale.js'] = client.js;
+  }
   for (const [path, text] of Object.entries(content)) put(join(root, path), text);
   const manifest = { version: 1, installable, backendUrl: SELF_HOSTED_PRODUCTION_URL, sha: SHA, projectRef: PRODUCTION_REF, platform: 'win32-x64',
     proofs: ['ci.yml', 'pgtap-pr.yml'].map((workflow) => ({ workflow, sha: SHA, runId: 1, runAttempt: 1 })),
@@ -62,9 +68,9 @@ process.env.POS_DIST_DIR = ${JSON.stringify(c.oldPosDist)};
 import(pathToFileURL(${JSON.stringify(c.oldBridgeEntry)}).href).catch((error) => { console.error(error); process.exit(1); });
 `;
 
-function makeShop({ installable = true } = {}) {
+function makeShop({ installable = true, override } = {}) {
   const shop = temp('shop-pc-'), packageRoot = join(shop, 'update', 'package');
-  const manifest = makePackage(packageRoot, { installable });
+  const manifest = makePackage(packageRoot, { installable, override });
   const releasesDir = join(shop, 'releases'), previousRelease = join(releasesDir, OLD_SHA);
   const c = { version: 2, sha: SHA, taskName: 'Breakery Test', taskPath: '\\', taskUser: 'Cashier',
     nodePath: join(shop, 'node', 'node.exe'), launcherPath: join(releasesDir, 'bootstrap-20261029', 'runtime', 'start.cjs'),
@@ -287,4 +293,13 @@ test('la cible du heartbeat externe ne peut pas contredire le POS', async () => 
   c.externalConfigSha256 = hash(readFileSync(c.externalConfigPath));
   await assert.rejects(stage(c, packageRoot), /Hub backend/);
   assert.equal(existsSync(layout(c).destination), false);
+});
+
+test('un ancien chunk VPS ne peut valider le paquet ni préparer une installation', async () => {
+  for (const override of invalidEntries) {
+    const { c, packageRoot } = makeShop({ override });
+    assert.throws(() => verifyShop(packageRoot), /target/);
+    await assert.rejects(stage(c, packageRoot), /target/);
+    assert.equal(existsSync(layout(c).destination), false);
+  }
 });

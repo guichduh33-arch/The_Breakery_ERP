@@ -1,3 +1,4 @@
+import { clientFixture } from './backend-fixture.mjs';
 import { PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL } from './verify-shop.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,13 +128,14 @@ test('release : toutes les pages des branches Production sont lues et une branch
 test('bundle : refuser dev, mauvaise cible et sortie ne provenant pas du BO', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'breakery-release-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const client = clientFixture('backoffice', 'app.js');
   mkdirSync(join(root, 'apps/backoffice/dist'), { recursive: true });
   mkdirSync(join(root, '.vercel/output/static'), { recursive: true });
-  writeFileSync(join(root, 'apps/backoffice/dist/index.html'), '<html>BO</html>');
-  writeFileSync(join(root, '.vercel/output/static/index.html'), '<html>BO</html>');
+  writeFileSync(join(root, 'apps/backoffice/dist/index.html'), client.index);
+  writeFileSync(join(root, '.vercel/output/static/index.html'), client.index);
   const bundle = join(root, '.vercel/output/static/app.js');
-  writeFileSync(bundle, `const url="${backendUrl}"`);
-  writeFileSync(join(root, 'apps/backoffice/dist/app.js'), `const url="${backendUrl}"`);
+  writeFileSync(bundle, client.js);
+  writeFileSync(join(root, 'apps/backoffice/dist/app.js'), client.js);
   assert.equal(verifyBuild(root, projectRef, backendUrl).verified, true);
   writeFileSync(bundle, 'const url="https://ikcyvlovptebroadgtvd.supabase.co"');
   writeFileSync(join(root, 'apps/backoffice/dist/app.js'), 'const url="https://ikcyvlovptebroadgtvd.supabase.co"');

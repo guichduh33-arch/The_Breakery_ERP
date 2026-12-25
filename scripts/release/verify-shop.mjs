@@ -35,13 +35,31 @@ export function verifyBackendTargets(scripts, expected) {
   if (origins.size !== 1 || !origins.has(expected)) throw new Error('Backend bundle target mismatch');
 }
 
-// Une URL dans index.html ne suffit pas à établir la cible du code exécuté.
-export function verifyCompiledBackend(paths, read, expected) {
-  const scripts = paths.filter(path => /\.[cm]?js$/i.test(path)).map(read);
+// Empreinte de compilation, pas une signature. La provenance reste assurée
+// par la CI et le digest de l'archive. L'installateur reste autonome (Node).
+export function backendStamp(component, expected, html, scripts) {
+  const entries = [...html.matchAll(/<script type="module" crossorigin src="\/([\w./-]+\.js)"><\/script>/g)];
+  const entry = scripts.get(entries[0]?.[1]);
+  if (entries.length !== 1 || (html.match(/<script\b/gi) ?? []).length !== 1 ||
+      /<base\b/i.test(html) || !entry?.includes('VITE_SUPABASE_URL:' + JSON.stringify(expected)) ||
+      !entry.includes('.VITE_SUPABASE_URL,anonKey:'))
+    throw new Error('Missing backend target in Vite entry');
+  const digests = [...scripts.keys()].sort().map(path => [path, hash(scripts.get(path))]);
+  return '<!-- backend-v1:' + hash(JSON.stringify([component, expected, hash(html), digests])) + ' -->\n';
+}
+
+export function verifyCompiledBackend(paths, read, expected, component) {
+  const scripts = new Map(paths.filter(path => /\.[cm]?js$/i.test(path)).map(path => [path, read(path)]));
   const pages = paths.filter(path => /\.html$/i.test(path)).map(read);
-  if (!scripts.some(text => ['"', "'", '`'].some(quote => text.includes(quote + expected + quote))))
-    throw new Error('Missing explicit backend target in JavaScript');
-  verifyBackendTargets([...scripts, ...pages], expected);
+  verifyBackendTargets([...scripts.values(), ...pages], expected);
+  if (expected === `https://${PRODUCTION_REF}.supabase.co`) {
+    if (![...scripts.values()].some(text => ['"', "'", '`'].some(q => text.includes(q + expected + q)))) throw new Error('Missing historical target');
+    return;
+  }
+  const html = paths.includes('index.html') && read('index.html');
+  const stamp = html && /<!-- backend-v1:[a-f0-9]{64} -->\n$/.exec(html);
+  if (!stamp || stamp[0] !== backendStamp(component, expected, html.slice(0, stamp.index), scripts))
+    throw new Error('Missing or mismatched backend target evidence');
 }
 
 export function packageBackendUrl(manifest) {
@@ -100,8 +118,9 @@ function readShop(root, expectedSha, historical) {
   if (historical && Object.hasOwn(manifest, 'backendUrl') && manifest.backendUrl !== legacy)
     throw new Error('Historical Cloud target required');
   const expectedBackend = historical ? legacy : packageBackendUrl(manifest);
-  verifyCompiledBackend(actual.filter(path => path.startsWith('payload/apps/pos/dist/')),
-    path => readFileSync(regularPath(root, path), 'utf8'), expectedBackend);
+  const prefix = 'payload/apps/pos/dist/';
+  verifyCompiledBackend(actual.filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length)),
+    path => readFileSync(regularPath(root, prefix + path), 'utf8'), expectedBackend, 'pos');
   if (historical) return { sha: manifest.sha, installable: false, historical: true, backendUrl: legacy };
   return manifest;
 }

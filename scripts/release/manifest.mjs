@@ -34,8 +34,9 @@ function describeBundle(root, { component, sha, projectRef, proof = null }, targ
   if (component !== 'print-bridge') {
     const assets = files.filter(({ path }) => /\.(?:[cm]?js|html)$/i.test(path) &&
       (component !== 'backoffice' || path.startsWith('static/')));
-    verifyCompiledBackend(assets.map(file => file.path),
-      path => readFileSync(safePath(root, `${bundleRoot}/${path}`), 'utf8'), target);
+    const prefix = component === 'backoffice' ? 'static/' : '';
+    verifyCompiledBackend(assets.map(file => file.path.slice(prefix.length)),
+      path => readFileSync(safePath(root, `${bundleRoot}/${prefix}${path}`), 'utf8'), target, component);
   }
   return {
     schemaVersion: 1, component, sourceSha: sha, projectRef,

@@ -1,3 +1,4 @@
+import { clientFixture } from './backend-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
@@ -57,8 +58,9 @@ function fixture(t) {
     writeFileSync(join(root, path), value);
   }
   for (const dir of ['apps/backoffice/dist', '.vercel/output/static']) {
-    put(dir + '/index.html', '<script src="app.js"></script>');
-    put(dir + '/app.js', `const url="${SELF_HOSTED_PRODUCTION_URL}"`);
+    const client = clientFixture('backoffice', 'app.js');
+    put(dir + '/index.html', client.index);
+    put(dir + '/app.js', client.js);
   }
   put('pnpm-lock.yaml', 'test');
   const proof = { sha: env.RELEASE_SHA, projectRef: PRODUCTION_REF, backendUrl: SELF_HOSTED_PRODUCTION_URL,

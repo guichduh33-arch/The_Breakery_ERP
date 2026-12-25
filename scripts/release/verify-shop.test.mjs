@@ -1,3 +1,4 @@
+import { clientFixture } from './backend-fixture.mjs';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -8,8 +9,9 @@ const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture(ref = PRODUCTION_REF) {
   const root = mkdtempSync(join(tmpdir(), 'shop-release-')); roots.push(root);
-  const payload = { 'payload/apps/pos/dist/index.html': '<script src="assets/main.js"></script>',
-    'payload/apps/pos/dist/assets/main.js': `const url='${ref === PRODUCTION_REF ? SELF_HOSTED_PRODUCTION_URL : `https://${ref}.supabase.co`}';`,
+  const client = clientFixture('pos', 'assets/main.js', ref === PRODUCTION_REF ? SELF_HOSTED_PRODUCTION_URL : `https://${ref}.supabase.co`);
+  const payload = { 'payload/apps/pos/dist/index.html': client.index,
+    'payload/apps/pos/dist/assets/main.js': client.js,
     'payload/apps/print-bridge/dist/server.js': 'export {};',
     'payload/apps/print-bridge/package.json': '{"type":"module"}',
     'verify-shop.mjs': 'export {};', 'install-shop.ps1': '# installer' };
@@ -75,7 +77,7 @@ test('self-hosted production requires explicit manifest identity and rejects clo
     if (backendUrl === undefined) delete f.manifest.backendUrl; else f.manifest.backendUrl = backendUrl;
     writeFileSync(join(f.root, 'release.json'), JSON.stringify(f.manifest));
   };
-  const selfHosted = `const url='${SELF_HOSTED_PRODUCTION_URL}';`;
+  const selfHosted = clientFixture().js;
   writeTarget(selfHosted, SELF_HOSTED_PRODUCTION_URL);
   assert.equal(verifyShop(f.root).backendUrl, SELF_HOSTED_PRODUCTION_URL);
   writeTarget(selfHosted, undefined);
@@ -111,7 +113,11 @@ test('archives Cloud en lecture historique explicite et paquets de validation in
     const { root, manifest } = fixture();
     const file = manifest.files.find(f => f.path.endsWith('main.js'));
     const url = legacy ? `https://${PRODUCTION_REF}.supabase.co` : VALIDATION_URL;
-    const data = Buffer.from(`const url="${url}"`);
+    const client = clientFixture('pos', 'assets/main.js', url);
+    const page = manifest.files.find(f => f.path.endsWith('index.html'));
+    writeFileSync(join(root, page.path), client.index);
+    Object.assign(page, { bytes: Buffer.byteLength(client.index), sha256: hash(client.index) });
+    const data = Buffer.from(client.js);
     writeFileSync(join(root, file.path), data);
     Object.assign(file, { bytes: data.length, sha256: hash(data) });
     manifest.proofs = [];
@@ -126,7 +132,10 @@ test('archives Cloud en lecture historique explicite et paquets de validation in
       const old = inspectHistoricalShop(root, manifest.sha);
       assert.equal(old.historical, true);
       assert.throws(() => requireInstallable(old));
-    } else assert.throws(() => requireInstallable(verifyShop(root)));
+    } else {
+      const validation = verifyShop(root);
+      assert.throws(() => requireInstallable(validation));
+    }
     manifest.installable = true;
     save();
     assert.throws(() => verifyShop(root), /target/);

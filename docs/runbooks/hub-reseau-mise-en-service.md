@@ -47,7 +47,7 @@ Créer, hors de tout répertoire de release, des emplacements stables :
 | Contenu | Variable | Exemple de forme |
 |---|---|---|
 | Release extraite | — | `C:\BreakeryV3\releases\<sha>` |
-| Configuration externe | — | `C:\BreakeryV3\config\bridge.env` |
+| Configuration externe du lanceur | `externalConfigPath` | `C:\BreakeryV3\config\config.json` |
 | Certificat, clé | `HUB_TLS_CERT`, `HUB_TLS_KEY` | `C:\BreakeryV3\security\…` |
 | Registre des appareils | `HUB_REGISTRY_FILE` | `C:\BreakeryV3\data\hub-registry.json` |
 | Ring-buffer du bus | `HUB_BUFFER_FILE` | `C:\BreakeryV3\data\hub-buffer.jsonl` |
@@ -93,7 +93,13 @@ suivante.
 
 ## 4. Lancer et rendre le démarrage durable
 
-Forme minimale, chemins à adapter :
+Pour les mises à jour, `externalConfigPath` désigne le JSON lu par
+`start.cjs`. Son objet `env` contient les variables du pont. L’installateur
+vérifie l’empreinte du JSON et contrôle `env.HUB_CLOUD_URL` si présent.
+Un fichier `bridge.env` au format Node est incompatible avec ce champ.
+
+Exemple réservé au lancement manuel isolé avec un fichier Node distinct.
+La même distinction vaut pour la commande de blocage ci-dessous.
 
 ```powershell
 node --env-file=C:\BreakeryV3\config\bridge.env C:\BreakeryV3\releases\<sha>\apps\print-bridge\dist\server.js

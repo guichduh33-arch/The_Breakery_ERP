@@ -16,6 +16,14 @@ l’origine des scripts POS. Recontrôler les octets servis après bascule.
 Refuser tout paquet de validation (`shop-validation.invalid`), adresse
 manquante, mélange ou écart. Contrôler le [heartbeat du hub](hub-reseau-mise-en-service.md).
 
+Le plugin Vite contrôle le module client dans le script d’entrée et la valeur
+transmise après compilation. Il lie le HTML, la cible, le composant et tous les
+scripts à l’empreinte `backend-v1` de la page. Cette empreinte détecte une sortie
+périmée ou mélangée. La provenance dépend toujours du workflow de confiance
+et du contrôle de l’archive. Une ancienne sortie sans empreinte doit être
+reconstruite avant toute nouvelle installation. Ne jamais ajouter l’empreinte
+à la main.
+
 Pour une reprise historique explicitement autorisée, la fonction
 `inspectHistoricalShop(dossier, shaComplet)` du contrôleur actuel lit une
 ancienne archive Cloud hors ligne et retourne un constat non installable.

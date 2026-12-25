@@ -13,8 +13,8 @@ export function verifyBuild(root, projectRef, backendUrl) {
   const outputFiles = inventory(root, '.vercel/output/static');
   if (!localFiles.some((file) => file.path === 'index.html') || JSON.stringify(localFiles) !== JSON.stringify(outputFiles))
     throw new Error('La sortie Vercel ne correspond pas à tous les fichiers du bundle BO construit.');
-  const scripts = outputFiles.filter((file) => /\.(?:[cm]?js|html)$/i.test(file.path)).map((file) => join(output, file.path));
-  try { verifyCompiledBackend(scripts, file => readFileSync(file, 'utf8'), expected); }
+  const scripts = outputFiles.filter((file) => /\.(?:[cm]?js|html)$/i.test(file.path)).map((file) => file.path);
+  try { verifyCompiledBackend(scripts, file => readFileSync(join(output, file), 'utf8'), expected, 'backoffice'); }
   catch (error) { throw new Error('Le bundle doit référencer uniquement la cible Supabase production confirmée.', { cause: error }); }
   return { verified: true, scripts: scripts.length, target: projectRef, backendUrl: expected };
 }

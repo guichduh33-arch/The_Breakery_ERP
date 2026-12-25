@@ -1,3 +1,4 @@
+import { clientFixture, invalidEntries } from './backend-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -17,8 +18,11 @@ function fixture(t, component = 'pos') {
   };
   put('pnpm-lock.yaml', 'lockfileVersion: 9');
   const bundle = BUNDLES[component];
-  put(`${bundle}/${component === 'backoffice' ? 'static/' : ''}z.js`, JSON.stringify(backendUrl)); put(`${bundle}/index.html`, '<html>test</html>');
-  if (component === 'backoffice') put('apps/backoffice/dist/z.js', JSON.stringify(backendUrl));
+  const client = clientFixture(component, 'z.js');
+  for (const dir of component === 'backoffice' ? [bundle + '/static', 'apps/backoffice/dist'] : [bundle]) {
+    put(dir + '/z.js', client.js);
+    put(dir + '/index.html', client.index);
+  }
   return { root, put, bundle, options: { component, sha, projectRef, backendUrl } };
 }
 test('manifestes : composants, inventaire trié, empreintes stables et preuve minimale sans extras', (t) => {
@@ -27,7 +31,7 @@ test('manifestes : composants, inventaire trié, empreintes stables et preuve mi
     const proof = { sha, projectRef, backendUrl, secret: 'never-copy', proofs: [{ workflow: 'ci.yml', runId: 1, sha, token: 'never-copy' }] };
     const manifest = createManifest(root, { ...options, proof });
     assert.deepEqual(manifest, createManifest(root, { ...options, proof }));
-    assert.deepEqual(manifest.files.map((file) => file.path), ['index.html', component === 'backoffice' ? 'static/z.js' : 'z.js']);
+    assert.deepEqual(manifest.files.map((file) => file.path), ['index.html', 'z.js'].map(path => component === 'backoffice' ? 'static/' + path : path));
     assert.equal(manifest.scope, 'bundle-identity-only');
     assert.equal(manifest.files.every((file) => /^[a-f0-9]{64}$/.test(file.sha256)), true);
     assert.doesNotMatch(JSON.stringify(manifest), /never-copy/);
@@ -103,8 +107,10 @@ test('bundle BO : chaque asset compte, même si index.html est identique', (t) =
   // Un artefact Vercel complet contient sa configuration et son répertoire static.
   f.put('.vercel/output/config.json', '{"version":3}');
   for (const dir of ['apps/backoffice/dist', '.vercel/output/static']) {
-    f.put(`${dir}/index.html`, '<html>BO</html>');
-    f.put(`${dir}/app.js`, `const url="${backendUrl}"`);
+    const client = clientFixture('backoffice', 'app.js');
+    f.put(`${dir}/index.html`, client.index);
+    f.put(`${dir}/app.js`, client.js);
+    rmSync(join(f.root, dir, 'z.js'));
     f.put(`${dir}/style.css`, 'body{}');
   }
   assert.equal(verifyBuild(f.root, projectRef, backendUrl).verified, true);
@@ -121,8 +127,10 @@ test('bundle BO : chaque asset compte, même si index.html est identique', (t) =
 test('self-hosted BO manifests bind backend and proof to the approved HTTPS endpoint', (t) => {
   const f = fixture(t, 'backoffice');
   for (const dir of ['apps/backoffice/dist', '.vercel/output/static']) {
-    f.put(`${dir}/index.html`, '<html>BO</html>');
-    f.put(`${dir}/app.js`, `const url="${SELF_HOSTED_PRODUCTION_URL}"`);
+    const client = clientFixture('backoffice', 'app.js');
+    f.put(`${dir}/index.html`, client.index);
+    f.put(`${dir}/app.js`, client.js);
+    rmSync(join(f.root, dir, 'z.js'));
   }
   assert.equal(verifyBuild(f.root, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL).backendUrl, SELF_HOSTED_PRODUCTION_URL);
   assert.throws(() => verifyBuild(f.root, PRODUCTION_REF), /cible/);
@@ -146,4 +154,19 @@ test('aucun manifeste sans origine compilée dans le JS, même si le HTML annonc
   f.put(f.bundle + '/z.js', JSON.stringify(backendUrl));
   f.put(f.bundle + '/second.mjs', 'const backendUrl="https://foreign.invalid/api"');
   assert.throws(() => createManifest(f.root, f.options), /target/);
+});
+
+test('POS et BO refusent une entrée sans cible ou indirecte malgré un chunk VPS résiduel', t => {
+  for (const component of ['pos', 'backoffice']) for (const code of invalidEntries) {
+    const f = fixture(t, component);
+    const manifest = createManifest(f.root, f.options);
+    for (const dir of component === 'pos' ? [f.bundle] : [f.bundle + '/static', 'apps/backoffice/dist']) {
+      f.put(dir + '/stale.js', clientFixture(component).js);
+      f.put(dir + '/z.js', code);
+    }
+    manifest.files = inventory(f.root, f.bundle);
+    assert.throws(() => createManifest(f.root, f.options), /target/);
+    assert.throws(() => verifyManifest(f.root, manifest), /target/);
+    if (component === 'backoffice') assert.throws(() => verifyBuild(f.root, projectRef, backendUrl), /cible/);
+  }
 });
