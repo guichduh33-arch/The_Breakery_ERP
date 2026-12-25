@@ -1,31 +1,8 @@
-// apps/backoffice/src/pages/reports/DailySalesPage.tsx
-//
-// Lot C (campagne Reports 2026-08-15) — la page FLAGSHIP de l'archétype
-// « Report » (maquette 4c), posée sur le socle du lot B (ReportShell, KpiBand,
-// PeriodControl, ExportMenu, BreakdownCard, PairedBarsChart) et sur le payload
-// `get_daily_sales_v4` (lot I, puis bump du 2026-08-21). Cinq propriétés qui ne
-// sont pas cosmétiques :
-//
-//  1. CHAQUE CHIFFRE PORTE SA COMPARAISON — la période précédente est requêtée
-//     en parallèle ; quand la comparaison est impossible la tuile sort un
-//     tiret, jamais « 0,0% », qui affirmerait que rien n'a bougé.
-//  2. UN SEUL GRAPHE. Le lecteur d'un rapport quotidien cherche la forme de la
-//     journée, pas une galerie ; les quatre autres lectures sont chiffrées.
-//  3. UNE TRONCATURE D'AFFICHAGE NE TRONQUE PAS LE TOTAL. Les cartes montrent
-//     cinq lignes et totalisent le jeu COMPLET (`topSlice`) ; la barre de
-//     partage referme ses 100 % par un reliquat « Others ».
-//  4. `variance_total` NULL ≠ 0, et `closed_at` seul dit si une caisse est
-//     ouverte — des sessions fermées d'avant le comptage ont une variance NULL.
-//  5. DEUX « TOTAL » QUI DIFFÈRENT S'EXPLIQUENT, ILS NE SE DEVINENT PAS. Le
-//     « Total collected » de la carte Payments ne peut pas égaler le chiffre
-//     d'affaires brut de la bande : une commande réglée au grand livre AR n'a
-//     aucune ligne `order_payments`, donc aucun tender à compter. La
-//     décomposition `total = tendered + on_account` vient du SERVEUR (bump v3) ;
-//     la page ne soustrait rien et ne nomme aucune cause qu'elle aurait déduite.
-//     Sans écart, la ligne ne se rend pas : « + Rp 0 » serait du bruit.
-//
-// Settings §6.A — jours fériés annotés (badge + colonne CSV) : un jour hors
-// tendance doit se lire comme un contexte expliqué.
+// Les comparaisons et les totaux portent sur les périodes complètes, même
+// quand les cartes limitent les lignes. Une variance absente reste inconnue.
+// La vente, le versement et la retenue ont chacun leur date. Le solde courant
+// est indépendant de la période. Aucune différence entre deux indicateurs
+// ne constitue une preuve du mode de règlement.
 
 import { useMemo, type JSX } from 'react';
 import { Link } from 'react-router-dom';
@@ -38,12 +15,13 @@ import { TOOLBAR_BTN_SECONDARY, TOOLBAR_ICON } from '@/components/toolbarButton.
 import { ReportShell } from '@/features/reports/components/ReportShell.js';
 import { KpiBand } from '@/features/reports/components/KpiBand.js';
 import { PeriodControl } from '@/features/reports/components/PeriodControl.js';
+import { useSettlements } from '@/features/controls/hooks/useSettlements.js';
 import { ExportMenu } from '@/features/reports/components/ExportMenu.js';
 import {
   BreakdownCard, type BreakdownRow, type ShareSegment,
 } from '@/features/reports/components/BreakdownCard.js';
 import { PairedBarsChart } from '@/features/reports/components/charts/PairedBarsChart.js';
-import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
+import { useReportPeriod, type ReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
 import { useDailySales, type DailySalesRow } from '@/features/reports/hooks/useDailySales.js';
 import { useSalesByCategory } from '@/features/reports/hooks/useSalesByCategory.js';
 import { usePaymentsByMethod } from '@/features/reports/hooks/usePaymentsByMethod.js';
@@ -92,31 +70,10 @@ const INK_LINK = 'text-gold underline-offset-2 hover:underline focus-visible:out
 /** Sessions de caisse listées dans la carte « Register close ». */
 const MAX_SESSIONS = 8;
 
-/**
- * Périmètre des deux cartes bâties sur les LIGNES de commande — « Revenue by
- * category » (`get_sales_by_category_v5`) et « Top products »
- * (`get_gross_margin_by_product_v3`).
- *
- * Elles somment `order_items.line_total`, brut des remises posées au niveau de
- * la COMMANDE, là où la bande de KPI somme `orders.total`. La ligne est au prix
- * du menu : elle porte la PB1 quand les prix sont saisis taxe incluse (le
- * régime par défaut, `business_config.tax_inclusive`). Jusqu'au 2026-12-04, la
- * phrase affichée disait « excl. tax » — faux dans ce régime (audit des
- * rapports, lot A).
- *
- * Leur « Total » ne peut donc pas égaler le chiffre d'affaires brut, et l'écart n'a
- * rien à voir avec celui qu'explique la carte Payments.
- *
- * CE QUE CETTE PHRASE NE DIT PAS, ET POURQUOI. Elle ne mentionne pas le B2B.
- * Relevé du 2026-08-21 : ni `get_sales_by_category_v5` ni
- * `get_gross_margin_by_product_v3` ne porte de filtre `order_type` — les
- * commandes B2B y entreront donc dès qu'elles porteront des lignes. Si elles
- * n'y pèsent rien sur la base de développement, c'est que les quinze qui s'y
- * trouvent ont été insérées directement par des fixtures, en contournant
- * `create_b2b_order_v5`/`v6` qui écrivent bien leurs `order_items`. Écrire
- * « excludes B2B » attribuerait à ces cartes une exclusion que le serveur
- * n'implémente pas, et la phrase deviendrait fausse en boutique — exactement
- * le défaut que le bump v3 corrige un panneau plus loin.
+/** Les catégories et produits somment les lignes, avant remises de commande.
+ * Les prix peuvent inclure la PB1. Le périmètre dépend des lignes disponibles,
+ * sans exclusion B2B implicite. Seules les ventes reconnues utilisent le total
+ * de commande. Cette différence est indépendante des dates de règlement.
  */
 const LINE_LEVEL_SCOPE =
   'Line-level revenue, before order discounts — does not reconcile with gross revenue.';
@@ -134,10 +91,25 @@ function idr(v: number | undefined): { value: string; title: string } {
 
 export default function DailySalesPage(): JSX.Element {
   const period = useReportPeriod();
+  // La RPC commerciale tronque à fin - 366. Ne jamais comparer deux périmètres différents.
+  const tooLong = [period, period.compareRange].some(({ start, end }) =>
+    Date.parse(end) - Date.parse(start) > 366 * 86_400_000);
+  if (tooLong) return (
+    <ReportShell title="Daily sales" toolbar={<PeriodControl period={period} showCompare />}
+      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}>
+      <p role="alert">Choose a period of 367 days or fewer, including both dates.</p>
+    </ReportShell>
+  );
+  return <DailySalesReport period={period} />;
+}
+
+function DailySalesReport({ period }: { period: ReportPeriod }): JSX.Element {
   const { start, end, compareRange } = period;
 
   // Deux appels : la période courante ET la précédente. La bande KPI promet une
   // comparaison sur chaque tuile — sans la seconde requête, elle est décorative.
+  const settlements = useSettlements(start, end, true);
+  const amount = (n: number | null | undefined) => n == null ? 'Unavailable' : formatIdrFull(n);
   const daily   = useDailySales({ start, end });
   const compare = useDailySales({ start: compareRange.start, end: compareRange.end });
 
@@ -245,24 +217,27 @@ export default function DailySalesPage(): JSX.Element {
   }));
 
   // Ventes de période, versements réels et encours courant ont des dates distinctes.
+  const recognizedMissing = summary?.recognizedAvailable === false;
   const settlementSplit = summary !== undefined ? (
     <span className="text-text-muted" data-testid="payments-settlement-split">
-      Recognized sales <span className="font-data tabular-nums">{formatIdrFull(summary.total)}</span>
-      {' · Receipts in period '}
-      <span className="font-data tabular-nums">{formatIdrFull(summary.receipts_total ?? payments.data?.total ?? 0)}</span>
+      Recognized sales <span className="font-data tabular-nums">{amount(recognizedMissing ? null : summary.total)}</span>
+      {' · Payments received '}
+      <span className="font-data tabular-nums">{amount(summary.receipts_total)}</span>
       {' · Outstanding collections '}
-      <span className="font-data tabular-nums">{formatIdrFull(summary.outstanding_collections_total ?? 0)}</span>
+      <span className="font-data tabular-nums">{amount(summary.outstanding_collections_total)}</span>
       {' · Outstanding sales created '}
-      <span className="font-data tabular-nums">{formatIdrFull(summary.outstanding_created_total ?? 0)}</span>
-      {' · Current POS amount due (all dates) '}
-      <span className="font-data tabular-nums">{formatIdrFull(summary.outstanding_due_total ?? 0)}</span>
+      <span className="font-data tabular-nums">{amount(summary.outstanding_created_total)}</span>
+      {settlements.owner && <> · Payroll deductions — non-cash (accounting date){' '}
+        <span className="font-data tabular-nums">{amount(settlements.result?.deductions)}</span></>}
+      {' · Current outstanding balance (all dates) '}
+      <span className="font-data tabular-nums">{amount(summary.outstanding_due_total)}</span>
     </span>
   ) : null;
 
   const refundsVoids     = (summary?.refund_total ?? 0) + (summary?.voids_value ?? 0);
   const prevRefundsVoids = prev !== undefined ? prev.refund_total + prev.voids_value : undefined;
   const discountTickets  = summary?.discount_orders_count ?? 0;
-  const discountNote     = `${formatPct1(sharePct(summary?.discount_total ?? 0, summary?.total ?? 0))}`
+  const discountNote     = recognizedMissing ? 'Unavailable' : `${formatPct1(sharePct(summary?.discount_total ?? 0, summary?.total ?? 0))}`
     + ` of gross · ${formatCount(discountTickets)} ticket${discountTickets === 1 ? '' : 's'}`;
 
   // La bande de la maquette 4c : six tuiles, la première en encre, chacune avec
@@ -270,8 +245,8 @@ export default function DailySalesPage(): JSX.Element {
   const tiles: KpiDescriptor[] = [
     { key: 'net-revenue', label: 'Net revenue', ...idr(summary?.net),
       delta: pctChange(summary?.net ?? 0, prev?.net) },
-    { key: 'gross-revenue', label: 'Gross revenue', ...idr(summary?.total),
-      delta: pctChange(summary?.total ?? 0, prev?.total) },
+    { key: 'gross-revenue', label: 'Gross revenue', ...(recognizedMissing ? { value: 'Unavailable' } : idr(summary?.total)),
+      delta: recognizedMissing || prev?.recognizedAvailable === false ? null : pctChange(summary?.total ?? 0, prev?.total) },
     { key: 'refunds-voids', label: 'Refunds & voids', ...idr(refundsVoids),
       delta: pctChange(refundsVoids, prevRefundsVoids), invert: true,
       note: `${formatCount(summary?.voids_count ?? 0)} voids` },
@@ -320,6 +295,7 @@ export default function DailySalesPage(): JSX.Element {
       basis={REVENUE_BASIS.dailyNet}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}
       toolbar={toolbar}
+      filters={byDay.length === 0 && !daily.error ? settlementSplit : null}
       error={daily.error}
       isEmpty={!daily.isLoading && daily.data !== undefined && byDay.length === 0}
       emptyState={{ title: 'No sales', description: 'No sales for this period.' }}
@@ -505,7 +481,7 @@ export default function DailySalesPage(): JSX.Element {
                 <tr className="border-t border-border-subtle font-semibold">
                   <td className="py-2">Total</td>
                   {[
-                    formatCount(summary.order_count), formatIdrFull(summary.total),
+                    formatCount(summary.order_count), amount(recognizedMissing ? null : summary.total),
                     formatIdrFull(summary.refund_total), formatIdrFull(summary.net),
                     formatIdrFull(summary.aov),
                   ].map((v, i) => <td key={i} className={NUM_CELL}>{v}</td>)}

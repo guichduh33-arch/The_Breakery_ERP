@@ -34,7 +34,7 @@ const SECTION_HINT: Readonly<Record<SectionId, string>> = {
   review: 'Check these before anything else.',
   watch: 'Not urgent, but worth a look if they repeat.',
   owner: 'Things only the owner can settle.',
-  explained: 'Alerts you already explained. They stay visible with their note.',
+  explained: 'Matched settlements and alerts explained by the owner stay visible here.',
 };
 
 interface Props {
@@ -72,7 +72,7 @@ export function ControlsFindings({ findings, businessDay, emptyLabel }: Props): 
         sections.map((s) => <Section key={s.id} section={s} onExplain={setExplaining} />)
       )}
 
-      <ExplainFindingDialog finding={explaining} businessDay={businessDay} onClose={() => setExplaining(null)} />
+      <ExplainFindingDialog finding={explaining} businessDay={explaining?.day ?? businessDay} onClose={() => setExplaining(null)} />
     </div>
   );
 }
@@ -119,9 +119,10 @@ function FindingRow({ finding, onExplain }: { finding: Finding; onExplain: (f: F
 
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-2" data-testid="controls-finding">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 basis-full sm:flex-1">
         <p className="text-sm font-medium text-text-primary">{finding.subject}</p>
         <p className="text-sm text-text-secondary">{finding.detail}</p>
+        {finding.proofView}
         {ex !== null && (
           <div className="mt-1 rounded border border-border-subtle bg-surface-inert px-2 py-1 text-sm" data-testid="controls-explanation">
             <p className="text-text-primary">{ex.note}</p>

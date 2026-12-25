@@ -17,6 +17,7 @@ import { TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { PageHeader } from '@/components/PageHeader.js';
 import { ControlsFindings } from '@/features/controls/components/ControlsFindings.js';
+import { SettlementsPanel } from '@/features/controls/components/SettlementsPanel.js';
 import { ReadyToApprove } from '@/features/controls/components/ReadyToApprove.js';
 import { controlsErrorText, isIsoDay, shiftIsoDay } from '@/features/controls/controlsContract.js';
 import { useControls, type ControlsView } from '@/features/controls/hooks/useControls.js';
@@ -29,15 +30,15 @@ export function defaultControlsDate(view: ControlsView): string {
 
 export default function ControlsPage(): JSX.Element {
   const [params, setParams] = useSearchParams();
-  const view: ControlsView = params.get('view') === 'weekly' ? 'weekly' : 'daily';
+  const view = params.get('view') === 'settlements' ? 'settlements' : params.get('view') === 'weekly' ? 'weekly' : 'daily';
   const rawDate = params.get('date');
-  const date = isIsoDay(rawDate) ? rawDate : defaultControlsDate(view);
+  const date = isIsoDay(rawDate) ? rawDate : defaultControlsDate(view === 'settlements' ? 'daily' : view);
   const today = todayIsoDate();
 
   const setView = useCallback((next: string) => {
     setParams((prev) => {
       const p = new URLSearchParams(prev);
-      if (next === 'weekly') p.set('view', 'weekly'); else p.delete('view');
+      if (next === 'weekly' || next === 'settlements') p.set('view', next); else p.delete('view');
       // Chaque vue a sa date par défaut : on ne transporte pas l'autre.
       p.delete('date');
       return p;
@@ -56,7 +57,7 @@ export default function ControlsPage(): JSX.Element {
     <div className="flex flex-col gap-[13px]">
       <NavBreadcrumb />
       <PageHeader
-        title="Controls"
+        title="Risk &amp; Exceptions"
         subtitle="Owner checks computed live from the data. Nothing here changes the data."
       />
 
@@ -67,7 +68,11 @@ export default function ControlsPage(): JSX.Element {
         <TabsList>
           <TabsTrigger value="daily" data-testid="controls-tab-daily">Daily</TabsTrigger>
           <TabsTrigger value="weekly" data-testid="controls-tab-weekly">Weekly</TabsTrigger>
+          <TabsTrigger value="settlements">Sales &amp; Settlements</TabsTrigger>
         </TabsList>
+        <TabsContent value="settlements" className="mt-3">
+          {view === 'settlements' && <SettlementsPanel day={date} />}
+        </TabsContent>
         <TabsContent value="daily" className="mt-3">
           {view === 'daily' && <ControlsView view="daily" date={date} max={today} onDate={setDate} />}
         </TabsContent>
