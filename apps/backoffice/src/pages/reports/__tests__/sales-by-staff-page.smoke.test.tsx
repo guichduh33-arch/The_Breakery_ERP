@@ -20,6 +20,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const mockRpc = vi.fn();
+const mockGeneratePdf = vi.fn();
+
+vi.mock('@/features/reports/hooks/useGeneratePdf.js', () => ({
+  useGeneratePdf: () => ({ mutateAsync: mockGeneratePdf, isPending: false }),
+}));
 
 const ROWS = [
   { staff_id: 'u-1', staff_name: 'Alice Cashier', total: 1_500_000, order_count: 25, avg_basket: 60_000 },
@@ -94,10 +99,32 @@ const FILTERED = `?start=${START}&end=${END}`
 beforeEach(() => {
   useAuthStore.setState({ permissions: ['reports.export'] });
   mockRpc.mockReset();
+  mockGeneratePdf.mockReset();
+  mockGeneratePdf.mockResolvedValue({ signed_url: 'https://example.test/report.pdf' });
   sessionStorage.clear();
 });
 
 describe('SalesByStaffPage — S3-22 filters', () => {
+  it.each(['sales', 'waiter', 'cashier'] as const)('exports the %s attribution with PDF renderer field names', async (attribution) => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      renderPage(`?start=${START}&end=${END}&attribution=${attribution}`);
+      await screen.findAllByText('Alice Cashier');
+      fireEvent.click(screen.getByTestId('export-menu'));
+      fireEvent.click(screen.getByTestId('export-pdf'));
+      await waitFor(() => expect(mockGeneratePdf).toHaveBeenCalledWith({
+        template: 'sales_by_staff',
+        data: [
+          { staff_name: 'Alice Cashier', revenue: 1_500_000, orders: 25, avg_basket: 60_000, attribution },
+          { staff_name: 'Bob Cashier', revenue: 500_000, orders: 10, avg_basket: 50_000, attribution },
+        ],
+        period: { start: START, end: END },
+        filename: `sales-by-staff-${attribution}-${START}_${END}`,
+      }));
+    } finally {
+      open.mockRestore();
+    }
+  });
   it('sends no p_filters when no filter is active', async () => {
     renderPage();
     await screen.findAllByText('Alice Cashier');
