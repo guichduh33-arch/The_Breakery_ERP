@@ -1,6 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './types.generated.js';
 
+// Vite substitutes a literal in POS and BO builds. The release plugin refuses
+// to stamp a bundle unless it sees that literal in this module. Dev servers
+// and unbundled tests have no pin and still cannot retarget a live singleton.
+const compiledBackend = (import.meta as ImportMeta & { breakeryClientTarget?: string }).breakeryClientTarget;
+let initializedBackend: string | undefined;
 let _client: SupabaseClient<Database> | null = null;
 let _accessToken: string | null = null;
 let _onAuthError: ((status: number) => void) | null = null;
@@ -98,15 +103,23 @@ export function setSupabaseKioskAccessToken(token: string | null): void {
  * GoTrue. Authorization is injected by {@link setSupabaseAccessToken} via
  * a custom `global.fetch` wrapper.
  *
- * @param config - Required on first call; ignored on subsequent calls.
+ * @param config - Required on first call. Subsequent configurations must match the active URL.
  * @returns The shared `SupabaseClient<Database>` instance.
  * @throws {Error} `Supabase client not initialized` if called without `config`
  *                  before the first initialization.
  */
 export function getSupabaseClient(config?: BreakerySupabaseConfig): SupabaseClient<Database> {
+  // Read once, before creating any transport and before returning a cached
+  // client. A failed first call leaves the singleton uninitialized.
+  const url = config?.url;
+  if (config && (typeof url !== 'string' || !url ||
+      (compiledBackend !== undefined && url !== compiledBackend) ||
+      (initializedBackend !== undefined && url !== initializedBackend))) {
+    throw new Error('Supabase client target mismatch');
+  }
   if (_client) return _client;
-  if (!config) throw new Error('Supabase client not initialized — pass config on first call');
-  _client = createClient<Database>(config.url, config.anonKey, {
+  if (!config || !url) throw new Error('Supabase client not initialized — pass config on first call');
+  _client = createClient<Database>(url, config.anonKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -134,6 +147,7 @@ export function getSupabaseClient(config?: BreakerySupabaseConfig): SupabaseClie
       },
     },
   });
+  initializedBackend = url;
   // Le SDK rafraîchit le token après chaque join et à la reconnexion.
   // Son fournisseur GoTrue ignore les JWT PIN/kiosk et écraserait setAuth()
   // avec anon. Préserver son repli, mais privilégier notre bearer courant.
@@ -158,6 +172,7 @@ export function getSupabaseClient(config?: BreakerySupabaseConfig): SupabaseClie
  */
 export function resetSupabaseClient(): void {
   _client = null;
+  initializedBackend = undefined;
   _accessToken = null;
   _onAuthError = null;
   _cloudEnabled = true;

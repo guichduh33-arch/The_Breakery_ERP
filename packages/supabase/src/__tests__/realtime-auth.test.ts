@@ -17,6 +17,15 @@ const CONFIG = { url: 'http://localhost:54321', anonKey: 'test-anon-key' };
 describe('realtime auth propagation (P0-2)', () => {
   beforeEach(() => resetSupabaseClient());
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  it('refuse une seconde cible avant de rendre le singleton et conserve la lecture kiosque', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const client = getSupabaseClient(CONFIG);
+    expect(() => getSupabaseClient({ ...CONFIG, url: 'https://other.invalid/api' })).toThrow('target mismatch');
+    expect(getSupabaseClient()).toBe(client);
+    expect(getSupabaseClient(CONFIG)).toBe(client);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('BO/kiosk : défaut ouvert ; barrière POS refuse fetch et websocket', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('[]', { headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);

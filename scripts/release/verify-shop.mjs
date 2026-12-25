@@ -27,7 +27,10 @@ export function verifyBackendTargets(scripts, expected) {
       // Les bundles incluent des constantes de routage, du bridge et de bibliothèques.
       const literal = /^https?:\/\/[\w.-]+(?::\d+)?$/i.test(origin) && /['"`]$/.test(prefix) && /^\/?['"`]/.test(text.slice(match.index + origin.length));
       const libraryConstant = /^(?:https?:\/\/localhost(?::3001)?|http:\/\/localhost:9999|https:\/\/(?:local\.invalid|sheetjs\.com)|http:\/\/macVmlSchemaUri)$/.test(origin);
-      if ((literal && !libraryConstant) || /\.supabase\.co\b|erp-api[.\w-]*|shop-validation\.invalid/i.test(origin)
+      // Un lien de navigation explicite n'est pas une seconde configuration.
+      // Continuer à refuser les hôtes réservés, y compris dans les liens.
+      const navigation = /\bhref["']?\s*[:=]\s*['"`]$/i.test(prefix);
+      if ((literal && !libraryConstant && !navigation) || /\.supabase\.co\b|erp-api[.\w-]*|shop-validation\.invalid/i.test(origin)
           || /\b(?:VITE_SUPABASE_URL|supabaseUrl|backendUrl|createClient)\b["']?\s*[:=(]\s*['"`]$/i.test(prefix))
         origins.add(origin);
     }
@@ -42,10 +45,10 @@ export function backendStamp(component, expected, html, scripts) {
   const entry = scripts.get(entries[0]?.[1]);
   if (entries.length !== 1 || (html.match(/<script\b/gi) ?? []).length !== 1 ||
       /<base\b/i.test(html) || !entry?.includes('VITE_SUPABASE_URL:' + JSON.stringify(expected)) ||
-      !entry.includes('.VITE_SUPABASE_URL,anonKey:'))
+      !entry.includes('.VITE_SUPABASE_URL,anonKey:') || !entry.includes('Supabase client target mismatch'))
     throw new Error('Missing backend target in Vite entry');
   const digests = [...scripts.keys()].sort().map(path => [path, hash(scripts.get(path))]);
-  return '<!-- backend-v1:' + hash(JSON.stringify([component, expected, hash(html), digests])) + ' -->\n';
+  return '<!-- backend-v2:' + hash(JSON.stringify(['backend-v2', component, expected, hash(html), digests])) + ' -->\n';
 }
 
 export function verifyCompiledBackend(paths, read, expected, component) {
@@ -57,7 +60,7 @@ export function verifyCompiledBackend(paths, read, expected, component) {
     return;
   }
   const html = paths.includes('index.html') && read('index.html');
-  const stamp = html && /<!-- backend-v1:[a-f0-9]{64} -->\n$/.exec(html);
+  const stamp = html && /<!-- backend-v2:[a-f0-9]{64} -->\n$/.exec(html);
   if (!stamp || stamp[0] !== backendStamp(component, expected, html.slice(0, stamp.index), scripts))
     throw new Error('Missing or mismatched backend target evidence');
 }

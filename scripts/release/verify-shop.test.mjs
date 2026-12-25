@@ -151,3 +151,9 @@ test('le workflow Windows sépare le paquet de validation et impose le VPS avant
   assert.ok(guard > 0 && guard < production.indexOf('pnpm --filter @breakery/app-pos build'));
   assert.match(production, /verify-shop\.mjs --install/);
 });
+
+test('les liens de navigation externes sont distincts des origines réservées', () => {
+  const target = SELF_HOSTED_PRODUCTION_URL;
+  verifyBackendTargets([JSON.stringify(target), '<a href="https://example.org">', '({href:"https://example.net"})'], target);
+  assert.throws(() => verifyBackendTargets([JSON.stringify(target), `<a href="https://${PRODUCTION_REF}.supabase.co">`], target));
+});

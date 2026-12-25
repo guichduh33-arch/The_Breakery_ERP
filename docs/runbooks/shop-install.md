@@ -17,8 +17,14 @@ Refuser tout paquet de validation (`shop-validation.invalid`), adresse
 manquante, mélange ou écart. Contrôler le [heartbeat du hub](hub-reseau-mise-en-service.md).
 
 Le plugin Vite contrôle le module client dans le script d’entrée et la valeur
-transmise après compilation. Il lie le HTML, la cible, le composant et tous les
-scripts à l’empreinte `backend-v1` de la page. Cette empreinte détecte une sortie
+transmise après compilation. Le singleton partagé contrôle chaque URL avant
+création du client ou réutilisation. La compilation fige la valeur du VPS pour
+une publication, celle de la fixture pour la validation et celle du DEV pour
+un build DEV sans preuve de publication. En développement interactif, la
+première configuration fixe la cible du singleton pour sa durée de vie.
+
+Le plugin lie le HTML, la cible, le composant et tous les
+scripts à l’empreinte `backend-v2` de la page. Cette empreinte détecte une sortie
 périmée ou mélangée. La provenance dépend toujours du workflow de confiance
 et du contrôle de l’archive. Une ancienne sortie sans empreinte doit être
 reconstruite avant toute nouvelle installation. Ne jamais ajouter l’empreinte
