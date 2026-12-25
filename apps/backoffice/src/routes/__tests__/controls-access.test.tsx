@@ -61,14 +61,14 @@ describe('controls route access', () => {
     state.user.role_code = role;
     openControls();
     expect(await screen.findByTestId('route-denied')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Controls', level: 1 })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Risk & Exceptions', level: 1 })).toBeNull();
     expect(controlCalls()).toBe(0);
   });
 
   it('lets the owner mount the page and runs the daily controls', async () => {
     state.user.role_code = 'SUPER_ADMIN';
     openControls();
-    expect(await screen.findByRole('heading', { name: 'Controls', level: 1 }, { timeout: 10_000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Risk & Exceptions', level: 1 }, { timeout: 10_000 })).toBeInTheDocument();
     expect(screen.queryByTestId('route-denied')).toBeNull();
     await waitFor(() => { expect(controlCalls()).toBeGreaterThan(0); });
   });

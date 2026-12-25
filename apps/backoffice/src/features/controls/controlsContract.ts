@@ -8,14 +8,17 @@
 // faire tomber toute la page : une page de contrôle qui s'éteint sur une seule
 // ligne inattendue ne contrôle plus rien.
 
+import type { ReactNode } from 'react';
+
 export const CONTROL_CODES = [
-  'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8',
+  'R03', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8',
   'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
 ] as const;
 export type ControlCode = (typeof CONTROL_CODES)[number];
 
 /** Libellés anglais des contrôles (l'interface parle anglais). */
 export const CONTROL_LABELS: Readonly<Record<ControlCode, string>> = {
+  R03: 'Sales & Settlements',
   Q2: 'Waste',
   Q3: 'Register transactions',
   Q4: 'Register closing',
@@ -43,6 +46,8 @@ export interface FindingExplanation {
 }
 
 export interface Finding {
+  day?: string;
+  proofView?: ReactNode;
   ctl: ControlCode;
   sev: Severity;
   kind: string;
@@ -171,7 +176,7 @@ export interface FindingSection {
 }
 
 function sectionOf(f: Finding): SectionId {
-  if (f.explanation !== null) return 'explained';
+  if (f.explanation !== null || (f.ctl === 'R03' && f.kind === 'R03-A')) return 'explained';
   if (f.sev === 'red') return 'review';
   if (f.sev === 'orange') return 'watch';
   return 'owner';

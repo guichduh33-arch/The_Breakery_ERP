@@ -152,11 +152,11 @@ function seedHooks(current: unknown = ok(CURRENT)) {
   ]));
 }
 
-function renderPage() {
+function renderPage(start = START, end = END) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/daily-sales?start=${START}&end=${END}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/reports/daily-sales?start=${start}&end=${end}`]}>
         <DailySalesPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -171,6 +171,23 @@ beforeEach(() => {
 });
 
 describe('DailySalesPage — archétype Report (maquette 4c)', () => {
+  it('rejects the 369-day counterexample before loading any report or comparison', () => {
+    renderPage('2025-12-21', '2026-12-24');
+    expect(screen.getByRole('alert')).toHaveTextContent('367 days or fewer');
+    expect(screen.queryByTestId('payments-settlement-split')).toBeNull();
+    for (const hook of [mockUseDailySales, mockUseSalesByCategory, mockUseSalesByStaff,
+      mockUsePaymentsByMethod, mockUseGrossMargin]) expect(hook).not.toHaveBeenCalled();
+  });
+
+  it('accepts exactly 367 days and compares the full previous window', () => {
+    renderPage('2025-12-23', '2026-12-24');
+    const range = { start: '2025-12-23', end: '2026-12-24' };
+    expect(mockUseDailySales).toHaveBeenCalledWith(range);
+    expect(mockUseDailySales).toHaveBeenCalledWith({ start: '2024-12-21', end: '2025-12-22' });
+    expect(mockUsePaymentsByMethod).toHaveBeenCalledWith(range);
+    expect(mockUseGrossMargin).toHaveBeenCalledWith(range);
+  });
+
   it('rend le fil d’Ariane Reports › Sales, le h1 et la ligne méta', () => {
     renderPage();
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
@@ -232,17 +249,27 @@ describe('DailySalesPage — archétype Report (maquette 4c)', () => {
     expect(within(screen.getByTestId('breakdown-payments')).getByText('Total collected')).toBeInTheDocument();
   });
 
+  it('T13 missing receipts stay unavailable even when payment breakdown is loaded', () => {
+    seedHooks(ok({ ...CURRENT, summary: { ...CURRENT.summary, receipts_total: null, outstanding_due_total: null, recognizedAvailable: false } }));
+    renderPage();
+    const split = screen.getByTestId('payments-settlement-split');
+    expect(split).toHaveTextContent('Recognized sales Unavailable');
+    expect(split).toHaveTextContent('Payments received Unavailable');
+    expect(split).toHaveTextContent('Current outstanding balance (all dates) Unavailable');
+    expect(split).not.toHaveTextContent('Payroll deductions');
+  });
+
   it('Payments : affiche les flux sans égalité artificielle entre ventes et versements', () => {
     renderPage();
     const card = screen.getByTestId('breakdown-payments');
     const detail = within(card).getByTestId('payments-settlement-split');
     expect(detail).toHaveTextContent(/Recognized sales/);
     expect(detail).toHaveTextContent(/8\.610\.000/);
-    expect(detail).toHaveTextContent(/Receipts in period/);
+    expect(detail).toHaveTextContent(/Payments received/);
     expect(detail).toHaveTextContent(/9\.000\.000/);
     expect(detail).toHaveTextContent(/Outstanding collections/);
     expect(detail).toHaveTextContent(/400\.000/);
-    expect(detail).toHaveTextContent(/Current POS amount due \(all dates\)/);
+    expect(detail).toHaveTextContent(/Current outstanding balance \(all dates\)/);
     expect(detail).toHaveTextContent(/1\.500\.000/);
     expect(detail).not.toHaveTextContent('=');
     expect(card).toHaveTextContent(/260 payments across 247 orders/);
@@ -368,6 +395,7 @@ describe('DailySalesPage — archétype Report (maquette 4c)', () => {
     seedHooks(ok({ ...CURRENT, by_day: [], sessions: [] }));
     renderPage();
     expect(screen.getByText('No sales')).toBeInTheDocument();
+    expect(screen.getByTestId('payments-settlement-split')).toHaveTextContent('Payments received');
     expect(screen.queryByTestId('daily-sales-table')).toBeNull();
   });
 
