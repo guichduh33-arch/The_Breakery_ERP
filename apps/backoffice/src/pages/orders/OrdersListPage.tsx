@@ -9,14 +9,14 @@
 // commises en débounce ; export CSV gaté `reports.export` via buildCsv.
 
 import { type JSX, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Download, RefreshCw } from 'lucide-react';
+import { ChevronRight, Download, Plus, RefreshCw } from 'lucide-react';
 import { Input, Select, cn, type DataTableSort } from '@breakery/ui';
 import { Button, DataTable } from '@/components/BackofficeUi.js';
 import { todayIsoDate } from '@breakery/utils';
 import { PageHeader } from '@/components/PageHeader.js';
 import { ListCounterStrip, type ListCounter } from '@/components/ListCounterStrip.js';
 import { QueryErrorBanner } from '@/components/QueryErrorBanner.js';
-import { TOOLBAR_BTN_SECONDARY } from '@/components/toolbarButton.js';
+import { TOOLBAR_BTN_PRIMARY, TOOLBAR_BTN_SECONDARY } from '@/components/toolbarButton.js';
 import { useListParams } from '@/hooks/useListParams.js';
 import {
   useOrdersList,
@@ -52,6 +52,7 @@ import { VoidOrderModal } from '@/features/orders/components/VoidOrderModal.js';
 import { CancelUnpaidOrderModal } from '@/features/orders/components/CancelUnpaidOrderModal.js';
 import { EditOrderItemsModal } from '@/features/orders/components/EditOrderItemsModal.js';
 import { OrderDetailDrawer } from '@/features/orders/components/OrderDetailDrawer.js';
+import { CreateBackofficeOrderModal } from '@/features/orders/components/CreateBackofficeOrderModal.js';
 import type { OrderItemEdit } from '@/features/orders/types.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { supabase } from '@/lib/supabase.js';
@@ -81,6 +82,10 @@ export default function OrdersListPage(): JSX.Element {
   // Le CSV sort des données nominatives : même gate que tous les exports
   // (« le SEUL point de contrôle possible pour le CSV », audit reports).
   const canExport   = useAuthStore((s) => s.hasPermission('reports.export'));
+  // ADR-077 : saisie hors caisse réservée au propriétaire ; le serveur le revérifie.
+  const ownerId     = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN' ? s.user.id : null);
+  const isOwner = ownerId !== null;
+  const [createOpen, setCreateOpen] = useState(false);
 
   // Le bloc `patchParams` est PARTAGÉ (`useListParams`) : il était dupliqué mot
   // pour mot avec `Products.tsx`. Le récit du bug de review — un `pick` figé qui
@@ -307,6 +312,12 @@ export default function OrdersListPage(): JSX.Element {
                 {csvExport.exporting ? 'Exporting…' : deferredQuickFind.trim() !== '' ? 'Export matches' : 'Export'}
               </button>
             )}
+            {isOwner && (
+              <button type="button" className={TOOLBAR_BTN_PRIMARY} onClick={() => setCreateOpen(true)}>
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                New order
+              </button>
+            )}
           </>
         }
       />
@@ -498,6 +509,7 @@ export default function OrdersListPage(): JSX.Element {
         onVoid={(id, number) => { setDetailId(null); setVoidTarget({ id, number }); }}
         onCancelUnpaid={(id) => { setDetailId(null); setUnpaidVoidId(id); }}
       />
+      {ownerId !== null && <CreateBackofficeOrderModal key={ownerId} ownerId={ownerId} open={createOpen} onClose={() => setCreateOpen(false)} />}
       <CancelUnpaidOrderModal open={unpaidVoidId !== null} orderId={unpaidVoidId} onClose={() => setUnpaidVoidId(null)} />
       {voidTarget !== null && (
         <VoidOrderModal open orderId={voidTarget.id} orderNumber={voidTarget.number} {...(voidLine ? { total: voidLine.total, paymentMethod: voidLine.payment_method_primary } : {})} onClose={() => setVoidTarget(null)} />
