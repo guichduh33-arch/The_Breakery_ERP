@@ -232,17 +232,27 @@ describe('DailySalesPage — archétype Report (maquette 4c)', () => {
     expect(within(screen.getByTestId('breakdown-payments')).getByText('Total collected')).toBeInTheDocument();
   });
 
+  it('T13 missing receipts stay unavailable even when payment breakdown is loaded', () => {
+    seedHooks(ok({ ...CURRENT, summary: { ...CURRENT.summary, receipts_total: null, outstanding_due_total: null, recognizedAvailable: false } }));
+    renderPage();
+    const split = screen.getByTestId('payments-settlement-split');
+    expect(split).toHaveTextContent('Recognized sales Unavailable');
+    expect(split).toHaveTextContent('Payments received Unavailable');
+    expect(split).toHaveTextContent('Current outstanding balance (all dates) Unavailable');
+    expect(split).not.toHaveTextContent('Payroll deductions');
+  });
+
   it('Payments : affiche les flux sans égalité artificielle entre ventes et versements', () => {
     renderPage();
     const card = screen.getByTestId('breakdown-payments');
     const detail = within(card).getByTestId('payments-settlement-split');
     expect(detail).toHaveTextContent(/Recognized sales/);
     expect(detail).toHaveTextContent(/8\.610\.000/);
-    expect(detail).toHaveTextContent(/Receipts in period/);
+    expect(detail).toHaveTextContent(/Payments received/);
     expect(detail).toHaveTextContent(/9\.000\.000/);
     expect(detail).toHaveTextContent(/Outstanding collections/);
     expect(detail).toHaveTextContent(/400\.000/);
-    expect(detail).toHaveTextContent(/Current POS amount due \(all dates\)/);
+    expect(detail).toHaveTextContent(/Current outstanding balance \(all dates\)/);
     expect(detail).toHaveTextContent(/1\.500\.000/);
     expect(detail).not.toHaveTextContent('=');
     expect(card).toHaveTextContent(/260 payments across 247 orders/);
@@ -368,6 +378,7 @@ describe('DailySalesPage — archétype Report (maquette 4c)', () => {
     seedHooks(ok({ ...CURRENT, by_day: [], sessions: [] }));
     renderPage();
     expect(screen.getByText('No sales')).toBeInTheDocument();
+    expect(screen.getByTestId('payments-settlement-split')).toHaveTextContent('Payments received');
     expect(screen.queryByTestId('daily-sales-table')).toBeNull();
   });
 

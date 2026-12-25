@@ -36,6 +36,7 @@ export interface DailySalesRow {
 }
 
 export interface DailySalesSummary {
+  recognizedAvailable?: boolean;
   total:                   number;
   order_count:             number;
   aov:                     number;
@@ -52,12 +53,12 @@ export interface DailySalesSummary {
   on_account_total:        number;
   on_account_order_count:  number;
   /** Versements réels pendant la période, y compris les créances antérieures. */
-  receipts_total?: number;
-  receipts_order_count?: number;
-  outstanding_collections_total?: number;
-  outstanding_created_total?: number;
+  receipts_total?: number | null;
+  receipts_order_count?: number | null;
+  outstanding_collections_total?: number | null;
+  outstanding_created_total?: number | null;
   /** Encours POS courant, toutes dates de vente confondues. */
-  outstanding_due_total?: number;
+  outstanding_due_total?: number | null;
 }
 
 export interface DailySalesSession {
@@ -100,6 +101,7 @@ export function useDailySales(params: UseDailySalesParams) {
           end:   toStr(period.end,   params.end),
         },
         summary: {
+          recognizedAvailable: toNumOrNull(summary.total) !== null,
           total:                  toNum(summary.total),
           order_count:            toNum(summary.order_count),
           aov:                    toNum(summary.aov),
@@ -113,11 +115,11 @@ export function useDailySales(params: UseDailySalesParams) {
           tendered_order_count:   toNum(summary.tendered_order_count),
           on_account_total:       toNum(summary.on_account_total),
           on_account_order_count: toNum(summary.on_account_order_count),
-          receipts_total: toNum(summary.receipts_total),
-          receipts_order_count: toNum(summary.receipts_order_count),
-          outstanding_collections_total: toNum(summary.outstanding_collections_total),
-          outstanding_created_total: toNum(summary.outstanding_created_total),
-          outstanding_due_total: toNum(summary.outstanding_due_total),
+          receipts_total: toNumOrNull(summary.receipts_total),
+          receipts_order_count: toNumOrNull(summary.receipts_order_count),
+          outstanding_collections_total: toNumOrNull(summary.outstanding_collections_total),
+          outstanding_created_total: toNumOrNull(summary.outstanding_created_total),
+          outstanding_due_total: toNumOrNull(summary.outstanding_due_total),
         },
         by_day: asArray(raw.by_day).map((r): DailySalesRow => {
           const o = asRecord(r);

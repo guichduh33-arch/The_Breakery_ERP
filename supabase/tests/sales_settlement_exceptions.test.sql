@@ -1,0 +1,156 @@
+-- Données synthétiques. Uniquement sur DEV, dans une transaction annulée.
+BEGIN;
+SET LOCAL timezone='Asia/Makassar';
+SELECT no_plan();
+SELECT ok(NOT has_function_privilege('anon','public.controls_settlements_v1(date,date,boolean)','EXECUTE'),
+  'T15 anon denied');
+SELECT ok(NOT has_function_privilege('authenticated','reporting_private.off_hours_recognitions_v1(date,date)','EXECUTE'),
+  'T15 no direct access to recognition detail');
+
+CREATE TEMP TABLE r03_checks(label text, passed boolean);
+DO $fixture$
+DECLARE
+  owner_id uuid := gen_random_uuid(); uid uuid := gen_random_uuid(); sid uuid := gen_random_uuid();
+  other_id uuid := gen_random_uuid(); other_uid uuid := gen_random_uuid(); other_sid uuid := gen_random_uuid();
+  synthetic_pin text := (100000+floor(random()*900000)::int)::text;
+  claims jsonb; customer uuid; shift_id uuid; x uuid; y uuid; z uuid; missing uuid; large_order uuid; late_order uuid; off_till uuid;
+  a date := current_date-3; b date := current_date-2; c date := current_date-1; d date := current_date;
+  key1 uuid := gen_random_uuid(); receipt jsonb; report jsonb; row_a jsonb;
+  before_c numeric; before_d numeric; note_id uuid; count_before bigint;
+  baseline jsonb; after_sales jsonb; j date;
+BEGIN
+  INSERT INTO auth.users(id) VALUES(uid),(other_uid);
+  INSERT INTO public.user_profiles(id,auth_user_id,role_code,employee_code,full_name,pin_hash,is_active)
+    VALUES(owner_id,uid,'SUPER_ADMIN','S-'||left(uid::text,8),'Synthetic owner',
+      extensions.crypt(synthetic_pin,extensions.gen_salt('bf')),true),
+      (other_id,other_uid,'ADMIN','S-'||left(other_uid::text,8),'Synthetic operator',
+      extensions.crypt(synthetic_pin,extensions.gen_salt('bf')),true);
+  INSERT INTO public.user_sessions(id,user_id,session_token_hash,device_type,permissions_snapshot,session_timeout_minutes)
+    VALUES(sid,owner_id,gen_random_uuid()::text,'backoffice',ARRAY[]::text[],30),
+      (other_sid,other_id,gen_random_uuid()::text,'backoffice',ARRAY[]::text[],30);
+  claims := jsonb_build_object('role','authenticated','sub',uid,'session_id',sid,
+    'exp',extract(epoch FROM now())+300,'app_metadata',jsonb_build_object('provider','pin'));
+  PERFORM set_config('request.jwt.claim.sub',other_uid::text,true);
+  PERFORM set_config('request.jwt.claims',(claims||jsonb_build_object('sub',other_uid,'session_id',other_sid))::text,true);
+  BEGIN
+    PERFORM public.controls_settlements_v1(a,d+1);
+    RAISE EXCEPTION 'non-owner admitted';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN
+    INSERT INTO r03_checks VALUES('T15 other role denied',SQLERRM='super_admin_only');
+  END;
+  PERFORM set_config('request.jwt.claim.sub',uid::text,true);
+  PERFORM set_config('request.jwt.claims',(claims||jsonb_build_object('exp',0))::text,true);
+  BEGIN
+    PERFORM public.controls_settlements_v1(a,d+1,true);
+    RAISE EXCEPTION 'expired session admitted';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN
+    INSERT INTO r03_checks VALUES('T15 expired owner denied',SQLERRM='unauthenticated');
+  END;
+  PERFORM set_config('request.jwt.claims',claims::text,true);
+  before_c := (public.controls_settlements_v1(c,d,true)->>'deductions')::numeric;
+  before_d := (public.controls_settlements_v1(d,d+1,true)->>'deductions')::numeric;
+  SELECT jsonb_object_agg(day::text,public.get_daily_sales_v5(day::text,day::text)->'summary')
+    INTO baseline FROM (VALUES(a),(b),(c),(d)) days(day);
+  INSERT INTO public.customers(name) VALUES('Synthetic settlement fixture') RETURNING id INTO customer;
+  INSERT INTO public.pos_sessions(opened_by,opening_cash,status) VALUES(owner_id,0,'open') RETURNING id INTO shift_id;
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,customer_id,outstanding_at,created_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','pending_payment','pos',shift_id,owner_id,
+      90909.09,9090.91,100000,customer,a::timestamptz,a::timestamptz) RETURNING id INTO x;
+  INSERT INTO public.order_payments(order_id,method,amount,paid_at,session_id)
+    VALUES(x,'qris',30000,b::timestamptz,shift_id);
+  receipt := public.settle_outstanding_by_payroll_v1(customer,other_id,ARRAY[x],c,'Synthetic settlement',synthetic_pin,key1);
+  INSERT INTO r03_checks VALUES('T02 payroll covers only the balance',(receipt->>'total')::numeric=70000),
+    ('T02 retry is idempotent',(receipt || jsonb_build_object('idempotent_replay',true))=public.settle_outstanding_by_payroll_v1(customer,other_id,ARRAY[x],c,
+       'Synthetic settlement',synthetic_pin,key1)),
+    ('T17 noncash on C only',(public.controls_settlements_v1(c,d,true)->>'deductions')::numeric-before_c=70000
+      AND (public.controls_settlements_v1(d,d+1,true)->>'deductions')::numeric=before_d);
+  FOREACH j IN ARRAY ARRAY[a,b,c,d] LOOP
+    after_sales := public.get_daily_sales_v5(j::text,j::text)->'summary';
+    INSERT INTO r03_checks VALUES('T02/T17 sales and receipts day '||j,
+      (after_sales->>'total')::numeric-(baseline->j::text->>'total')::numeric=CASE WHEN j=a THEN 100000 ELSE 0 END
+      AND (after_sales->>'receipts_total')::numeric-(baseline->j::text->>'receipts_total')::numeric=CASE WHEN j=b THEN 30000 ELSE 0 END);
+  END LOOP;
+  report := public.controls_settlements_v1(d,d+1);
+  SELECT f INTO row_a FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-A:'||x;
+  INSERT INTO r03_checks VALUES('T14 exact proof and technical event on D',
+    row_a->>'classification'='Explained settlement' AND row_a#>>'{proof,entryDate}'=c::text
+    AND (row_a#>>'{proof,statusChanged}')::timestamptz::date=d AND (row_a#>>'{proof,recorded}')::timestamptz::date=d
+    AND row_a#>>'{proof,audit}' IS NOT NULL AND row_a#>>'{proof,journal}'=receipt->>'journal_entry_id'),
+    ('T03 late settlement never re-recognized by Q5',NOT EXISTS(
+       SELECT FROM reporting_private.off_hours_recognitions_v1(d,d+1) WHERE order_id=x));
+  SELECT count(*) INTO count_before FROM public.journal_entries;
+  note_id := public.control_explanation_set_v1('R03-A:'||x,'Synthetic review',d);
+  INSERT INTO r03_checks VALUES('T18 day explanation is attached',EXISTS(
+    SELECT FROM jsonb_array_elements(public.controls_settlements_v1(d,d+1)->'findings') f
+    WHERE f#>>'{explanation,id}'=note_id::text));
+  PERFORM public.control_explanation_remove_v1(note_id);
+  INSERT INTO r03_checks VALUES('T18 removal preserved and no journal written',
+    EXISTS(SELECT FROM public.control_explanations WHERE id=note_id AND removed_at IS NOT NULL)
+    AND (SELECT count(*) FROM public.journal_entries)=count_before);
+
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,customer_id,outstanding_at)
+    VALUES('S-'||gen_random_uuid(),'dine_in','draft','tablet',NULL,owner_id,90909.09,9090.91,100000,customer,a+time '12:00')
+    RETURNING id INTO y;
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,customer_id,outstanding_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','pending_payment','pos',shift_id,owner_id,90909.09,9090.91,100000,customer,a+time '12:00')
+    RETURNING id INTO z;
+  INSERT INTO public.order_payments(order_id,method,amount,paid_at,session_id) VALUES(z,'qris',40000,b,shift_id);
+  receipt := public.settle_outstanding_by_payroll_v1(customer,other_id,ARRAY[y,z],d,'Synthetic group',synthetic_pin,gen_random_uuid());
+  report := public.controls_settlements_v1(d,d+1);
+  INSERT INTO r03_checks VALUES('T01/T02/T04/T08 group header once, two explained allocations including draft',
+    (public.controls_settlements_v1(d,d+1,true)->>'deductions')::numeric-before_d=160000
+    AND (SELECT count(*) FROM jsonb_array_elements(report->'findings') f
+      WHERE f->>'kind'='R03-A' AND f#>>'{proof,journal}'=receipt->>'journal_entry_id')=2
+    AND NOT EXISTS(SELECT FROM public.order_payments WHERE order_id=y));
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,paid_at) VALUES('S-'||gen_random_uuid(),'take_out','paid','pos',shift_id,owner_id,
+      90909.09,9090.91,100000,now()) RETURNING id INTO missing;
+  INSERT INTO r03_checks VALUES('T05/T06 nearby audit does not settle another order', EXISTS(
+    SELECT FROM jsonb_array_elements(public.controls_settlements_v1(d,d+1)->'findings') f
+    WHERE f->>'key'='R03-B:'||missing AND f->>'classification'='Missing evidence' AND f#>>'{proof,audit}' IS NULL));
+  INSERT INTO public.order_payments(order_id,method,amount,paid_at,session_id)
+    VALUES(missing,'qris',40000,now(),shift_id),(missing,'cash',80000,now(),shift_id);
+  INSERT INTO r03_checks VALUES('T07 positive excess is a contradiction', EXISTS(
+    SELECT FROM jsonb_array_elements(public.controls_settlements_v1(d,d+1)->'findings') f
+    WHERE f->>'key'='R03-C:'||missing AND f->>'classification'='Confirmed discrepancy'));
+  -- La seconde approbation doit appartenir à la même retenue.
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,customer_id,outstanding_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','pending_payment','pos',shift_id,owner_id,
+      1100000,110000,1210000,customer,a+time '08:00') RETURNING id INTO large_order;
+  receipt := public.settle_outstanding_by_payroll_v1(customer,owner_id,ARRAY[large_order],c,
+    'Synthetic approval',synthetic_pin,gen_random_uuid(),other_id,synthetic_pin);
+  INSERT INTO r03_checks VALUES('T14 independent approval and backdated entry are explained',EXISTS(
+    SELECT FROM jsonb_array_elements(public.controls_settlements_v1(d,d+1)->'findings') f
+    WHERE f->>'key'='R03-A:'||large_order AND f#>>'{proof,approval}' IS NOT NULL));
+  -- Anomalie construite uniquement sur la retenue synthétique de cette transaction.
+  UPDATE public.payroll_deductions SET entry_date=a-1 WHERE id=(receipt->>'deduction_id')::uuid;
+  report := public.controls_settlements_v1(d,d+1);
+  INSERT INTO r03_checks VALUES('R03-D journal date mismatch and R03-E entry before recognition',
+    (SELECT count(*) FROM jsonb_array_elements(report->'findings') f
+      WHERE f->>'key' IN ('R03-D:'||large_order,'R03-E:'||large_order)
+        AND f->>'classification'='Confirmed discrepancy')=2
+    AND NOT EXISTS(SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-A:'||large_order));
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,paid_at,created_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','paid','pos',shift_id,owner_id,10000,1000,11000,
+      c+time '23:00',c+time '23:00') RETURNING id INTO late_order;
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,paid_at,created_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','paid','backoffice',NULL,owner_id,10000,1000,11000,
+      c+time '23:00',c+time '23:00') RETURNING id INTO off_till;
+  report := public.controls_settlements_v1(c,d);
+  INSERT INTO r03_checks VALUES('T09 off-till never counted as off-hours register sale',
+    NOT EXISTS(SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-F:'||off_till)),
+    ('R03-F actual 23:00 recognition follows the configured weekday', EXISTS(
+      SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-F:'||late_order)
+      = coalesce((SELECT jsonb_typeof(cfg)='null' OR '23:00'<cfg->>'open' OR '23:00'>=cfg->>'close'
+        FROM (SELECT business_hours->(ARRAY['mon','tue','wed','thu','fri','sat','sun'])[extract(isodow FROM c)::int] cfg
+          FROM public.business_config WHERE id=1) config),false));
+END $fixture$;
+SELECT ok(passed,label) FROM r03_checks ORDER BY label;
+SELECT * FROM finish();
+ROLLBACK;
