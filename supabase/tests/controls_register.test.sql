@@ -17,6 +17,7 @@ DECLARE
   claims jsonb; shift_id uuid; sale uuid; mirror uuid; audit_id bigint; v_key text; r_key text;
   d date := current_date; finding jsonb; doc jsonb; note_id uuid; stamp timestamptz := current_date::timestamptz;
   prior jsonb; after_read jsonb; n int; delay_s int; test_role text;
+  permanent_id uuid; canonical_id uuid; partial_id uuid;
 BEGIN
   INSERT INTO auth.users(id) VALUES(uid),(other_uid);
   INSERT INTO public.user_profiles(id,auth_user_id,role_code,employee_code,full_name,pin_hash,is_active)
@@ -184,6 +185,67 @@ BEGIN
     WHERE f->>'key'=r_key;
   INSERT INTO register_checks VALUES ('P12-03 canonical first, both retained',
     finding#>>'{explanation,note}'='Synthetic canonical day' AND finding#>>'{notes,1,id}'=note_id::text);
+  -- P12-04. Void à J 23:59:59, miroir à J+1 00:00:00. Ne pas recréer de ligne à J+1.
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,paid_at,created_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','paid','pos',shift_id,other_id,200000,0,200000,
+      stamp-interval '25 hours',stamp-interval '26 hours') RETURNING id INTO sale;
+  UPDATE public.orders SET status='voided',voided_at=stamp-interval '1 day 1 second',
+    voided_by=owner_id,void_reason='Synthetic midnight void' WHERE id=sale;
+  INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
+    VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic midnight mirror',200000,other_id,owner_id,shift_id,true,
+      stamp-interval '1 day') RETURNING id INTO mirror;
+  v_key := 'Q3:void:'||sale;
+  r_key := 'Q3:refund:'||mirror;
+  note_id := public.control_explanation_set_v1(r_key,'Synthetic historical mirror day',d-1);
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-2)->'findings') f
+    WHERE f->>'key'=v_key;
+  INSERT INTO register_checks VALUES
+    ('P12-04 mirror day alone',finding#>>'{explanation,id}'=note_id::text
+      AND finding#>>'{explanation,businessDay}'=(d-1)::text),
+    ('P12-04 no second finding',NOT EXISTS (SELECT FROM jsonb_array_elements(public.controls_register_v1(d-1)->'findings') f
+      WHERE f->>'key' IN (r_key,v_key))),
+    ('P12-04 canonical scope only',public.controls_register_v1(d-2,v_key)->>'refund'=mirror::text
+      AND public.controls_register_v1(d-2,r_key) IS NULL AND public.controls_register_v1(d-1,r_key) IS NULL
+      AND public.controls_register_v1(d-1,v_key) IS NULL AND public.controls_register_v1(d-3,v_key) IS NULL);
+  permanent_id := public.control_explanation_set_v1(v_key,'Synthetic permanent void',NULL);
+  PERFORM public.control_explanation_set_v1(r_key,'Synthetic unrelated date',d);
+  PERFORM public.control_explanation_set_v1(v_key,'Synthetic wrong key for historical date',d-1);
+  PERFORM public.control_explanation_set_v1('Q3:refund:'||gen_random_uuid(),'Synthetic other refund',d-1);
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-2)->'findings') f
+    WHERE f->>'key'=v_key;
+  INSERT INTO register_checks VALUES ('P12-04 historical before permanent and exact scope',
+    jsonb_array_length(finding->'notes')=2 AND finding#>>'{explanation,id}'=note_id::text
+    AND finding#>>'{notes,1,id}'=permanent_id::text);
+  canonical_id := public.control_explanation_set_v1(r_key,'Synthetic canonical mirror day',d-2);
+  INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
+    VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic prior partial',1000,other_id,owner_id,shift_id,false,
+      stamp-interval '1 day 2 seconds') RETURNING id INTO partial_id;
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-2)->'findings') f
+    WHERE f->>'key'='Q3:refund:'||partial_id;
+  INSERT INTO register_checks VALUES ('P12-04 partial remains separate',finding->>'explanation' IS NULL);
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-2)->'findings') f
+    WHERE f->>'key'=v_key;
+  INSERT INTO register_checks VALUES ('P12-04 two days and permanent with contradiction',
+    finding->>'status'='Confirmed discrepancy' AND finding->>'sev'='red'
+    AND jsonb_array_length(finding->'notes')=3 AND finding#>>'{explanation,id}'=canonical_id::text
+    AND finding#>>'{notes,1,id}'=note_id::text AND finding#>>'{notes,2,id}'=permanent_id::text);
+  PERFORM public.control_explanation_remove_v1(canonical_id);
+  INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
+    VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic second mirror',200000,other_id,owner_id,shift_id,true,stamp)
+    RETURNING id INTO mirror;
+  PERFORM public.control_explanation_set_v1('Q3:refund:'||mirror,'Synthetic swapped date',d-1);
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-2)->'findings') f
+    WHERE f->>'key'=v_key;
+  INSERT INTO register_checks VALUES ('P12-04 mirror dates cannot be swapped',
+    jsonb_array_length(finding->'notes')=2 AND finding#>>'{explanation,id}'=note_id::text
+    AND finding->>'status'='Confirmed discrepancy');
+  PERFORM public.control_explanation_remove_v1(note_id);
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-2)->'findings') f
+    WHERE f->>'key'=v_key;
+  INSERT INTO register_checks VALUES ('P12-04 exact removals restore permanent only',
+    jsonb_array_length(finding->'notes')=1 AND finding#>>'{explanation,id}'=permanent_id::text
+    AND (SELECT count(*)=2 FROM public.control_explanations WHERE id IN (canonical_id,note_id) AND removed_at IS NOT NULL));
   UPDATE public.user_profiles SET is_active=false WHERE id=owner_id;
   BEGIN
     PERFORM public.controls_register_v1(d,v_key);
