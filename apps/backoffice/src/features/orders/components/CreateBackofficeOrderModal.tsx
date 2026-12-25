@@ -22,6 +22,7 @@ import {
   CreateBackofficeOrderError,
   OFF_TILL_PAYMENT_METHODS,
   useCreateBackofficeOrder,
+  type CreateBackofficeOrderArgs,
 } from '../hooks/useCreateBackofficeOrder.js';
 import {
   useBackofficeLinePrices,
@@ -55,15 +56,16 @@ const ERROR_COPY: Record<string, string> = {
   invalid_quantity: 'Check the quantities.',
   price_unresolved: 'A product has no price. Set its price first.',
   fiscal_period_closed: 'The current fiscal period is closed.',
-  idempotency_key_reused: 'An earlier attempt was sent with different details and may already exist. Check the order list before submitting again.',
+  idempotency_key_reused: 'An earlier attempt was sent with different details and may already exist. Check the order list and keep this attempt; do not submit a new order.',
 };
 
 export interface CreateBackofficeOrderModalProps {
   open:    boolean;
   onClose: () => void;
+  ownerId: string;
 }
 
-export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOrderModalProps): JSX.Element {
+export function CreateBackofficeOrderModal({ open, onClose, ownerId }: CreateBackofficeOrderModalProps): JSX.Element {
   const createMut = useCreateBackofficeOrder();
   const products  = useBackofficeOrderProducts(open);
   const customers = useBackofficeOrderCustomers(open);
@@ -82,16 +84,33 @@ export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOr
   const [reference, setReference]   = useState('');
   const [notes, setNotes]           = useState('');
   const [formError, setFormError]   = useState<string | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
-  const sentFingerprint = useRef<string | null>(null);
+  const [attempt, setAttempt] = useState<CreateBackofficeOrderArgs | null>(null);
+  const [storageBlocked, setStorageBlocked] = useState(true);
+  const attemptRef = useRef<CreateBackofficeOrderArgs | null>(null);
+  const storageKey = 'breakery.bo.pending-order.v1.' + ownerId;
   const submitting = useRef(false);
 
   useEffect(() => {
     if (!open) return;
+    setFormError(null);
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      const pending = raw === null ? null : JSON.parse(raw) as CreateBackofficeOrderArgs;
+      if (pending !== null && (
+        typeof pending.idempotencyKey !== 'string' || !Array.isArray(pending.items)
+        || !Array.isArray(pending.payments) || typeof pending.outstanding !== 'boolean'
+        || pending.items.some((item) => typeof item.product_id !== 'string' || !Number.isFinite(item.quantity))
+        || pending.payments.some((payment) => !Number.isFinite(payment.amount))
+      )) throw new Error('Invalid saved attempt');
+      attemptRef.current = pending; setAttempt(pending); setStorageBlocked(false);
+      if (pending !== null) return;
+    } catch {
+      setStorageBlocked(true);
+      return;
+    }
     setItems([newRow()]); setCustomerId(''); setOrderType('take_out'); setSettlement('paid');
-    setMethod('transfer'); setReference(''); setNotes(''); setFormError(null);
-    setIdempotencyKey(crypto.randomUUID()); sentFingerprint.current = null;
-  }, [open]);
+    setMethod('transfer'); setReference(''); setNotes('');
+  }, [open, storageKey]);
 
   const prices = useBackofficeLinePrices(customerId === '' ? null : customerId, items.map((r) => r.productId));
   const priceOf = (productId: string): number | undefined => prices.data?.get(productId);
@@ -108,8 +127,9 @@ export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOr
   }, 0), [items, prices.data]);
 
   const needsReference = settlement === 'paid' && method !== 'cash';
-  const canSubmit = itemsValid && pricesReady && total > 0 && !createMut.isPending
-    && (settlement === 'paid' ? (!needsReference || reference.trim() !== '') : customerId !== '');
+  const canSubmit = !storageBlocked && !createMut.isPending && (attempt !== null || (
+    itemsValid && pricesReady && total > 0
+    && (settlement === 'paid' ? (!needsReference || reference.trim() !== '') : customerId !== '')));
 
   function updateRow(rowKey: string, patch: Partial<ItemRow>): void {
     setItems((prev) => prev.map((r) => (r.rowKey === rowKey ? { ...r, ...patch } : r)));
@@ -121,7 +141,10 @@ export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOr
     submitting.current = true;
     setFormError(null);
     const outstanding = settlement === 'outstanding';
-    const body = {
+    // Save the exact payload before the first request. A lost response is
+    // unresolved until the server returns a definitive outcome for this key.
+    // Keep it per owner and per browser tab, including navigation/reload.
+    const body: CreateBackofficeOrderArgs = attemptRef.current ?? {
       items: items.map((r) => ({ product_id: r.productId, quantity: Number(r.quantity) })),
       payments: outstanding ? [] : [{
         method, amount: total,
@@ -131,38 +154,52 @@ export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOr
       orderType,
       notes: notes.trim() === '' ? null : notes.trim(),
       outstanding,
+      idempotencyKey: crypto.randomUUID(),
     };
-    // Même demande après une erreur : même clé (un envoi abouti ne se double
-    // pas). Demande modifiée : nouvelle clé, sinon le serveur la refuserait.
-    const fingerprint = JSON.stringify(body);
-    const key = sentFingerprint.current === null || sentFingerprint.current === fingerprint
-      ? idempotencyKey : crypto.randomUUID();
-    if (key !== idempotencyKey) setIdempotencyKey(key);
-    sentFingerprint.current = fingerprint;
+    const wasUnresolved = attemptRef.current !== null;
+    function clearAttempt(): void {
+      sessionStorage.removeItem(storageKey);
+      attemptRef.current = null; setAttempt(null);
+    }
     try {
-      const created = await createMut.mutateAsync({ ...body, idempotencyKey: key });
-      toast.success(outstanding
+      sessionStorage.setItem(storageKey, JSON.stringify(body));
+      attemptRef.current = body; setAttempt(body);
+    } catch {
+      setStorageBlocked(true);
+      submitting.current = false;
+      return;
+    }
+    try {
+      const created = await createMut.mutateAsync(body);
+      try {
+        clearAttempt();
+      } catch {
+        setFormError('Order ' + created.order_number + ' is recorded, but the saved attempt could not be cleared. Retry this same key to recover it; do not create a duplicate.');
+        return;
+      }
+      toast.success(body.outstanding
         ? `Order ${created.order_number} added as unpaid (${formatCurrency(created.total)}).`
         : `Order ${created.order_number} added and paid off-till (${formatCurrency(created.total)}).`);
       onClose();
     } catch (err) {
-      if (err instanceof CreateBackofficeOrderError) {
-        setFormError(ERROR_COPY[err.code] ?? err.message);
-        if (err.code === 'idempotency_key_reused') {
-          setIdempotencyKey(crypto.randomUUID());
-          sentFingerprint.current = null;
-        }
-      } else {
-        setFormError('Something went wrong. Please retry.');
+      // The server checks owner access before replay lookup, so permission
+      // refusal on a retry cannot prove the earlier attempt was rolled back.
+      // Other explicit business refusals occur after the replay lookup.
+      if (err instanceof CreateBackofficeOrderError && err.definitiveRejection
+        && (!wasUnresolved || err.code !== 'permission_denied')) {
+        try { clearAttempt(); } catch { setStorageBlocked(true); }
       }
+      setFormError(err instanceof CreateBackofficeOrderError
+        ? ERROR_COPY[err.code] ?? err.message
+        : 'The result could not be confirmed. Retry the same order; do not submit it again with a new key.');
     } finally {
       submitting.current = false;
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !submitting.current) onClose(); }}>
+      <DialogContent className="max-w-2xl" onEscapeKeyDown={(e) => { if (submitting.current) e.preventDefault(); }} onPointerDownOutside={(e) => { if (submitting.current) e.preventDefault(); }}>
         <DialogTitle>New order</DialogTitle>
         <DialogDescription>
           Not linked to any shift: it never counts in a drawer, an X/Z report or a shift close.
@@ -176,6 +213,25 @@ export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOr
             </div>
           )}
 
+          {storageBlocked && (
+            <p role="alert">The saved order attempt cannot be accessed. Check Orders before entering another sale in this tab.</p>
+          )}
+          {attempt !== null && (
+            <div role="status">
+              An order attempt is unresolved. Retry sends the original items and payment with the same key, without duplicating an already recorded order. If this tab was closed, check Orders for the original before starting a new attempt in another tab or device.
+              {attempt.outstanding ? ' Unpaid customer tab.' : ` Original payment: ${formatCurrency(attempt.payments.reduce((sum, p) => sum + p.amount, 0))}.`}
+              <ul className="text-sm">
+                {attempt.items.map((item, idx) => (
+                  <li key={idx}>{item.quantity} × {products.data?.find((p) => p.id === item.product_id)?.name ?? item.product_id}</li>
+                ))}
+              </ul>
+              {attempt.customerId !== null && <p>Customer: {customers.data?.find((c) => c.id === attempt.customerId)?.name ?? attempt.customerId}</p>}
+              {attempt.payments.map((payment, idx) => (
+                <p key={idx}>{PAYMENT_METHOD_LABEL[payment.method]}: {payment.reference ?? 'No reference'}</p>
+              ))}
+            </div>
+          )}
+          <fieldset hidden={attempt !== null} disabled={attempt !== null || storageBlocked || createMut.isPending} className="space-y-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className={LABEL}>Items</span>
@@ -306,14 +362,15 @@ export function CreateBackofficeOrderModal({ open, onClose }: CreateBackofficeOr
             />
           </div>
 
+          </fieldset>
           <div className="flex items-center justify-between pt-2">
             <span className="font-mono text-base text-text-primary">
-              Total (PB1 incl.): {pricesReady && itemsValid ? formatCurrency(total) : '—'}
+              Total (PB1 incl.): {attempt !== null ? (attempt.outstanding ? '—' : formatCurrency(attempt.payments.reduce((sum, p) => sum + p.amount, 0))) : pricesReady && itemsValid ? formatCurrency(total) : '—'}
             </span>
             <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+              <Button type="button" variant="ghost" onClick={() => { if (!submitting.current) onClose(); }} disabled={createMut.isPending}>{attempt !== null ? 'Close (attempt retained)' : 'Cancel'}</Button>
               <Button type="submit" variant="ink" disabled={!canSubmit}>
-                {createMut.isPending ? 'Adding…' : settlement === 'paid' ? 'Add paid order' : 'Add unpaid order'}
+                {createMut.isPending ? 'Adding…' : attempt !== null ? 'Retry same order' : settlement === 'paid' ? 'Add paid order' : 'Add unpaid order'}
               </Button>
             </div>
           </div>

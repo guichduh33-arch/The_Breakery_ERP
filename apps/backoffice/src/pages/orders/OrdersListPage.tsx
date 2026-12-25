@@ -83,7 +83,8 @@ export default function OrdersListPage(): JSX.Element {
   // (« le SEUL point de contrôle possible pour le CSV », audit reports).
   const canExport   = useAuthStore((s) => s.hasPermission('reports.export'));
   // ADR-077 : saisie hors caisse réservée au propriétaire ; le serveur le revérifie.
-  const isOwner     = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN');
+  const ownerId     = useAuthStore((s) => s.user?.role_code === 'SUPER_ADMIN' ? s.user.id : null);
+  const isOwner = ownerId !== null;
   const [createOpen, setCreateOpen] = useState(false);
 
   // Le bloc `patchParams` est PARTAGÉ (`useListParams`) : il était dupliqué mot
@@ -496,7 +497,7 @@ export default function OrdersListPage(): JSX.Element {
         onVoid={(id, number) => { setDetailId(null); setVoidTarget({ id, number }); }}
         onCancelUnpaid={(id) => { setDetailId(null); setUnpaidVoidId(id); }}
       />
-      {isOwner && <CreateBackofficeOrderModal open={createOpen} onClose={() => setCreateOpen(false)} />}
+      {ownerId !== null && <CreateBackofficeOrderModal key={ownerId} ownerId={ownerId} open={createOpen} onClose={() => setCreateOpen(false)} />}
       <CancelUnpaidOrderModal open={unpaidVoidId !== null} orderId={unpaidVoidId} onClose={() => setUnpaidVoidId(null)} />
       {voidTarget !== null && (
         <VoidOrderModal open orderId={voidTarget.id} orderNumber={voidTarget.number} {...(voidLine ? { total: voidLine.total, paymentMethod: voidLine.payment_method_primary } : {})} onClose={() => setVoidTarget(null)} />

@@ -32,7 +32,7 @@ export type CreateBackofficeOrderErrorCode =
   | 'unknown';
 
 export class CreateBackofficeOrderError extends Error {
-  constructor(public code: CreateBackofficeOrderErrorCode, message?: string) {
+  constructor(public code: CreateBackofficeOrderErrorCode, message?: string, public definitiveRejection = false) {
     super(message ?? code);
     this.name = 'CreateBackofficeOrderError';
   }
@@ -100,7 +100,12 @@ export function useCreateBackofficeOrder() {
         ...(args.notes !== null && args.notes.trim() !== '' ? { p_notes: args.notes.trim() } : {}),
         p_outstanding:     args.outstanding,
       });
-      if (error) throw new CreateBackofficeOrderError(classifyBackofficeOrderError(error.message), error.message);
+      if (error) {
+        const code = classifyBackofficeOrderError(error.message);
+        const definitiveRejection = /^P000[1234]$/.test(error.code)
+          && code !== 'unknown' && code !== 'idempotency_key_reused';
+        throw new CreateBackofficeOrderError(code, error.message, definitiveRejection);
+      }
       if (data === null) throw new CreateBackofficeOrderError('unknown', 'Empty RPC response');
       return data as unknown as CreateBackofficeOrderResult;
     },
