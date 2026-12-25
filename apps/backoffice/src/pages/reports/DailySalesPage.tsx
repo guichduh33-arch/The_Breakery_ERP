@@ -21,7 +21,7 @@ import {
   BreakdownCard, type BreakdownRow, type ShareSegment,
 } from '@/features/reports/components/BreakdownCard.js';
 import { PairedBarsChart } from '@/features/reports/components/charts/PairedBarsChart.js';
-import { useReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
+import { useReportPeriod, type ReportPeriod } from '@/features/reports/hooks/useReportPeriod.js';
 import { useDailySales, type DailySalesRow } from '@/features/reports/hooks/useDailySales.js';
 import { useSalesByCategory } from '@/features/reports/hooks/useSalesByCategory.js';
 import { usePaymentsByMethod } from '@/features/reports/hooks/usePaymentsByMethod.js';
@@ -91,6 +91,19 @@ function idr(v: number | undefined): { value: string; title: string } {
 
 export default function DailySalesPage(): JSX.Element {
   const period = useReportPeriod();
+  // La RPC commerciale tronque à fin - 366. Ne jamais comparer deux périmètres différents.
+  const tooLong = [period, period.compareRange].some(({ start, end }) =>
+    Date.parse(end) - Date.parse(start) > 366 * 86_400_000);
+  if (tooLong) return (
+    <ReportShell title="Daily sales" toolbar={<PeriodControl period={period} showCompare />}
+      breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Sales' }]}>
+      <p role="alert">Choose a period of 367 days or fewer, including both dates.</p>
+    </ReportShell>
+  );
+  return <DailySalesReport period={period} />;
+}
+
+function DailySalesReport({ period }: { period: ReportPeriod }): JSX.Element {
   const { start, end, compareRange } = period;
 
   // Deux appels : la période courante ET la précédente. La bande KPI promet une

@@ -152,11 +152,11 @@ function seedHooks(current: unknown = ok(CURRENT)) {
   ]));
 }
 
-function renderPage() {
+function renderPage(start = START, end = END) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/backoffice/reports/daily-sales?start=${START}&end=${END}`]}>
+      <MemoryRouter initialEntries={[`/backoffice/reports/daily-sales?start=${start}&end=${end}`]}>
         <DailySalesPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -171,6 +171,23 @@ beforeEach(() => {
 });
 
 describe('DailySalesPage — archétype Report (maquette 4c)', () => {
+  it('rejects the 369-day counterexample before loading any report or comparison', () => {
+    renderPage('2025-12-21', '2026-12-24');
+    expect(screen.getByRole('alert')).toHaveTextContent('367 days or fewer');
+    expect(screen.queryByTestId('payments-settlement-split')).toBeNull();
+    for (const hook of [mockUseDailySales, mockUseSalesByCategory, mockUseSalesByStaff,
+      mockUsePaymentsByMethod, mockUseGrossMargin]) expect(hook).not.toHaveBeenCalled();
+  });
+
+  it('accepts exactly 367 days and compares the full previous window', () => {
+    renderPage('2025-12-23', '2026-12-24');
+    const range = { start: '2025-12-23', end: '2026-12-24' };
+    expect(mockUseDailySales).toHaveBeenCalledWith(range);
+    expect(mockUseDailySales).toHaveBeenCalledWith({ start: '2024-12-21', end: '2025-12-22' });
+    expect(mockUsePaymentsByMethod).toHaveBeenCalledWith(range);
+    expect(mockUseGrossMargin).toHaveBeenCalledWith(range);
+  });
+
   it('rend le fil d’Ariane Reports › Sales, le h1 et la ligne méta', () => {
     renderPage();
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });

@@ -21,7 +21,9 @@ function Filter({ label, values, value, change }: {
 const labels: Record<string, string> = {
   order: 'Order', recognized: 'Recognized', outstanding: 'Outstanding since', total: 'Order total',
   statusChanged: 'Paid status', session: 'Shift', closed: 'Shift closed', received: 'Payments received',
-  payment: 'Payment', amount: 'Payment amount', paid: 'Payment received', deduction: 'Deduction',
+  beforeDeduction: 'Received before deduction', afterDeduction: 'Received after deduction',
+  simultaneous: 'Received at the same timestamp', balanceAtDeduction: 'Due immediately before deduction',
+  auditCheck: 'Audit evidence', payment: 'Payment', amount: 'Payment amount', paid: 'Payment received', deduction: 'Deduction',
   entryDate: 'Accounting date', recorded: 'Recorded', allocation: 'Order allocation', batch: 'Group total',
   allocated: 'Group allocations', journal: 'Journal', posting: 'Posting', lines: 'Journal lines',
   debit: 'Debit', credit: 'Credit', audit: 'Audit', approval: 'Second approval audit',

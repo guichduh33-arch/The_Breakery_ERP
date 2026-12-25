@@ -54,6 +54,19 @@ describe('R03 evidence', () => {
     expect(result.current.result).toBeUndefined();
     expect(state.rpc).not.toHaveBeenCalled();
   });
+  it('T15 renewed owner session reloads proofs without displaying the previous result', async () => {
+    state.rpc.mockReturnValueOnce({ abortSignal: () => Promise.resolve({ data: { findings: [row] }, error: null }) })
+      .mockReturnValueOnce({ abortSignal: () => Promise.resolve({ data: { findings: [] }, error: null }) });
+    const { result, rerender, client } = mount();
+    await waitFor(() => expect(result.current.result?.rows).toHaveLength(1));
+    state.authSnapshot.expires_at += 600;
+    rerender();
+    expect(result.current.result).toBeUndefined();
+    await waitFor(() => expect(result.current.result?.rows).toEqual([]));
+    expect(state.rpc).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(client.getQueryCache().getAll()).toHaveLength(1));
+  });
+
   it('shows an explained settlement with its shift and allows filtering', async () => {
     state.rpc.mockReturnValue({ abortSignal: () => Promise.resolve({ data: { findings: [row] }, error: null }) });
     render(<QueryClientProvider client={new QueryClient()}><SettlementsPanel day="2026-12-24" /></QueryClientProvider>);

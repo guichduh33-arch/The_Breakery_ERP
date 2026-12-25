@@ -16,7 +16,7 @@ DECLARE
   claims jsonb; customer uuid; shift_id uuid; x uuid; y uuid; z uuid; missing uuid; large_order uuid; late_order uuid; off_till uuid;
   a date := current_date-3; b date := current_date-2; c date := current_date-1; d date := current_date;
   key1 uuid := gen_random_uuid(); receipt jsonb; report jsonb; row_a jsonb;
-  before_c numeric; before_d numeric; note_id uuid; count_before bigint;
+  before_payroll jsonb; late_paid uuid; prepaid uuid; void_order uuid; bad_field text; before_c numeric; before_d numeric; note_id uuid; count_before bigint;
   baseline jsonb; after_sales jsonb; j date;
 BEGIN
   INSERT INTO auth.users(id) VALUES(uid),(other_uid);
@@ -47,6 +47,16 @@ BEGIN
     INSERT INTO r03_checks VALUES('T15 expired owner denied',SQLERRM='unauthenticated');
   END;
   PERFORM set_config('request.jwt.claims',claims::text,true);
+  BEGIN
+    PERFORM public.controls_settlements_v1('2025-12-21','2026-12-25',true);
+    RAISE EXCEPTION 'oversized summary admitted';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    INSERT INTO r03_checks VALUES('T17 oversized comparison refused',SQLERRM='daily_sales_period_too_long');
+  END;
+  INSERT INTO r03_checks VALUES('T17 inclusive 367-day boundary accepted',
+    public.controls_settlements_v1('2025-12-23','2026-12-25',true) ? 'deductions');
+  SELECT jsonb_object_agg(day::text, public.controls_settlements_v1(day,day+1,true)->'deductions')
+    INTO before_payroll FROM (VALUES(a),(b),(c),(d)) days(day);
   before_c := (public.controls_settlements_v1(c,d,true)->>'deductions')::numeric;
   before_d := (public.controls_settlements_v1(d,d+1,true)->>'deductions')::numeric;
   SELECT jsonb_object_agg(day::text,public.get_daily_sales_v5(day::text,day::text)->'summary')
@@ -57,8 +67,14 @@ BEGIN
     subtotal,tax_amount,total,customer_id,outstanding_at,created_at)
     VALUES('S-'||gen_random_uuid(),'take_out','pending_payment','pos',shift_id,owner_id,
       90909.09,9090.91,100000,customer,a::timestamptz,a::timestamptz) RETURNING id INTO x;
+  INSERT INTO r03_checks VALUES('T02 current due before payment',
+    (public.get_daily_sales_v5(a::text,a::text)#>>'{summary,outstanding_due_total}')::numeric
+      -(baseline->a::text->>'outstanding_due_total')::numeric=100000);
   INSERT INTO public.order_payments(order_id,method,amount,paid_at,session_id)
     VALUES(x,'qris',30000,b::timestamptz,shift_id);
+  INSERT INTO r03_checks VALUES('T02 current due before payroll',
+    (public.get_daily_sales_v5(b::text,b::text)#>>'{summary,outstanding_due_total}')::numeric
+      -(baseline->b::text->>'outstanding_due_total')::numeric=70000);
   receipt := public.settle_outstanding_by_payroll_v1(customer,other_id,ARRAY[x],c,'Synthetic settlement',synthetic_pin,key1);
   INSERT INTO r03_checks VALUES('T02 payroll covers only the balance',(receipt->>'total')::numeric=70000),
     ('T02 retry is idempotent',(receipt || jsonb_build_object('idempotent_replay',true))=public.settle_outstanding_by_payroll_v1(customer,other_id,ARRAY[x],c,
@@ -67,6 +83,15 @@ BEGIN
       AND (public.controls_settlements_v1(d,d+1,true)->>'deductions')::numeric=before_d);
   FOREACH j IN ARRAY ARRAY[a,b,c,d] LOOP
     after_sales := public.get_daily_sales_v5(j::text,j::text)->'summary';
+    INSERT INTO r03_checks VALUES
+      ('T02 outstanding created '||j,(after_sales->>'outstanding_created_total')::numeric
+        -(baseline->j::text->>'outstanding_created_total')::numeric=CASE WHEN j=a THEN 100000 ELSE 0 END),
+      ('T02 collections '||j,(after_sales->>'outstanding_collections_total')::numeric
+        -(baseline->j::text->>'outstanding_collections_total')::numeric=CASE WHEN j=b THEN 30000 ELSE 0 END),
+      ('T02 current balance after settlement '||j,
+        (after_sales->>'outstanding_due_total')::numeric=(baseline->j::text->>'outstanding_due_total')::numeric),
+      ('T02 noncash '||j,(public.controls_settlements_v1(j,j+1,true)->>'deductions')::numeric
+        -(before_payroll->>j::text)::numeric=CASE WHEN j=c THEN 70000 ELSE 0 END);
     INSERT INTO r03_checks VALUES('T02/T17 sales and receipts day '||j,
       (after_sales->>'total')::numeric-(baseline->j::text->>'total')::numeric=CASE WHEN j=a THEN 100000 ELSE 0 END
       AND (after_sales->>'receipts_total')::numeric-(baseline->j::text->>'receipts_total')::numeric=CASE WHEN j=b THEN 30000 ELSE 0 END);
@@ -150,6 +175,85 @@ BEGIN
       = coalesce((SELECT jsonb_typeof(cfg)='null' OR '23:00'<cfg->>'open' OR '23:00'>=cfg->>'close'
         FROM (SELECT business_hours->(ARRAY['mon','tue','wed','thu','fri','sat','sun'])[extract(isodow FROM c)::int] cfg
           FROM public.business_config WHERE id=1) config),false));
+  -- Contre-exemple du reviewer. Le règlement synthétique est daté du lendemain.
+  -- Aucun paiement historique ni aucune trace existante ne sont modifiés.
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,customer_id,outstanding_at,created_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','pending_payment','pos',shift_id,owner_id,
+      90909.09,9090.91,100000,customer,a::timestamptz,a::timestamptz) RETURNING id INTO late_paid;
+  INSERT INTO public.order_payments(order_id,method,amount,paid_at,session_id)
+    VALUES(late_paid,'qris',30000,(d+1)::timestamptz,shift_id);
+  receipt := public.settle_outstanding_by_payroll_v1(customer,other_id,ARRAY[late_paid],d,
+    'Synthetic late payment',synthetic_pin,gen_random_uuid());
+  report := public.controls_settlements_v1(d,d+1);
+  INSERT INTO r03_checks VALUES('R03-A later payment cannot justify a short allocation',
+    (receipt->>'total')::numeric=70000 AND NOT EXISTS(
+      SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-A:'||late_paid)
+    AND EXISTS(SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-B:'||late_paid
+      AND (f#>>'{proof,balanceAtDeduction}')::numeric=100000 AND (f#>>'{proof,beforeDeduction}')::numeric=0
+      AND (f#>>'{proof,afterDeduction}')::numeric=30000));
+
+  -- Chaque injection est annulée séparément. Une preuve valide du même acteur
+  -- ne doit pas masquer une contradiction. payload ne complète jamais metadata.
+  FOREACH bad_field IN ARRAY ARRAY['total','journal_entry_id','entry_date','missing'] LOOP
+    BEGIN
+      INSERT INTO public.audit_logs(actor_id,action,entity_type,entity_id,metadata,payload)
+      SELECT actor_id,action,entity_type,entity_id,CASE bad_field
+        WHEN 'total' THEN metadata||jsonb_build_object('total',70001)
+        WHEN 'journal_entry_id' THEN metadata||jsonb_build_object('journal_entry_id',gen_random_uuid())
+        WHEN 'entry_date' THEN metadata||jsonb_build_object('entry_date',b)
+        ELSE metadata-'total' END,metadata
+      FROM public.audit_logs WHERE action='order.payroll_deduction'
+        AND entity_id=(row_a#>>'{proof,deduction}')::uuid;
+      report := public.controls_settlements_v1(d,d+1);
+      RAISE EXCEPTION 'rollback synthetic trace' USING ERRCODE='P0091';
+    EXCEPTION WHEN SQLSTATE 'P0091' THEN
+      INSERT INTO r03_checks VALUES('R03-D audit '||bad_field,
+        NOT EXISTS(SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-A:'||x)
+        AND EXISTS(SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-D:'||x
+          AND f->>'classification'=CASE WHEN bad_field='missing' THEN 'Missing evidence' ELSE 'Confirmed discrepancy' END));
+    END;
+  END LOOP;
+  -- Paiement antérieur à la livraison. Ni exception de caisse ni vente le jour B.
+  SELECT jsonb_object_agg(day::text,public.get_daily_sales_v5(day::text,day::text)->'summary')
+    INTO baseline FROM (VALUES(b),(c),(d)) days(day);
+  INSERT INTO public.orders(order_number,order_type,status,created_via,served_by,customer_id,
+    subtotal,tax_amount,total,created_at,paid_at,b2b_delivered_at)
+    VALUES('S-'||gen_random_uuid(),'b2b','paid','pos',owner_id,customer,
+      20000,0,20000,a,b,c+time '23:00') RETURNING id INTO prepaid;
+  INSERT INTO r03_checks VALUES('T10 prepaid B2B recognized only on delivery, outside register checks',
+    (public.get_daily_sales_v5(b::text,b::text)#>>'{summary,total}')::numeric
+      -(baseline->b::text->>'total')::numeric=0
+    AND (public.get_daily_sales_v5(c::text,c::text)#>>'{summary,total}')::numeric
+      -(baseline->c::text->>'total')::numeric=20000
+    AND NOT EXISTS(SELECT FROM jsonb_array_elements(public.controls_settlements_v1(b,d)->'findings') f
+      WHERE f#>>'{proof,order}'=prepaid::text));
+
+  -- Même convention que net_revenue_full_void : le remboursement technique
+  -- accompagne le void, sans nouvelle réduction du net.
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,paid_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','paid','pos',shift_id,owner_id,10000,1000,11000,now())
+    RETURNING id INTO void_order;
+  UPDATE public.orders SET status='voided',voided_at=now(),voided_by=owner_id,void_reason='Synthetic full void'
+    WHERE id=void_order;
+  INSERT INTO public.refunds(order_id,refund_number,reason,total,tax_refunded,refunded_by,authorized_by,session_id,is_full_void)
+    VALUES(void_order,'RF-'||left(void_order::text,12),'Synthetic full void',11000,1000,owner_id,owner_id,shift_id,true);
+  after_sales := public.get_daily_sales_v5(d::text,d::text)->'summary';
+  INSERT INTO r03_checks VALUES('T12 full void counted once, technical refund excluded',
+    (after_sales->>'net')::numeric=(baseline->d::text->>'net')::numeric
+    AND (after_sales->>'refund_total')::numeric=(baseline->d::text->>'refund_total')::numeric
+    AND (after_sales->>'voids_value')::numeric-(baseline->d::text->>'voids_value')::numeric=11000
+    AND NOT EXISTS(SELECT FROM jsonb_array_elements(public.controls_settlements_v1(d,d+1)->'findings') f
+      WHERE f#>>'{proof,order}'=void_order::text));
+
+  UPDATE public.user_profiles SET is_active=false WHERE id=owner_id;
+  BEGIN
+    PERFORM public.controls_settlements_v1(a,d+1);
+    RAISE EXCEPTION 'inactive owner admitted';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN
+    INSERT INTO r03_checks VALUES('T15 inactive owner refused',true);
+  END;
 END $fixture$;
 SELECT ok(passed,label) FROM r03_checks ORDER BY label;
 SELECT * FROM finish();
