@@ -17,6 +17,8 @@ DECLARE
   a date := current_date-3; b date := current_date-2; c date := current_date-1; d date := current_date;
   key1 uuid := gen_random_uuid(); receipt jsonb; report jsonb; row_a jsonb;
   before_payroll jsonb; late_paid uuid; prepaid uuid; void_order uuid; bad_field text; before_c numeric; before_d numeric; note_id uuid; count_before bigint;
+  pair_a uuid; pair_b uuid; group_id uuid; source_name text; field_name text; other_number text; scenario text;
+  original_doc jsonb; altered jsonb; items jsonb; expected_status text; batch_delta numeric;
   baseline jsonb; after_sales jsonb; j date;
 BEGIN
   INSERT INTO auth.users(id) VALUES(uid),(other_uid);
@@ -130,6 +132,82 @@ BEGIN
     AND (SELECT count(*) FROM jsonb_array_elements(report->'findings') f
       WHERE f->>'kind'='R03-A' AND f#>>'{proof,journal}'=receipt->>'journal_entry_id')=2
     AND NOT EXISTS(SELECT FROM public.order_payments WHERE order_id=y));
+  -- Groupe indépendant : deux allocations égales, sans modifier le test de
+  -- paiement partiel de 40 000 suivi d'une retenue de 60 000 ci-dessus.
+  before_d := (public.controls_settlements_v1(d,d+1,true)->>'deductions')::numeric;
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,customer_id,outstanding_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','pending_payment','pos',shift_id,owner_id,
+      63636.36,6363.64,70000,customer,a+time '12:00') RETURNING id INTO pair_a;
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,customer_id,outstanding_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','pending_payment','pos',shift_id,owner_id,
+      63636.36,6363.64,70000,customer,a+time '12:00') RETURNING id INTO pair_b;
+  receipt := public.settle_outstanding_by_payroll_v1(customer,other_id,ARRAY[pair_a,pair_b],d,
+    'Synthetic equal allocations',synthetic_pin,gen_random_uuid());
+  -- T04 : même montant et même cardinalité, mais une référence substituée.
+  -- Les versions altérées sont annulées individuellement. L'audit valide
+  -- coexiste avec chaque trace injectée, sans en masquer le défaut.
+  group_id := (receipt->>'deduction_id')::uuid;
+  SELECT order_number INTO other_number FROM public.orders WHERE id=x;
+  FOREACH source_name IN ARRAY ARRAY['request','result','audit'] LOOP
+    field_name := CASE WHEN source_name='request' THEN 'orders' ELSE 'order_numbers' END;
+    SELECT CASE source_name WHEN 'request' THEN p.request WHEN 'result' THEN p.result ELSE l.metadata END
+      INTO original_doc FROM public.payroll_deductions p JOIN public.audit_logs l
+        ON l.entity_type='payroll_deductions' AND l.entity_id=p.id AND l.action='order.payroll_deduction'
+      WHERE p.id=group_id;
+    items := original_doc->field_name;
+    FOREACH scenario IN ARRAY ARRAY['substitute','duplicate','reverse','missing','null','scalar','bad_element','empty',
+        'note_or_number','date','wrong_actor_or_owner'] LOOP
+      BEGIN
+        altered := CASE scenario
+          WHEN 'missing' THEN original_doc-field_name
+          WHEN 'note_or_number' THEN original_doc || CASE WHEN source_name='result'
+            THEN jsonb_build_object('entry_number','Synthetic mismatch') ELSE jsonb_build_object('note','Synthetic mismatch') END
+          WHEN 'date' THEN original_doc||jsonb_build_object('entry_date',c)
+          WHEN 'wrong_actor_or_owner' THEN original_doc||CASE source_name
+            WHEN 'request' THEN jsonb_build_object('employee',owner_id)
+            WHEN 'result' THEN jsonb_build_object('ok',false)
+            ELSE '{}'::jsonb END
+          ELSE jsonb_set(original_doc,ARRAY[field_name],CASE scenario
+            WHEN 'substitute' THEN jsonb_build_array(items->0,CASE WHEN source_name='request' THEN x::text ELSE other_number END)
+            WHEN 'duplicate' THEN jsonb_build_array(items->0,items->0)
+            WHEN 'reverse' THEN jsonb_build_array(items->1,items->0)
+            WHEN 'null' THEN 'null'::jsonb
+            WHEN 'scalar' THEN items->0
+            WHEN 'bad_element' THEN jsonb_build_array(items->0,123)
+            WHEN 'empty' THEN '[]'::jsonb END) END;
+        IF source_name='audit' THEN
+          INSERT INTO public.audit_logs(actor_id,action,entity_type,entity_id,metadata,payload)
+            VALUES(CASE WHEN scenario='wrong_actor_or_owner' THEN other_id ELSE owner_id END,
+              'order.payroll_deduction','payroll_deductions',group_id,altered,original_doc);
+        ELSIF source_name='request' THEN
+          UPDATE public.payroll_deductions SET request=altered WHERE id=group_id;
+        ELSE
+          UPDATE public.payroll_deductions SET result=altered WHERE id=group_id;
+        END IF;
+        report := public.controls_settlements_v1(d,d+1);
+        batch_delta := (public.controls_settlements_v1(d,d+1,true)->>'deductions')::numeric-before_d;
+        RAISE EXCEPTION 'rollback synthetic group variant' USING ERRCODE='P0092';
+      EXCEPTION WHEN SQLSTATE 'P0092' THEN
+        expected_status := CASE WHEN scenario='reverse' THEN 'Explained settlement'
+          WHEN scenario IN ('missing','null','scalar','bad_element') THEN 'Missing evidence'
+          ELSE 'Confirmed discrepancy' END;
+        INSERT INTO r03_checks VALUES('T04 '||source_name||' '||scenario,
+          batch_delta=140000 AND (SELECT count(*)=2 AND count(DISTINCT f#>>'{proof,order}')=2
+            AND sum((f#>>'{proof,allocation}')::numeric)=140000
+            AND bool_and((f#>>'{proof,allocation}')::numeric=70000
+              AND f->>'classification'=expected_status
+              AND f->>'kind'=CASE WHEN scenario='reverse' THEN 'R03-A' ELSE 'R03-D' END
+              AND f#>>'{proof,journal}'=receipt->>'journal_entry_id'
+              AND f#>>'{proof,deduction}'=group_id::text
+              AND (f#>>'{proof,allocated}')::numeric=140000
+              AND (f#>>'{proof,batch}')::numeric=140000)
+            FROM jsonb_array_elements(report->'findings') f
+            WHERE f#>>'{proof,order}' IN (pair_a::text,pair_b::text) AND f->>'kind'<>'R03-F'));
+      END;
+    END LOOP;
+  END LOOP;
   INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
     subtotal,tax_amount,total,paid_at) VALUES('S-'||gen_random_uuid(),'take_out','paid','pos',shift_id,owner_id,
       90909.09,9090.91,100000,now()) RETURNING id INTO missing;
@@ -151,6 +229,30 @@ BEGIN
   INSERT INTO r03_checks VALUES('T14 independent approval and backdated entry are explained',EXISTS(
     SELECT FROM jsonb_array_elements(public.controls_settlements_v1(d,d+1)->'findings') f
     WHERE f->>'key'='R03-A:'||large_order AND f#>>'{proof,approval}' IS NOT NULL));
+  -- L'identité demandée, l'approbateur enregistré et sa trace doivent concorder.
+  group_id := (receipt->>'deduction_id')::uuid;
+  FOREACH scenario IN ARRAY ARRAY['approver','threshold','requested_by','missing_threshold'] LOOP
+    BEGIN
+      IF scenario='approver' THEN
+        UPDATE public.payroll_deductions SET request=request||jsonb_build_object('approver',owner_id)
+          WHERE id=group_id;
+      ELSE
+        INSERT INTO public.audit_logs(actor_id,action,entity_type,entity_id,metadata,payload)
+          SELECT actor_id,action,entity_type,entity_id,CASE scenario
+            WHEN 'threshold' THEN metadata||jsonb_build_object('threshold',999999)
+            WHEN 'requested_by' THEN metadata||jsonb_build_object('requested_by',other_id)
+            ELSE metadata-'threshold' END,metadata
+          FROM public.audit_logs WHERE action='order.payroll_deduction.second_approved' AND entity_id=group_id;
+      END IF;
+      report := public.controls_settlements_v1(d,d+1);
+      RAISE EXCEPTION 'rollback synthetic approval' USING ERRCODE='P0093';
+    EXCEPTION WHEN SQLSTATE 'P0093' THEN
+      INSERT INTO r03_checks VALUES('T14 approval '||scenario,
+        NOT EXISTS(SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-A:'||large_order)
+        AND EXISTS(SELECT FROM jsonb_array_elements(report->'findings') f WHERE f->>'key'='R03-D:'||large_order
+          AND f->>'classification'=CASE WHEN scenario='missing_threshold' THEN 'Missing evidence' ELSE 'Confirmed discrepancy' END));
+    END;
+  END LOOP;
   -- Anomalie construite uniquement sur la retenue synthétique de cette transaction.
   UPDATE public.payroll_deductions SET entry_date=a-1 WHERE id=(receipt->>'deduction_id')::uuid;
   report := public.controls_settlements_v1(d,d+1);
