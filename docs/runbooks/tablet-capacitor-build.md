@@ -19,6 +19,13 @@ Le SDK s'installe sans Android Studio, par les command-line tools
 
 ## Fabriquer l'APK de debug
 
+Pour une tablette de production, vérifier la lignée V3 et fixer
+`SUPABASE_BACKEND_URL_PRODUCTION` et `VITE_SUPABASE_URL` à
+`https://erp-api.the-breakery.com`. Avant `cap sync`, générer le
+[manifeste POS](production-v3-cutover.md) avec le SHA exact. Comparer les
+assets embarqués dans l’APK au manifeste, puis vérifier après installation
+l’origine effectivement chargée. Bloquer tout écart ou cible mixte.
+
 Depuis la racine du dépôt :
 
 ```powershell

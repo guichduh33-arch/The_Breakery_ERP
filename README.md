@@ -20,7 +20,13 @@ Monorepo Turborepo + pnpm. 2 apps spécialisées par persona, 4 packages partag�
 - Node.js >= 22.12.0
 - pnpm >= 9.0
 
-> **DB target is Supabase cloud, not local Docker.** As of 2026-05-14 the local Docker / `supabase start` stack is **retired**. All DB work (migrations, RPCs, pgTAP, types regen) runs against the **cloud V3 dev** project `ikcyvlovptebroadgtvd` (`the-breakery-v3-dev`, `ap-southeast-1`) via the Supabase MCP tools. **Do NOT run** `supabase start`, `supabase db reset`, or `pnpm db:reset` — they need Docker and will fail. See `CLAUDE.md` → *Critical patterns* and *Commandes* for the full workflow.
+> **Production ERP** depuis le 21 décembre 2026 : Supabase auto-hébergé sur VPS,
+> API `https://erp-api.the-breakery.com`, back-office Vercel, terminaux locaux.
+> `projectRef` indique la lignée historique. Les publications exigent
+> `SUPABASE_BACKEND_URL_PRODUCTION` égal à cette origine et un manifeste concordant.
+> Le DEV officiel et la CI restent sur Cloud V3 `ikcyvlovptebroadgtvd`.
+> DEV VPS arrêté hors sauvegarde. Docker local retiré.
+> Voir [ADR-078](docs/adr/078-cibles-erp-vps.md) et [état des environnements](docs/runbooks/etat-environnements.md).
 
 ## Quick start
 
@@ -41,9 +47,9 @@ pnpm dev
 
 POS : http://localhost:5173
 Backoffice : http://localhost:5174
-Supabase dashboard : https://supabase.com/dashboard/project/ikcyvlovptebroadgtvd
+Tableau de bord DEV Cloud : https://supabase.com/dashboard/project/ikcyvlovptebroadgtvd
 
-DB migrations, SQL, pgTAP and type regen are applied through the Supabase MCP tools against the cloud project — never `supabase db reset`.
+DEV migrations, SQL, pgTAP and type regen are applied through the Supabase MCP tools against the cloud project — never `supabase db reset`.
 
 ## Seeded credentials
 
@@ -69,7 +75,7 @@ DB migrations, SQL, pgTAP and type regen are applied through the Supabase MCP to
 | `pnpm format` | Prettier write |
 | `pnpm db:types` | Régénère `packages/supabase/src/types.generated.ts` (préférer le MCP `generate_typescript_types`) |
 
-> `pnpm db:start` / `pnpm db:reset` (Docker-based) sont obsolètes — la DB cible est le projet cloud V3 dev, géré via les outils Supabase MCP. Voir `CLAUDE.md`.
+> `pnpm db:start` / `pnpm db:reset` (Docker-based) sont obsolètes — la cible DEV est le projet Cloud V3 dev, géré via les outils Supabase MCP. Voir `CLAUDE.md`.
 
 ## Gestion du contexte par session
 

@@ -6,7 +6,7 @@ import { constants, copyFileSync, cpSync, existsSync, readFileSync, renameSync, 
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { hash, requireInstallable, verifyInstalled, verifyServed, verifyShop } from './verify-shop.mjs';
+import { hash, productionBackendUrl, requireInstallable, verifyInstalled, verifyServed, verifyShop } from './verify-shop.mjs';
 
 const HEX64 = /^[a-f0-9]{64}$/;
 const need = (value, message) => { if (!value) throw new Error(message); };
@@ -137,6 +137,9 @@ export async function stage(c, packageRoot) {
   requireInstallable(manifest);
   need(digestOf(c.nodePath) === c.nodeSha256, 'Node runtime differs from the verified digest');
   need(digestOf(c.externalConfigPath) === c.externalConfigSha256, 'External configuration differs from the verified digest');
+  const heartbeat = JSON.parse(readFileSync(c.externalConfigPath, 'utf8')).env?.HUB_CLOUD_URL;
+  if (heartbeat !== undefined)
+    need(heartbeat === manifest.backendUrl + '/functions/v1/lan-heartbeat-batch', 'Hub backend target mismatch');
   const original = readFileSync(c.launcherPath);
   need(hash(original) === c.launcherSha256, 'Launcher changed; refresh the local configuration');
   const previous = {};
@@ -148,17 +151,27 @@ export async function stage(c, packageRoot) {
   verifyInstalled(packageRoot, l.destination);
   copyFileSync(c.launcherPath, l.backup, constants.COPYFILE_EXCL);
   writeFileSync(l.temp, updated, { flag: 'wx' });
-  const report = { version: 2, state: 'staged', sha: manifest.sha, previousRelease: c.previousRelease, launcherPath: c.launcherPath,
+  const report = { version: 2, state: 'staged', sha: manifest.sha, projectRef: manifest.projectRef, backendUrl: manifest.backendUrl, previousRelease: c.previousRelease, launcherPath: c.launcherPath,
     launcherBefore: hash(original), launcherAfter: hash(Buffer.from(updated, 'utf8')), archiveSha256,
+    manifestSha256: digestOf(join(packageRoot, 'release.json')),
     externalConfigSha256: c.externalConfigSha256, previousHealth: previous, at: new Date().toISOString() };
   writeReport(l.report, report, 'wx');
   return report;
 }
 
-export function switchLauncher(c) {
+function checkStagedTarget(c, packageRoot, report) {
+  productionBackendUrl(report.projectRef, report.backendUrl);
+  need(report.sha === c.sha && report.manifestSha256 === digestOf(join(packageRoot, 'release.json')),
+    'Staged target or manifest changed');
+  requireInstallable(verifyShop(packageRoot, c.sha));
+}
+
+export function switchLauncher(c, packageRoot) {
   const l = layout(c), report = readReport(l.report, ['staged']);
   need(digestOf(c.launcherPath) === report.launcherBefore && digestOf(l.temp) === report.launcherAfter, 'Launcher drift before switch');
   need(digestOf(c.externalConfigPath) === report.externalConfigSha256, 'External configuration changed before switch');
+  checkStagedTarget(c, packageRoot, report);
+  verifyInstalled(packageRoot, l.destination);
   renameSync(l.temp, c.launcherPath);
   writeReport(l.report, { ...report, state: 'switched', at: new Date().toISOString() });
 }
@@ -179,6 +192,7 @@ export function restoreLauncher(c) {
 
 export async function verify(c, packageRoot) {
   const l = layout(c), report = readReport(l.report, ['switched', 'verified']);
+  checkStagedTarget(c, packageRoot, report);
   need(digestOf(c.launcherPath) === report.launcherAfter, 'Running launcher differs from the staged one');
   for (const origin of c.origins) {
     need(await health(origin) === report.sha, `New release is not served on ${origin}`);
@@ -198,7 +212,7 @@ export async function verifyRestored(c) {
   }
 }
 
-export const MODES = { stage, verify, switch: (c) => switchLauncher(c), restore: (c) => restoreLauncher(c), restored: (c) => verifyRestored(c) };
+export const MODES = { stage, verify, switch: switchLauncher, restore: (c) => restoreLauncher(c), restored: (c) => verifyRestored(c) };
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const [mode, configPath, ...rest] = process.argv.slice(2);

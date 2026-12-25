@@ -59,22 +59,28 @@ langue.
 
 | Environnement | Référence | État |
 |---|---|---|
-| Production V3 | `yjhhhmjgsmyzyymvixot` | En service depuis le **2026-10-29** |
-| Dev V3 | `ikcyvlovptebroadgtvd` | Cible de tout travail de schéma |
+| Production V3 | `https://erp-api.the-breakery.com` | Supabase auto-hébergé VPS depuis le 21 décembre 2026, BO Vercel |
+| Cloud V3 historique | `yjhhhmjgsmyzyymvixot` | Ouverture le 29 octobre 2026, lignée conservée et reprise explicite uniquement |
+| DEV VPS | Pile arrêtée | Copie de sauvegarde PostgreSQL et fichiers active, qualification séparée |
+| Dev V3 | `ikcyvlovptebroadgtvd` | Cloud officiel pour développement et CI |
 | Répétition V3 | `getctmbpjnrrjzncaqze` | Disponibilité à recontrôler |
 | Ancienne V2 | `abjabuniwkqpfsenxljp` | Historique, lignée incompatible |
 
-**FAIT** — Production : 133 tables, **RLS activée sur les 133**, 286 policies,
+**RÈGLE** — [ADR-078](adr/078-cibles-erp-vps.md). Une release exige l’origine VPS explicite,
+le manifeste et les fichiers compilés concordants. Les trois constats ci-dessous
+décrivent le Cloud avant la bascule, à recontrôler séparément sur VPS.
+
+**FAIT** — Production Cloud historique : 133 tables, **RLS activée sur les 133**, 286 policies,
 491 fonctions applicatives dont 445 `SECURITY DEFINER`. 17 Edge Functions
 déployées sur 19 présentes au dépôt.
 
-**FAIT** — La production **n'a pas été construite par la lignée de migrations** :
+**FAIT** — La production Cloud initiale **n'a pas été construite par la lignée de migrations** :
 elle vient d'un dump de schéma en 16 parties (candidat `aa7b34ed`, 2026-10-06)
 puis de 21 paquets de livraison. Son journal ne compte que **37 entrées** pour
 1 240 fichiers de migration au dépôt. **Savoir « quelle migration est appliquée
 en production » n'a de réponse qu'au niveau du paquet, pas du fichier.**
 
-**FAIT** — Aucune tâche planifiée en production (`cron.job` vide), alors que la
+**FAIT** — Au relevé Cloud initial, aucune tâche planifiée en production (`cron.job` vide), alors que la
 base de dev en porte 9. Conséquences : deux vues matérialisées jamais peuplées,
 aucune purge du rate-limit, aucune sauvegarde autonome, aucun envoi de
 notification.
@@ -1384,26 +1390,19 @@ en production.
 
 ## 17. Exploitation
 
-**FAIT** — Aucune sauvegarde autonome. PITR **désactivé**. La restauration n'a
-jamais été éprouvée. 11 jours d'argent réel reposent sur les seules sauvegardes
-physiques quotidiennes de Supabase.
+**FAIT** — Le [relevé de bascule](runbooks/vps-cutover-20261221.md) constate
+une sauvegarde chiffrée VPS et l’activation du minuteur quotidien. La chaîne
+Windows historique est décrite dans [sauvegardes et reprise](runbooks/sauvegardes-et-reprise.md).
 
-**FAIT** — Le dépôt porte une chaîne de sauvegarde chiffrée complète et testée
-qu'**aucun runbook ne mentionne**, et dont le script d'installation de tâche
-Windows n'enregistre en réalité aucune tâche.
-
-**RÈGLE** — Installer la tâche quotidienne, écrire le runbook de restauration, et
-**éprouver une restauration réelle une fois**. Décider et écrire où est gardée la
-clé privée de reprise : une sauvegarde chiffrée dont la clé se perd n'est pas une
-sauvegarde.
-**À LIVRER** — Ce chantier, le plus urgent de tous.
+**RÈGLE** — Conserver séparément les clés et éprouver la restauration sur une cible
+isolée. Vérifier la dernière exécution, la copie indépendante et sa lisibilité
+avant de conclure à la capacité de reprise.
 
 **RÈGLE** — L'adresse du projet passe par un réglage lu en base.
 **FAIT** — Depuis le 2026-11-14, sur les deux bases, les tâches qui appellent une
 Edge Function lisent l'adresse dans un secret par base. Sans ce secret, elles
 n'envoient rien. Les trois anciennes migrations gardent leur adresse en dur ;
-rejouées dans l'ordre, elles sont réécrites par la suivante. Le secret de
-production reste à poser avec l'installation des tâches.
+rejouées dans l'ordre, elles sont réécrites par la suivante. Ce relevé Cloud ne prouve pas la configuration des tâches du VPS.
 
 **ABANDONNÉ** — Les notifications par e-mail. Les deux Edge Functions d'envoi ne
 sont pas déployées, aucune clé de prestataire n'est posée, et les tables
@@ -1467,7 +1466,7 @@ Ces règles ne sont pas négociables sans nouvel arbitrage. Elles complètent
 11. **Pas d'alpha sur un jeton de couleur nu.** Seule la famille des couleurs de
     catégorie l'accepte.
 12. **Les noms de canaux temps réel sont uniques par montage.**
-13. **La cible de base est Supabase cloud.** Jamais Docker local.
+13. **Production sur VPS, DEV et CI sur Cloud V3.** Jamais Docker local.
 14. **Toute migration régénère les types TypeScript.** Première cause
     d'intégration continue cassée.
 

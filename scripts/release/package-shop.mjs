@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { git, isMain, ROOT } from '../agents/lib.mjs';
 import { checkRelease, githubReader } from './preflight.mjs';
 import { inventory } from './bundle-files.mjs';
-import { files, hash, PRODUCTION_REF, productionBackendUrl, verifyShop } from './verify-shop.mjs';
+import { files, hash, PRODUCTION_REF, packageBackendUrl, requireInstallable, verifyShop } from './verify-shop.mjs';
 
 function resolvePackage(source, name) {
   const require = createRequire(join(source, 'package.json'));
@@ -33,7 +33,9 @@ export function copyRuntime(sourcePackage, destination, ancestors = []) {
 export async function packageShop(root, output, proof, validationOnly = false) {
   if (proof.projectRef !== PRODUCTION_REF || git(['rev-parse', 'HEAD']) !== proof.sha
     || git(['status', '--porcelain', '--untracked-files=normal'])) throw new Error('A clean verified production SHA is required');
-  const target = productionBackendUrl(proof.projectRef, proof.backendUrl);
+  const identity = { ...proof, installable: !validationOnly };
+  if (!validationOnly) requireInstallable(identity);
+  const target = packageBackendUrl(identity);
   if (existsSync(output)) throw new Error('Package destination must be new');
   mkdirSync(output, { recursive: true });
   cpSync(join(root, 'apps/pos/dist'), join(output, 'payload/apps/pos/dist'), { recursive: true, dereference: true });
@@ -53,7 +55,7 @@ export async function packageShop(root, output, proof, validationOnly = false) {
   // Cette garde refuse clés privées, env et tokens service-role dans TOUS les fichiers du paquet.
   const entries = inventory(dirname(output), output);
   const manifest = { version: 1, installable: !validationOnly, sha: proof.sha, projectRef: PRODUCTION_REF, platform: 'win32-x64', node: '22.x',
-    ...(target === productionBackendUrl(PRODUCTION_REF) ? {} : { backendUrl: target }),
+    backendUrl: target,
     lockfileSha256: hash(readFileSync(join(root, 'pnpm-lock.yaml'))), proofs: proof.proofs,
     backendContracts: ['defer_pos_order', 'settle_pos_outstanding', 'close_shift', 'refund-order', 'void-order'],
     files: entries };

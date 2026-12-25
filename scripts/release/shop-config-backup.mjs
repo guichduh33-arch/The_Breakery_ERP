@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { productionBackendUrl, verifyBackendTargets } from './verify-shop.mjs';
 import { createMemoryBackup } from './encrypted-backup.mjs';
 
 const REQUIRED = ['launcher', 'registry', 'hub-buffer', 'tls-certificate', 'tls-private-key'];
@@ -34,15 +35,15 @@ export function createShopConfigurationBackup(config, publicKey, output) {
   if (new Set(roles).size !== roles.length || REQUIRED.some((role) => !roles.includes(role)) ||
       roles.some((role) => ![...REQUIRED, ...OPTIONAL].includes(role))) throw new Error('Missing or unexpected configuration role');
   const target = readRegular(config.targetSource);
-  const refs = [...target.toString('utf8').matchAll(/([a-z0-9]{20})\.supabase\.co/g)].map((m) => m[1]);
-  if (!refs.length || refs.some((ref) => ref !== config.projectRef)) throw new Error('Shop target mismatch');
+  const backendUrl = productionBackendUrl(config.projectRef, config.backendUrl);
+  verifyBackendTargets([target.toString('utf8')], backendUrl);
   const inventory = [];
   const files = config.files.map((file) => {
     const data = readRegular(file.path);
     inventory.push({ role: file.role, source: file.path, sha256: sha(data), bytes: data.length });
     return { path: `shop-config/${file.role}`, sha256: sha(data), data: data.toString('base64') };
   });
-  const evidence = Buffer.from(JSON.stringify({ version: 1, projectRef: config.projectRef,
+  const evidence = Buffer.from(JSON.stringify({ version: 1, projectRef: config.projectRef, backendUrl,
     createdAt: new Date().toISOString(), targetSource: config.targetSource, targetSourceSha256: sha(target),
     targetProof: 'selected-file-only', inventory, applicationRecoveryVerified: false,
     limits: ['Files are read individually; this is not an atomic hub snapshot.',

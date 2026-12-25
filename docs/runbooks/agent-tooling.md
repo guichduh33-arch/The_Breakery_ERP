@@ -167,7 +167,8 @@ absent, un code de sortie non nul ou une suite entièrement ignorée font échou
 la commande. Des tests ignorés restent à expliquer même si d'autres réussissent.
 
 Les tests live appartiennent à `@breakery/supabase-tests`, pas au package client.
-Ils exigent la cible dev explicite, les credentials et
+La cible actuelle est le DEV Cloud `ikcyvlovptebroadgtvd`. Le DEV VPS reste arrêté.
+Ces tests exigent la cible dev explicite, les credentials et
 `--allow-dev-mutations` lorsque ces opérations sont nécessaires à l’objectif
 demandé et que ses restrictions le permettent. Ce drapeau ne définit pas le mandat.
 Ne pas lancer de tests live pour valider ces scripts.

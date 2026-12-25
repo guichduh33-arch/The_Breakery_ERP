@@ -48,9 +48,9 @@ export function inspectBankSource({ controllerSha, git }) {
 }
 
 // La preuve commune ne devient jamais une preuve SQL du candidat sélectif.
-export async function inspectIntegratedRelease({ controllerSha, git, get }) {
+export async function inspectIntegratedRelease({ controllerSha, git, get, backendUrl }) {
   const source = inspectBankSource({ controllerSha, git });
-  const integration = await checkRelease({ sha: controllerSha, projectRef: BANK_RELEASE.production, get });
+  const integration = await checkRelease({ sha: controllerSha, projectRef: BANK_RELEASE.production, backendUrl, get });
   return { source, integration, publicationAuthorized: false };
 }
 

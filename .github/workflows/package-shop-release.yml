@@ -37,7 +37,7 @@ jobs:
       - run: node --experimental-strip-types --test scripts/release/public-storage-url.test.mjs
       - name: Build a non-installable validation bundle without production credentials
         env:
-          VITE_SUPABASE_URL: https://yjhhhmjgsmyzyymvixot.supabase.co
+          VITE_SUPABASE_URL: https://shop-validation.invalid
           VITE_SUPABASE_ANON_KEY: validation-only-no-api-access
         shell: pwsh
         run: |
@@ -76,6 +76,7 @@ jobs:
       - name: Require protected master release
         shell: pwsh
         run: |
+          if ($env:RELEASE_SHA -cne $env:GITHUB_SHA -or $env:SUPABASE_BACKEND_URL_PRODUCTION -cne 'https://erp-api.the-breakery.com') { throw 'Exact master SHA and VPS backend required' }
           if ($env:GITHUB_REF -ne 'refs/heads/master' -or $env:RELEASE_APPROVED -ne 'true' -or $env:RELEASE_ENABLED -ne 'true' -or $env:RELEASE_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Protected master release required' }
       - uses: actions/checkout@v7
         with:
@@ -90,10 +91,12 @@ jobs:
       - run: node --experimental-strip-types --test scripts/release/public-storage-url.test.mjs
       - name: Build production POS and bridge together
         env:
-          VITE_SUPABASE_URL: ${{ vars.SUPABASE_BACKEND_URL_PRODUCTION || 'https://yjhhhmjgsmyzyymvixot.supabase.co' }}
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_BACKEND_URL_PRODUCTION }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY_PRODUCTION }}
         shell: pwsh
         run: |
+          node --input-type=module -e "import { productionBackendUrl } from './scripts/release/verify-shop.mjs'; const e = process.env; if (productionBackendUrl(e.SUPABASE_PROJECT_REF_PRODUCTION, e.SUPABASE_BACKEND_URL_PRODUCTION) !== e.VITE_SUPABASE_URL) throw new Error('Production target mismatch');"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!$env:VITE_SUPABASE_ANON_KEY) { throw 'Production public API key required' }
           pnpm --filter @breakery/app-pos build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -113,7 +116,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --input-type=module -e "import { readFileSync } from 'node:fs'; import { readZipEntry } from './scripts/release/install-shop.mjs'; if (!readZipEntry(readFileSync('.release-manifests/shop-release.zip'), 'release.json').equals(readFileSync('.release-manifests/shop-extracted/release.json'))) throw new Error('Archive and extracted release.json differ');"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node .release-manifests/shop-extracted/verify-shop.mjs
+          node .release-manifests/shop-extracted/verify-shop.mjs --install
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/release/smoke-shop.mjs .release-manifests/shop-extracted
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

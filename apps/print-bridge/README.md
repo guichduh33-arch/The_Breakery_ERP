@@ -43,7 +43,7 @@ avec `--env-file=<chemin-absolu>` (runtime compatible avec le dépôt).
 | `RECEIPT_PRINTER_IP`, `RECEIPT_PRINTER_PORT` | non | Reçus sans cible explicite et tiroir ; port par défaut 9100. La même adresse et le même port doivent figurer dans le registre (imprimante déclarée au back-office), sinon `403 printer_forbidden` |
 | `POS_DIST_DIR` | non | Chemin absolu du bundle POS, contenant `index.html` et ses assets |
 | `HUB_BUFFER_FILE` | conseillé | Chemin absolu persistant du ring-buffer, hors des répertoires de release ; défaut `hub-buffer.jsonl` |
-| `HUB_CLOUD_URL` | en pratique | URL HTTPS de `lan-heartbeat-batch` sur la cible confirmée |
+| `HUB_CLOUD_URL` | en pratique | `https://erp-api.the-breakery.com/functions/v1/lan-heartbeat-batch` en production VPS |
 | `HUB_CLOUD_SECRET` | en pratique | Même secret que `LAN_HEARTBEAT_SECRET` côté EF |
 
 **Sans certificat, clé et au moins une origine, le processus refuse de démarrer**
@@ -103,7 +103,9 @@ directement ce service HTTP LAN ; vérifier le parcours réellement utilisé.
 Après construction dans un checkout propre du SHA retenu, la commande
 `node scripts/release/manifest.mjs print-bridge` inventorie `apps/print-bridge/dist` ;
 `node scripts/release/manifest.mjs pos` inventorie le bundle POS. Les variables
-`RELEASE_SHA` et `SUPABASE_PROJECT_REF_PRODUCTION` doivent être explicites.
+`RELEASE_SHA`, `SUPABASE_PROJECT_REF_PRODUCTION` (lignée) et
+`SUPABASE_BACKEND_URL_PRODUCTION=https://erp-api.the-breakery.com` doivent être explicites.
+Comparer `backendUrl` à l’origine du POS servi et du heartbeat réellement configuré.
 Conserver les manifestes avec la livraison et vérifier leur contenu avec
 `--verify` avant transfert. Ils ne prouvent pas qu'un poste a été mis à jour.
 Le manifeste du `dist` bridge **n'inclut pas les dépendances npm externes** :

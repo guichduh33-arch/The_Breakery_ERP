@@ -5,6 +5,22 @@
 > Ni la base, ni les Edge Functions, ni le back-office, ni les tablettes
 > Android ([guide tablette](tablet-capacitor-build.md)) ne sont concernés.
 
+## Vérifier la cible avant de préparer le poste
+
+Pour toute nouvelle release, exiger `SUPABASE_BACKEND_URL_PRODUCTION` et
+`release.json.backendUrl` égaux à `https://erp-api.the-breakery.com`. Depuis
+le checkout de confiance du contrôleur, vérifier l’archive extraite avec
+`verifyShop` puis `requireInstallable` de `scripts/release/verify-shop.mjs`.
+Confirmer la lignée V3, le SHA, les empreintes, les preuves CI et pgTAP et
+l’origine des scripts POS. Recontrôler les octets servis après bascule.
+Refuser tout paquet de validation (`shop-validation.invalid`), adresse
+manquante, mélange ou écart. Contrôler le [heartbeat du hub](hub-reseau-mise-en-service.md).
+
+Pour une reprise historique explicitement autorisée, la fonction
+`inspectHistoricalShop(dossier, shaComplet)` du contrôleur actuel lit une
+ancienne archive Cloud hors ligne et retourne un constat non installable.
+Ne pas exécuter ses anciens scripts. Voir les [conditions de reprise](sauvegardes-et-reprise.md).
+
 ## Ce que fait l'installateur
 
 Le paquet contient `install-shop.ps1` (pilotage Windows), `install-shop.mjs`

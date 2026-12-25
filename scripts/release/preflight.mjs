@@ -1,6 +1,6 @@
 import { isMain, ROOT } from '../agents/lib.mjs';
 import { writeEvidence } from './bundle-files.mjs';
-import { productionBackendUrl } from './verify-shop.mjs';
+import { productionBackendUrl, PRODUCTION_REF } from './verify-shop.mjs';
 
 export const REQUIRED_JOBS = ['governance-guards', 'lint-typecheck-test-build'];
 export const REQUIRED_PROTECTION = [...REQUIRED_JOBS, 'db-gate'];
@@ -9,7 +9,7 @@ export function validateSha(sha) {
   if (!/^[a-f0-9]{40}$/.test(sha ?? '')) throw new Error('Un SHA Git complet est requis.');
 }
 export function validateProject(ref) {
-  if (!/^[a-z]{20}$/.test(ref ?? '') || ['ikcyvlovptebroadgtvd', 'abjabuniwkqpfsenxljp'].includes(ref)) {
+  if (ref !== PRODUCTION_REF) {
     throw new Error('Une cible V3 production confirmée, distincte de dev et V2, est requise.');
   }
 }
@@ -95,7 +95,7 @@ export async function checkRelease({ sha, projectRef, backendUrl, get }) {
   // La dernière PR ne couvre pas toutes les modifications depuis la publication précédente.
   // Exiger une preuve du candidat complet, sans déclencher de tests cloud ici.
   proofs.push(await workflowProof(get, 'pgtap-pr.yml', sha, ['workflow_dispatch'], REQUIRED_DB_JOBS));
-  return { sha, projectRef, ...(target === productionBackendUrl(projectRef) ? {} : { backendUrl: target }), pr: pr.number, proofs, scope: 'BO uniquement ; ne certifie pas le schéma prod ni le matériel boutique.' };
+  return { sha, projectRef, backendUrl: target, pr: pr.number, proofs, scope: 'Contrôles du SHA uniquement. Ne certifie ni le schéma de production ni le matériel boutique.' };
 }
 if (isMain(import.meta.url)) {
   try {

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { BUNDLES, createManifest, verifyManifest } from './manifest.mjs';
+import { BUNDLES, createManifest, inspectHistoricalManifest, verifyManifest } from './manifest.mjs';
 import { inventory, safePath, writeEvidence } from './bundle-files.mjs';
 import { verifyBuild } from './verify-build.mjs';
 import { PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL } from './verify-shop.mjs';
 
-const sha = 'a'.repeat(40), projectRef = 'c'.repeat(20);
+const sha = 'a'.repeat(40), projectRef = PRODUCTION_REF, backendUrl = SELF_HOSTED_PRODUCTION_URL;
 function fixture(t, component = 'pos') {
   const root = mkdtempSync(join(tmpdir(), 'breakery-manifest-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -17,16 +17,17 @@ function fixture(t, component = 'pos') {
   };
   put('pnpm-lock.yaml', 'lockfileVersion: 9');
   const bundle = BUNDLES[component];
-  put(`${bundle}/z.js`); put(`${bundle}/index.html`, '<html>test</html>');
-  return { root, put, bundle, options: { component, sha, projectRef } };
+  put(`${bundle}/${component === 'backoffice' ? 'static/' : ''}z.js`, JSON.stringify(backendUrl)); put(`${bundle}/index.html`, '<html>test</html>');
+  if (component === 'backoffice') put('apps/backoffice/dist/z.js', JSON.stringify(backendUrl));
+  return { root, put, bundle, options: { component, sha, projectRef, backendUrl } };
 }
 test('manifestes : composants, inventaire trié, empreintes stables et preuve minimale sans extras', (t) => {
   for (const component of Object.keys(BUNDLES)) {
     const { root, put, bundle, options } = fixture(t, component);
-    const proof = { sha, projectRef, secret: 'never-copy', proofs: [{ workflow: 'ci.yml', runId: 1, sha, token: 'never-copy' }] };
+    const proof = { sha, projectRef, backendUrl, secret: 'never-copy', proofs: [{ workflow: 'ci.yml', runId: 1, sha, token: 'never-copy' }] };
     const manifest = createManifest(root, { ...options, proof });
     assert.deepEqual(manifest, createManifest(root, { ...options, proof }));
-    assert.deepEqual(manifest.files.map((file) => file.path), ['index.html', 'z.js']);
+    assert.deepEqual(manifest.files.map((file) => file.path), ['index.html', component === 'backoffice' ? 'static/z.js' : 'z.js']);
     assert.equal(manifest.scope, 'bundle-identity-only');
     assert.equal(manifest.files.every((file) => /^[a-f0-9]{64}$/.test(file.sha256)), true);
     assert.doesNotMatch(JSON.stringify(manifest), /never-copy/);
@@ -48,11 +49,25 @@ test('manifestes : altération, ajout, suppression, lockfile et métadonnées mo
     ({ put }) => put('pnpm-lock.yaml', 'different'),
   ]) {
     const f = fixture(t); const manifest = createManifest(f.root, f.options); mutate(f);
-    assert.throws(() => verifyManifest(f.root, manifest), /Manifeste/);
+    assert.throws(() => verifyManifest(f.root, manifest), /Manifeste|target/);
   }
   const f = fixture(t), manifest = createManifest(f.root, f.options);
   assert.throws(() => verifyManifest(f.root, { ...manifest, schemaVersion: 2 }), /Manifeste/);
 });
+test('une archive de composant Cloud nécessite le SHA historique et ne vaut jamais publication', (t) => {
+  const f = fixture(t);
+  const archived = createManifest(f.root, f.options);
+  delete archived.backendUrl;
+  f.put(f.bundle + '/z.js', JSON.stringify(`https://${projectRef}.supabase.co`));
+  archived.files = inventory(f.root, f.bundle);
+  assert.throws(() => verifyManifest(f.root, archived), /target/);
+  assert.throws(() => inspectHistoricalManifest(f.root, archived), /SHA/);
+  assert.throws(() => inspectHistoricalManifest(f.root, archived, 'b'.repeat(40)), /historique/);
+  assert.equal(inspectHistoricalManifest(f.root, archived, sha).installable, false);
+  f.put(f.bundle + '/z.js', JSON.stringify(backendUrl));
+  assert.throws(() => inspectHistoricalManifest(f.root, archived, sha), /target/);
+});
+
 test('manifestes : entrées absentes/vides, mauvaises identités et sorties interdites', (t) => {
   const f = fixture(t);
   assert.throws(() => inventory(f.root, 'absent'));
@@ -62,8 +77,8 @@ test('manifestes : entrées absentes/vides, mauvaises identités et sorties inte
   assert.throws(() => writeEvidence(f.root, '../outside', 'release-manifest.json', {}));
   assert.throws(() => writeEvidence(f.root, 'pos', '../../outside.json', {}));
   for (const options of [{ component: 'unknown' }, { sha: 'short' }, { projectRef: 'ikcyvlovptebroadgtvd' },
-    { proof: { sha: 'b'.repeat(40), projectRef, proofs: [] } },
-    { proof: { sha, projectRef, proofs: [{ workflow: 'wrong', runId: 1, sha }] } }])
+    { proof: { sha: 'b'.repeat(40), projectRef, backendUrl, proofs: [] } },
+    { proof: { sha, projectRef, backendUrl, proofs: [{ workflow: 'wrong', runId: 1, sha }] } }])
     assert.throws(() => createManifest(f.root, { ...f.options, ...options }));
 });
 test('manifestes : liens dans le bundle, répertoire racine et ancêtre de sortie refusés', (t) => {
@@ -89,18 +104,18 @@ test('bundle BO : chaque asset compte, même si index.html est identique', (t) =
   f.put('.vercel/output/config.json', '{"version":3}');
   for (const dir of ['apps/backoffice/dist', '.vercel/output/static']) {
     f.put(`${dir}/index.html`, '<html>BO</html>');
-    f.put(`${dir}/app.js`, `const url="https://${projectRef}.supabase.co"`);
+    f.put(`${dir}/app.js`, `const url="${backendUrl}"`);
     f.put(`${dir}/style.css`, 'body{}');
   }
-  assert.equal(verifyBuild(f.root, projectRef).verified, true);
+  assert.equal(verifyBuild(f.root, projectRef, backendUrl).verified, true);
   f.put('.vercel/output/static/release-manifest.json', '{}');
-  assert.throws(() => verifyBuild(f.root, projectRef), /tous les fichiers/);
+  assert.throws(() => verifyBuild(f.root, projectRef, backendUrl), /tous les fichiers/);
   rmSync(join(f.root, '.vercel/output/static/release-manifest.json'));
   f.put('.vercel/output/static/style.css', 'altered');
-  assert.throws(() => verifyBuild(f.root, projectRef), /tous les fichiers/);
+  assert.throws(() => verifyBuild(f.root, projectRef, backendUrl), /tous les fichiers/);
   f.put('.vercel/output/static/style.css', 'body{}');
   rmSync(join(f.root, '.vercel/output/static/app.js'));
-  assert.throws(() => verifyBuild(f.root, projectRef), /tous les fichiers/);
+  assert.throws(() => verifyBuild(f.root, projectRef, backendUrl), /tous les fichiers/);
 });
 
 test('self-hosted BO manifests bind backend and proof to the approved HTTPS endpoint', (t) => {
@@ -109,7 +124,7 @@ test('self-hosted BO manifests bind backend and proof to the approved HTTPS endp
     f.put(`${dir}/index.html`, '<html>BO</html>');
     f.put(`${dir}/app.js`, `const url="${SELF_HOSTED_PRODUCTION_URL}"`);
   }
-  assert.equal(verifyBuild(f.root, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL).verified, true);
+  assert.equal(verifyBuild(f.root, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL).backendUrl, SELF_HOSTED_PRODUCTION_URL);
   assert.throws(() => verifyBuild(f.root, PRODUCTION_REF), /cible/);
   const options = { ...f.options, projectRef: PRODUCTION_REF, backendUrl: SELF_HOSTED_PRODUCTION_URL };
   assert.throws(() => createManifest(f.root, { ...options, proof: { sha, projectRef: PRODUCTION_REF, proofs: [] } }), /preuves/);
@@ -121,4 +136,14 @@ test('self-hosted BO manifests bind backend and proof to the approved HTTPS endp
     f.put(`${dir}/app.js`, `const url="${SELF_HOSTED_PRODUCTION_URL}";const wrong="https://ikcyvlovptebroadgtvd.supabase.co";`);
   }
   assert.throws(() => verifyBuild(f.root, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL), /cible/);
+});
+
+test('aucun manifeste sans origine compilée dans le JS, même si le HTML annonce le VPS', (t) => {
+  const f = fixture(t);
+  f.put(f.bundle + '/index.html', backendUrl);
+  f.put(f.bundle + '/z.js', 'export {}');
+  assert.throws(() => createManifest(f.root, f.options), /target/);
+  f.put(f.bundle + '/z.js', JSON.stringify(backendUrl));
+  f.put(f.bundle + '/second.mjs', 'const backendUrl="https://foreign.invalid/api"');
+  assert.throws(() => createManifest(f.root, f.options), /target/);
 });

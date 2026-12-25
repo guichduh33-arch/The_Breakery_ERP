@@ -4,6 +4,13 @@ Réorganisée le **9 novembre 2026**, à la clôture de l'audit intégral. 43
 documents périmés ont été déplacés dans `_archive_obsolete/` ; ils ne doivent
 plus être lus.
 
+## Environnements ERP
+
+La [décision de consolidation](adr/078-cibles-erp-vps.md) distingue la production
+VPS, l’ancien Cloud de reprise et le DEV Cloud de la CI. Vérifier
+[l’état daté](runbooks/etat-environnements.md) avant d’utiliser la
+[procédure de publication](runbooks/production-v3-cutover.md).
+
 ## Hiérarchie de vérité
 
 Les règles des agents vivent dans [AGENTS.md](../AGENTS.md).

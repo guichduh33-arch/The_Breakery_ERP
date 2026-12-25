@@ -7,22 +7,51 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const PRODUCTION_REF = 'yjhhhmjgsmyzyymvixot';
 export const SELF_HOSTED_PRODUCTION_URL = 'https://erp-api.the-breakery.com';
 
-/** Project ref remains the production data lineage; the endpoint must be explicitly approved. */
+export const VALIDATION_URL = 'https://shop-validation.invalid';
+
 export function productionBackendUrl(projectRef, configured) {
-  const legacy = `https://${projectRef}.supabase.co`;
-  if (configured === undefined || configured === '' || configured === legacy) return legacy;
-  if (projectRef === PRODUCTION_REF && configured === SELF_HOSTED_PRODUCTION_URL) return configured;
-  throw new Error('Unapproved production backend target');
+  if (projectRef !== PRODUCTION_REF || configured !== SELF_HOSTED_PRODUCTION_URL)
+    throw new Error('Unapproved production backend target: cible VPS explicite requise');
+  return configured;
 }
 
 export function verifyBackendTargets(scripts, expected) {
-  // Check complete origins, including disallowed suffixes, HTTP and ports.
-  const origins = new Set(scripts.flatMap((text) =>
-    (text.match(/https?:\/\/[a-z0-9.-]+(?::[0-9]+)?/gi) ?? []).filter((origin) => {
-      const candidate = origin.toLowerCase();
-      return /[a-z0-9]{20}\.supabase\.co/.test(candidate) || candidate.includes('erp-api.the-breakery.com');
-    })));
+  // Examiner les autorités entières, sans confondre les liens externes de l'UI
+  // avec une configuration Supabase. Ne jamais journaliser les URL rejetées.
+  const origins = new Set();
+  for (const script of scripts) {
+    const text = script.replaceAll('\\/', '/');
+    for (const match of text.matchAll(/(?:https?:)?\/\/[^\s/'"`?#,;()<>\\]+/gi)) {
+      const origin = match[0];
+      const prefix = text.slice(Math.max(0, match.index - 80), match.index);
+      // Les bundles incluent des constantes de routage, du bridge et de bibliothèques.
+      const literal = /^https?:\/\/[\w.-]+(?::\d+)?$/i.test(origin) && /['"`]$/.test(prefix) && /^\/?['"`]/.test(text.slice(match.index + origin.length));
+      const libraryConstant = /^(?:https?:\/\/localhost(?::3001)?|http:\/\/localhost:9999|https:\/\/(?:local\.invalid|sheetjs\.com)|http:\/\/macVmlSchemaUri)$/.test(origin);
+      if ((literal && !libraryConstant) || /\.supabase\.co\b|erp-api[.\w-]*|shop-validation\.invalid/i.test(origin)
+          || /\b(?:VITE_SUPABASE_URL|supabaseUrl|backendUrl|createClient)\b["']?\s*[:=(]\s*['"`]$/i.test(prefix))
+        origins.add(origin);
+    }
+  }
   if (origins.size !== 1 || !origins.has(expected)) throw new Error('Backend bundle target mismatch');
+}
+
+// Une URL dans index.html ne suffit pas à établir la cible du code exécuté.
+export function verifyCompiledBackend(paths, read, expected) {
+  const scripts = paths.filter(path => /\.[cm]?js$/i.test(path)).map(read);
+  const pages = paths.filter(path => /\.html$/i.test(path)).map(read);
+  if (!scripts.some(text => ['"', "'", '`'].some(quote => text.includes(quote + expected + quote))))
+    throw new Error('Missing explicit backend target in JavaScript');
+  verifyBackendTargets([...scripts, ...pages], expected);
+}
+
+export function packageBackendUrl(manifest) {
+  if (manifest.installable === false) {
+    if (manifest.projectRef !== PRODUCTION_REF || manifest.backendUrl !== VALIDATION_URL ||
+        !Array.isArray(manifest.proofs) || manifest.proofs.length !== 0)
+      throw new Error('Invalid validation target; validation packages cannot be installed');
+    return VALIDATION_URL;
+  }
+  return productionBackendUrl(manifest.projectRef, manifest.backendUrl);
 }
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export function regularPath(root, name) {
@@ -49,7 +78,7 @@ export function files(root, prefix = '') {
   }
   return result.sort();
 }
-export function verifyShop(root, expectedSha) {
+function readShop(root, expectedSha, historical) {
   const manifest = JSON.parse(readFileSync(regularPath(root, 'release.json'), 'utf8'));
   if (manifest.version !== 1 || typeof manifest.installable !== 'boolean' || manifest.projectRef !== PRODUCTION_REF || !/^[a-f0-9]{40}$/.test(manifest.sha)
     || (expectedSha && manifest.sha !== expectedSha) || manifest.platform !== 'win32-x64'
@@ -67,17 +96,33 @@ export function verifyShop(root, expectedSha) {
   const bridge = JSON.parse(readFileSync(regularPath(root, 'payload/apps/print-bridge/package.json'), 'utf8'));
   if (bridge.type !== 'module') throw new Error('Bridge ESM package required');
   regularPath(root, 'payload/apps/pos/dist/index.html');
-  const expectedBackend = productionBackendUrl(manifest.projectRef, manifest.backendUrl);
-  const scripts = actual.filter((p) => p.startsWith('payload/apps/pos/dist/') && /\.(js|html)$/.test(p))
-    .map((path) => readFileSync(regularPath(root, path), 'utf8'));
-  verifyBackendTargets(scripts, expectedBackend);
+  const legacy = `https://${PRODUCTION_REF}.supabase.co`;
+  if (historical && Object.hasOwn(manifest, 'backendUrl') && manifest.backendUrl !== legacy)
+    throw new Error('Historical Cloud target required');
+  const expectedBackend = historical ? legacy : packageBackendUrl(manifest);
+  verifyCompiledBackend(actual.filter(path => path.startsWith('payload/apps/pos/dist/')),
+    path => readFileSync(regularPath(root, path), 'utf8'), expectedBackend);
+  if (historical) return { sha: manifest.sha, installable: false, historical: true, backendUrl: legacy };
   return manifest;
 }
+export function verifyShop(root, expectedSha) {
+  return readShop(root, expectedSha, false);
+}
+// Lecture seule des anciens paquets Cloud. Aucun mode de l'installateur ne l'appelle.
+export function inspectHistoricalShop(root, expectedSha) {
+  if (!/^[a-f0-9]{40}$/.test(expectedSha ?? '')) throw new Error('Historical SHA required');
+  return readShop(root, expectedSha, true);
+}
 export function requireInstallable(manifest) {
-  if (!manifest.installable || !Array.isArray(manifest.proofs)
-    || !['ci.yml', 'pgtap-pr.yml'].every((name) => manifest.proofs.some((p) => p.workflow === name
-      && p.sha === manifest.sha && Number.isSafeInteger(p.runId) && p.runId > 0
-      && Number.isSafeInteger(p.runAttempt) && p.runAttempt > 0))) throw new Error('Verified production release proofs required; validation packages cannot be installed');
+  if (manifest.installable !== true) throw new Error('Validation packages cannot be installed');
+  productionBackendUrl(manifest.projectRef, manifest.backendUrl);
+  requireReleaseProofs(manifest.sha, manifest.proofs);
+}
+export function requireReleaseProofs(sha, proofs) {
+  if (!/^[a-f0-9]{40}$/.test(sha ?? '') || !Array.isArray(proofs)
+    || !['ci.yml', 'pgtap-pr.yml'].every((name) => proofs.some((p) => p.workflow === name
+      && p.sha === sha && Number.isSafeInteger(p.runId) && p.runId > 0
+      && Number.isSafeInteger(p.runAttempt) && p.runAttempt > 0))) throw new Error('Verified production release proofs required');
 }
 export async function verifyServed(root, origin) {
   const manifest = verifyShop(root);
@@ -111,6 +156,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     else if (process.argv[2] === '--served' && process.argv[3]) await verifyServed(root, process.argv[3]);
     else if (process.argv[2] === '--installed' && process.argv[3]) verifyInstalled(root, process.argv[3]);
     else if (process.argv.length > 2) throw new Error('Invalid verification arguments');
-    console.log(JSON.stringify({ verified: true, sha: manifest.sha, projectRef: manifest.projectRef }));
+    console.log(JSON.stringify({ verified: true, sha: manifest.sha, projectRef: manifest.projectRef, backendUrl: manifest.backendUrl }));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
