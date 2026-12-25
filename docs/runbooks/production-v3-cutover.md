@@ -124,10 +124,11 @@ Aucune commande de ce document ne vaut autorisation de déploiement.
 
 Le BO reste sur Vercel ; le POS, KDS et customer display restent locaux
 via [print-bridge](../../apps/print-bridge/README.md).
-Mamat a confirmé que la V3 actuelle ne contient que des données de test.
-Cela n'autorise pas leur suppression et ne fixe pas la cible production.
-
-La cible V3 production confirmée est `yjhhhmjgsmyzyymvixot`. Ne jamais utiliser
+Depuis le 21 décembre, traiter la production comme une base réelle sur VPS.
+La lignée `yjhhhmjgsmyzyymvixot` désigne aussi l’ancien Cloud, conservé
+pour une reprise décidée et réconciliée. La seule origine de production
+est `https://erp-api.the-breakery.com` ([ADR-078](../adr/078-cibles-erp-vps.md)).
+Ne jamais utiliser
 le projet dev `ikcyvlovptebroadgtvd` ou la V2 `abjabuniwkqpfsenxljp`
 comme cible implicite. Ne pas rejouer globalement les migrations, renuméroter
 l'historique ou réparer le bookkeeping cloud. Le staging conserve son arrêt.
@@ -159,7 +160,8 @@ l'historique ou réparer le bookkeeping cloud. Le staging conserve son arrêt.
 | Type GitHub | Nom |
 |---|---|
 | Variable | `RELEASE_ENABLED` |
-| Variable | `SUPABASE_PROJECT_REF_PRODUCTION` |
+| Variable | `SUPABASE_PROJECT_REF_PRODUCTION` (lignée V3) |
+| Variable | `SUPABASE_BACKEND_URL_PRODUCTION` (origine VPS exacte, sans barre finale) |
 | Variable | `VERCEL_ORG_ID` |
 | Variable | `VERCEL_PROJECT_ID_BACKOFFICE` |
 | Variable | `VERCEL_CLI_VERSION` : version exacte validée, sans plage |
@@ -192,6 +194,9 @@ complet ; cette dispense ne s'applique jamais au lancement manuel du candidat.
 Erreur de classification, annulation, preuve absente ou job applicable ignoré
 bloquent. L'identité Dependabot ne dispense pas une modification DB.
 
+Après `vercel pull`, vérifier que `VITE_SUPABASE_URL` dans
+`.vercel/.env.production.local` correspond à la variable obligatoire. Une
+valeur absente, Cloud, DEV ou différente arrête la procédure avant compilation.
 Le workflow construit avec la configuration Vercel Production et vérifie
 la cible Supabase du bundle BO. Il recontrôle les preuves juste avant publication.
 Il ne promeut pas un bundle Preview compilé contre dev.
@@ -200,8 +205,8 @@ qui doit désactiver son circuit de publication automatique.
 
 ## Identité des bundles
 
-Depuis un checkout propre au SHA déclaré, définir `RELEASE_SHA` et
-`SUPABASE_PROJECT_REF_PRODUCTION`, puis utiliser :
+Depuis un checkout propre au SHA déclaré, définir `RELEASE_SHA`,
+`SUPABASE_PROJECT_REF_PRODUCTION` et `SUPABASE_BACKEND_URL_PRODUCTION`, puis utiliser :
 
 - `node scripts/release/manifest.mjs backoffice --with-proof` pour le workflow BO ;
 - `node scripts/release/manifest.mjs pos` pour un bundle POS déjà construit ;
@@ -229,8 +234,14 @@ pas une revue de sécurité ; elle ne garantit pas la détection de tout secret 
 Le manifeste décrit les fichiers trouvés, pas leur provenance de compilation
 à lui seul : construire depuis le checkout déclaré reste obligatoire.
 Il ne prouve ni installation sur un poste, ni compatibilité DB, ni déploiement EF.
-Pour POS/bridge, la cible est déclarative et doit être vérifiée dans la configuration
-livrée. Conserver l'artefact hors des terminaux ; ne jamais joindre de fichier `.env`.
+Les assets BO et POS doivent correspondre à `backendUrl`. Pour le bridge, vérifier aussi
+`HUB_CLOUD_URL` dans la configuration effective. Conserver l'artefact hors des terminaux ; ne jamais joindre de fichier `.env`.
+
+Pour examiner une archive Cloud lors d’une reprise explicitement autorisée,
+utiliser `inspectHistoricalManifest(racine, manifeste, shaComplet)` de
+`scripts/release/manifest.mjs`. La lecture vérifie les empreintes et, pour le
+BO et le POS, la cible compilée historique. Le constat reste non installable.
+Le contrôle normal `--verify` exige la cible VPS et le SHA de la livraison.
 
 ## Dossier de bascule à renseigner avant approbation
 

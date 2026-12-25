@@ -48,6 +48,8 @@ jobs:
     steps:
       - name: Require dispatch from master and explicit confirmation
         run: |
+          test "$RELEASE_SHA" = "$GITHUB_SHA"
+          test "$SUPABASE_BACKEND_URL_PRODUCTION" = 'https://erp-api.the-breakery.com'
           test "$GITHUB_REF" = refs/heads/master
           test "$RELEASE_APPROVED" = true
           test "$RELEASE_ENABLED" = true
@@ -79,6 +81,7 @@ jobs:
       - name: Build with production configuration
         run: |
           vercel pull --yes --environment=production
+          node scripts/release/deploy-backoffice.mjs --check-target
           vercel build --prod
           node scripts/release/verify-build.mjs
 

@@ -10,6 +10,11 @@ Périmètre : supabase/functions et les appels EF du POS/BO, notamment paiement,
 
 Appliquer CLAUDE.md. Suivre l’appel client, le helper partagé et la RPC concernée ; vérifier l’EF déployée avant d’affirmer son comportement live. Ne pas charger un inventaire complet pour un handler isolé.
 
+Vérifier l'origine des appels et la version réellement servie. La production
+ERP utilise `https://erp-api.the-breakery.com/functions/v1/` sur VPS. Le DEV
+et la CI restent sur Cloud V3 `ikcyvlovptebroadgtvd`. Le déploiement sur
+l'ancien projet Cloud ne met pas à jour le VPS. Voir ADR-078.
+
 ## The rules you must not break
 
 1. **PIN / secrets in an HTTP header, never in the JSON body.** Any EF consuming a manager PIN or validation secret reads it from a dedicated header (`x-manager-pin`, `x-current-pin`, `x-new-pin`). Bodies get logged (PostgREST, pgaudit, proxies, function logs); headers rarely are. **Hard cutover**: drop the body field in the SAME commit as the header read — no dual-mode. Reference: `refund-order` (S25), `void-order`/`cancel-item` (S34), `auth-change-pin` (S59, EF v8).

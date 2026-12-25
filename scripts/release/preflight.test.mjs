@@ -1,3 +1,5 @@
+import { clientFixture } from './backend-fixture.mjs';
+import { PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL } from './verify-shop.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -8,7 +10,7 @@ import { verifyBuild } from './verify-build.mjs';
 
 const sha = 'a'.repeat(40);
 const head = 'b'.repeat(40);
-const projectRef = 'c'.repeat(20);
+const projectRef = PRODUCTION_REF, backendUrl = SELF_HOSTED_PRODUCTION_URL;
 const rules = [{ type: 'deletion' }, { type: 'non_fast_forward' },
   { type: 'pull_request', parameters: { required_review_thread_resolution: true, dismiss_stale_reviews_on_push: true } },
   { type: 'required_status_checks', parameters: {
@@ -86,24 +88,24 @@ test('release : pgTAP du SHA candidat même après une PR frontend, sans mutatio
     if (path.startsWith('actions/runs/2/jobs')) return { jobs: dbJobs };
     throw new Error(`Unexpected GET ${path}`);
   };
-  await assert.rejects(() => checkRelease({ sha, projectRef, get }), /Preuve absente/);
+  await assert.rejects(() => checkRelease({ sha, projectRef, backendUrl, get }), /Preuve absente/);
   dbRun = { ...run, id: 2, event: 'workflow_dispatch', head_sha: head };
-  await assert.rejects(() => checkRelease({ sha, projectRef, get }), /Preuve absente/);
+  await assert.rejects(() => checkRelease({ sha, projectRef, backendUrl, get }), /Preuve absente/);
   dbRun.head_sha = sha;
-  assert.equal((await checkRelease({ sha, projectRef, get })).proofs.length, 2);
+  assert.equal((await checkRelease({ sha, projectRef, backendUrl, get })).proofs.length, 2);
   branchSha = head;
-  await assert.rejects(() => checkRelease({ sha, projectRef, get }), /tête actuelle/);
+  await assert.rejects(() => checkRelease({ sha, projectRef, backendUrl, get }), /tête actuelle/);
   branchSha = sha;
   const completeDbJobs = dbJobs;
   dbJobs = dbJobs.filter((job) => job.name !== 'db-gate');
-  await assert.rejects(() => checkRelease({ sha, projectRef, get }), /db-gate/);
+  await assert.rejects(() => checkRelease({ sha, projectRef, backendUrl, get }), /db-gate/);
   dbJobs = completeDbJobs.map((job) => ({ ...job, conclusion: job.name === 'db-gate' ? 'skipped' : 'success' }));
-  await assert.rejects(() => checkRelease({ sha, projectRef, get }), /db-gate/);
+  await assert.rejects(() => checkRelease({ sha, projectRef, backendUrl, get }), /db-gate/);
   dbJobs = completeDbJobs;
   dbRun.conclusion = 'failure';
-  await assert.rejects(() => checkRelease({ sha, projectRef, get }), /échoué/);
+  await assert.rejects(() => checkRelease({ sha, projectRef, backendUrl, get }), /échoué/);
   assert.ok(visited.every((path) => !path.includes('dispatches')));
-  await assert.rejects(() => checkRelease({ sha: 'bad', projectRef, get }), /SHA/);
+  await assert.rejects(() => checkRelease({ sha: 'bad', projectRef, backendUrl, get }), /SHA/);
 });
 test('release : toutes les pages des branches Production sont lues et une branche cachée bloque', async () => {
   const visited = [];
@@ -116,9 +118,9 @@ test('release : toutes les pages des branches Production sont lues et une branch
       ? [{ name: 'dev', type: 'branch' }] : Array.from({ length: 100 }, () => branches[0]) };
     assert.fail('must stop before CI inspection');
   };
-  await assert.rejects(checkRelease({ sha, projectRef, get }), /master uniquement/);
+  await assert.rejects(checkRelease({ sha, projectRef, backendUrl, get }), /master uniquement/);
   assert.ok(visited.some((path) => path.includes('deployment-branch-policies') && path.includes('page=2')));
-  await assert.rejects(checkRelease({ sha, projectRef, get: async (path) => {
+  await assert.rejects(checkRelease({ sha, projectRef, backendUrl, get: async (path) => {
     if (path.includes('deployment-branch-policies')) throw new Error('HTTP 403');
     return get(path);
   } }), /HTTP 403/);
@@ -126,17 +128,26 @@ test('release : toutes les pages des branches Production sont lues et une branch
 test('bundle : refuser dev, mauvaise cible et sortie ne provenant pas du BO', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'breakery-release-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const client = clientFixture('backoffice', 'app.js');
   mkdirSync(join(root, 'apps/backoffice/dist'), { recursive: true });
   mkdirSync(join(root, '.vercel/output/static'), { recursive: true });
-  writeFileSync(join(root, 'apps/backoffice/dist/index.html'), '<html>BO</html>');
-  writeFileSync(join(root, '.vercel/output/static/index.html'), '<html>BO</html>');
+  writeFileSync(join(root, 'apps/backoffice/dist/index.html'), client.index);
+  writeFileSync(join(root, '.vercel/output/static/index.html'), client.index);
   const bundle = join(root, '.vercel/output/static/app.js');
-  writeFileSync(bundle, `const url="https://${projectRef}.supabase.co"`);
-  writeFileSync(join(root, 'apps/backoffice/dist/app.js'), `const url="https://${projectRef}.supabase.co"`);
-  assert.equal(verifyBuild(root, projectRef).verified, true);
+  writeFileSync(bundle, client.js);
+  writeFileSync(join(root, 'apps/backoffice/dist/app.js'), client.js);
+  assert.equal(verifyBuild(root, projectRef, backendUrl).verified, true);
   writeFileSync(bundle, 'const url="https://ikcyvlovptebroadgtvd.supabase.co"');
   writeFileSync(join(root, 'apps/backoffice/dist/app.js'), 'const url="https://ikcyvlovptebroadgtvd.supabase.co"');
-  assert.throws(() => verifyBuild(root, projectRef), /bundle/);
+  assert.throws(() => verifyBuild(root, projectRef, backendUrl), /bundle/);
   writeFileSync(join(root, '.vercel/output/static/index.html'), '<html>POS</html>');
-  assert.throws(() => verifyBuild(root, projectRef), /BO/);
+  assert.throws(() => verifyBuild(root, projectRef, backendUrl), /BO/);
+});
+
+test('aucune lecture GitHub si origine absente, étrangère ou historique', async () => {
+  let calls = 0;
+  for (const target of [undefined, '', ' ', 'https://unknown.invalid', `https://${projectRef}.supabase.co`]) {
+    await assert.rejects(checkRelease({ sha, projectRef, backendUrl: target, get: () => { calls++; } }), /target/);
+  }
+  assert.equal(calls, 0);
 });

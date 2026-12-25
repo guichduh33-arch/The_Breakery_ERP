@@ -1,3 +1,4 @@
+import { SELF_HOSTED_PRODUCTION_URL } from './verify-shop.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BANK_FILES, BANK_RELEASE, inspectBankSource, inspectIntegratedRelease } from './selective-bank.mjs';
@@ -31,7 +32,7 @@ test('sélectif : fichier supplémentaire, manquant, doublon ou contrat différe
   assert.throws(() => inspectBankSource({ controllerSha: '--help', git: fixture() }), /SHA/);
 });
 test('sélectif : une identité de source ne dispense pas du gate complet master', async () => {
-  await assert.rejects(inspectIntegratedRelease({ controllerSha, git: fixture(),
+  await assert.rejects(inspectIntegratedRelease({ controllerSha, git: fixture(), backendUrl: SELF_HOSTED_PRODUCTION_URL,
     get: async () => ({ commit: { sha: BANK_RELEASE.candidate } }),
   }), /tête actuelle/);
 });

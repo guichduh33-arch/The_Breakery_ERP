@@ -32,7 +32,7 @@ vs table ordering**, **duplicate Bar+Line on one dataKey**.
 ## Known baseline (don't flag as new)
 
 - Env-gated live tests (`generate-pdf`, Vitest live RPC) **fail without `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`** exported — that's the known baseline, not a report bug.
-- DB is cloud-only (Docker retired). Verify RPC/view existence by reading migrations or MCP `execute_sql`, never `supabase db reset`.
+- Vérifier les RPC sur DEV Cloud V3 `ikcyvlovptebroadgtvd` via MCP autorisé. Distinguer les faits DEV des preuves de production VPS (`https://erp-api.the-breakery.com`). Le Cloud historique ne représente plus la production. Jamais de `supabase db reset`.
 - **Les commentaires et en-têtes de fichier en français sont la RÈGLE**, pas une dette : ne jamais les compter comme `FRENCH_IN_UI`.
 - **Deux conventions de nommage des bornes de date** (`p_date_start`/`p_date_end` et `p_start_date`/`p_end_date`) coexistent volontairement dans les signatures existantes. Ce n'est pas un finding en soi — seul un hook qui passe la MAUVAISE des deux en est un.
 - **Le hub montre les tuiles de rapports que l'utilisateur ne peut pas ouvrir** — décision assumée, la `PermissionGate` refuse à l'entrée de la route.

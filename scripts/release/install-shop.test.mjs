@@ -1,3 +1,4 @@
+import { clientFixture, invalidEntries } from './backend-fixture.mjs';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { files, hash, PRODUCTION_REF } from './verify-shop.mjs';
+import { files, hash, PRODUCTION_REF, SELF_HOSTED_PRODUCTION_URL, verifyShop } from './verify-shop.mjs';
 import { layout, literal, MODES, readConfig, readDigestFile, readZipEntry, restoreLauncher, rewriteLauncher,
   stage, switchLauncher, verify, verifyRestored } from './install-shop.mjs';
 
@@ -39,13 +40,18 @@ function zip(entries) {
 }
 
 // Paquet installable minimal ; le faux bridge affiche ce que le lanceur lui transmet.
-function makePackage(root, { installable = true } = {}) {
-  const content = { 'payload/apps/pos/dist/index.html': '<script src="assets/main.js"></script>',
-    'payload/apps/pos/dist/assets/main.js': `const url='https://${PRODUCTION_REF}.supabase.co';`,
+function makePackage(root, { installable = true, override } = {}) {
+  const client = clientFixture();
+  const content = { 'payload/apps/pos/dist/index.html': client.index,
+    'payload/apps/pos/dist/assets/main.js': client.js,
     'payload/apps/print-bridge/dist/server.js': 'console.log(JSON.stringify({ entry: import.meta.url, pos: process.env.POS_DIST_DIR, hub: process.env.HUB_BUFFER_FILE }));',
     'payload/apps/print-bridge/package.json': '{"type":"module"}', 'verify-shop.mjs': 'export {};', 'install-shop.ps1': '# installer' };
+  if (override) {
+    content['payload/apps/pos/dist/assets/main.js'] = override;
+    content['payload/apps/pos/dist/assets/stale.js'] = client.js;
+  }
   for (const [path, text] of Object.entries(content)) put(join(root, path), text);
-  const manifest = { version: 1, installable, sha: SHA, projectRef: PRODUCTION_REF, platform: 'win32-x64',
+  const manifest = { version: 1, installable, backendUrl: SELF_HOSTED_PRODUCTION_URL, sha: SHA, projectRef: PRODUCTION_REF, platform: 'win32-x64',
     proofs: ['ci.yml', 'pgtap-pr.yml'].map((workflow) => ({ workflow, sha: SHA, runId: 1, runAttempt: 1 })),
     files: files(root).map((path) => { const bytes = readFileSync(join(root, path)); return { path, bytes: bytes.length, sha256: hash(bytes) }; }) };
   writeFileSync(join(root, 'release.json'), JSON.stringify(manifest, null, 2));
@@ -62,9 +68,9 @@ process.env.POS_DIST_DIR = ${JSON.stringify(c.oldPosDist)};
 import(pathToFileURL(${JSON.stringify(c.oldBridgeEntry)}).href).catch((error) => { console.error(error); process.exit(1); });
 `;
 
-function makeShop({ installable = true } = {}) {
+function makeShop({ installable = true, override } = {}) {
   const shop = temp('shop-pc-'), packageRoot = join(shop, 'update', 'package');
-  const manifest = makePackage(packageRoot, { installable });
+  const manifest = makePackage(packageRoot, { installable, override });
   const releasesDir = join(shop, 'releases'), previousRelease = join(releasesDir, OLD_SHA);
   const c = { version: 2, sha: SHA, taskName: 'Breakery Test', taskPath: '\\', taskUser: 'Cashier',
     nodePath: join(shop, 'node', 'node.exe'), launcherPath: join(releasesDir, 'bootstrap-20261029', 'runtime', 'start.cjs'),
@@ -159,7 +165,7 @@ test('stages, switches and verifies a release on every origin without touching t
   assert.deepEqual(report.previousHealth, Object.fromEntries(c.origins.map((o) => [o, OLD_SHA])));
   assert.ok(readFileSync(c.launcherPath).equals(original), 'staging never touches the running launcher');
   assert.ok(readFileSync(l.backup).equals(original));
-  switchLauncher(c);
+  switchLauncher(c, packageRoot);
   const started = runLauncher(c.launcherPath);
   assert.equal(fileURLToPath(started.entry), l.next.bridgeEntry);
   assert.equal(started.pos, l.next.posDist);
@@ -183,7 +189,7 @@ test('stages, switches and verifies a release on every origin without touching t
 test('restores the previous launcher automatically and proves the previous release is served again', async () => {
   const { c, packageRoot, serveNew, serveOld } = makeShop();
   const original = readFileSync(c.launcherPath);
-  await stage(c, packageRoot); switchLauncher(c);
+  await stage(c, packageRoot); switchLauncher(c, packageRoot);
   serveNew(c.origins[0]);
   await assert.rejects(verify(c, packageRoot));
   await assert.rejects(verifyRestored(c), /rolled-back/);
@@ -201,7 +207,7 @@ test('restores the previous launcher automatically and proves the previous relea
   serveOld(c.origins[0]);
   await verifyRestored(c);
   assert.equal(JSON.parse(readFileSync(layout(c).report, 'utf8')).state, 'rolled-back');
-  assert.throws(() => switchLauncher(c), /expected staged/);
+  assert.throws(() => switchLauncher(c, packageRoot), /expected staged/);
 });
 
 test('restores a launcher renamed by a switch whose report write failed', async () => {
@@ -218,7 +224,7 @@ test('restore before the switch keeps the untouched launcher and refuses a forei
   const original = readFileSync(c.launcherPath);
   await stage(c, packageRoot);
   writeFileSync(c.launcherPath, 'edited by hand');
-  assert.throws(() => switchLauncher(c), /drift/);
+  assert.throws(() => switchLauncher(c, packageRoot), /drift/);
   assert.throws(() => restoreLauncher(c), /Unexpected launcher/);
   writeFileSync(c.launcherPath, original);
   restoreLauncher(c);
@@ -266,4 +272,34 @@ test('installer drives only helper modes that exist and never extracts with Expa
   assert.ok(readFileSync(join(here, 'package-shop.mjs'), 'utf8').includes("'install-shop.mjs'"), 'the helper travels in the package');
   const example = JSON.parse(readFileSync(join(here, 'shop-update.example.json'), 'utf8'));
   assert.equal(example.version, 2);
+});
+
+test('un manifeste retiré ou redirigé après préparation bloque la bascule', async () => {
+  for (const backendUrl of [undefined, 'https://unknown.invalid']) {
+    const { c, packageRoot } = makeShop();
+    const before = readFileSync(c.launcherPath);
+    await stage(c, packageRoot);
+    const path = join(packageRoot, 'release.json');
+    const manifest = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify({ ...manifest, backendUrl }));
+    assert.throws(() => switchLauncher(c, packageRoot), /target/);
+    assert.deepEqual(readFileSync(c.launcherPath), before);
+  }
+});
+
+test('la cible du heartbeat externe ne peut pas contredire le POS', async () => {
+  const { c, packageRoot } = makeShop();
+  put(c.externalConfigPath, JSON.stringify({ env: { HUB_CLOUD_URL: 'https://unknown.invalid/functions/v1/lan-heartbeat-batch' } }));
+  c.externalConfigSha256 = hash(readFileSync(c.externalConfigPath));
+  await assert.rejects(stage(c, packageRoot), /Hub backend/);
+  assert.equal(existsSync(layout(c).destination), false);
+});
+
+test('un ancien chunk VPS ne peut valider le paquet ni préparer une installation', async () => {
+  for (const override of invalidEntries) {
+    const { c, packageRoot } = makeShop({ override });
+    assert.throws(() => verifyShop(packageRoot), /target/);
+    await assert.rejects(stage(c, packageRoot), /target/);
+    assert.equal(existsSync(layout(c).destination), false);
+  }
 });

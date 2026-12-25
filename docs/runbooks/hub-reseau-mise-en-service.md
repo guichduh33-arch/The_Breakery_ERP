@@ -26,10 +26,10 @@ anonyme.
 
 | Élément | Où le trouver | Contrôle |
 |---|---|---|
-| Cible Supabase | [état des environnements](etat-environnements.md) : production V3 `yjhhhmjgsmyzyymvixot` | La référence lue dans le bundle POS à installer est la même |
+| Cible Supabase | [État des environnements](etat-environnements.md), API `https://erp-api.the-breakery.com` | Comparer `backendUrl`, le POS servi et l’origine de `HUB_CLOUD_URL` |
 | Nom servi aux terminaux | Le nom DNS du certificat (relevé en production : `pos.the-breakery.com`) | Le nom résout vers l'adresse LAN du PC sur chaque terminal |
 | Certificat et clé PEM | Hors Git, jamais dans une release | Le certificat couvre le nom ci-dessus et n'est pas expiré |
-| Secret du heartbeat | Le secret `LAN_HEARTBEAT_SECRET` de l'Edge Function `lan-heartbeat-batch` de la cible | Il existe côté cloud ; il ne transite ni par Git ni par un chat |
+| Secret du heartbeat | Le secret `LAN_HEARTBEAT_SECRET` de l'Edge Function `lan-heartbeat-batch` de la cible | Il existe côté VPS ; il ne transite ni par Git ni par un chat |
 | Node 22 | Le runtime ciblé par la construction du pont | `node --version` sur le PC |
 | Paquet de release | L'artefact du workflow `package-shop-release.yml` (voir [shop-install](shop-install.md)) | Empreinte de l'archive égale à son `.sha256` |
 | Compte de service Windows | Un compte local dédié, sans droits d'administration | Il peut lire la release et écrire le registre et le buffer |
@@ -47,7 +47,7 @@ Créer, hors de tout répertoire de release, des emplacements stables :
 | Contenu | Variable | Exemple de forme |
 |---|---|---|
 | Release extraite | — | `C:\BreakeryV3\releases\<sha>` |
-| Configuration externe | — | `C:\BreakeryV3\config\bridge.env` |
+| Configuration externe du lanceur | `externalConfigPath` | `C:\BreakeryV3\config\config.json` |
 | Certificat, clé | `HUB_TLS_CERT`, `HUB_TLS_KEY` | `C:\BreakeryV3\security\…` |
 | Registre des appareils | `HUB_REGISTRY_FILE` | `C:\BreakeryV3\data\hub-registry.json` |
 | Ring-buffer du bus | `HUB_BUFFER_FILE` | `C:\BreakeryV3\data\hub-buffer.jsonl` |
@@ -85,7 +85,7 @@ servie par le pont lui-même appelle sa propre origine, que le pont admet
 d'office.
 
 Pour la synchronisation des autorisations, poser `HUB_CLOUD_URL` à l'URL HTTPS
-de `lan-heartbeat-batch` sur la cible vérifiée, et `HUB_CLOUD_SECRET` au secret
+`https://erp-api.the-breakery.com/functions/v1/lan-heartbeat-batch` en production, et `HUB_CLOUD_SECRET` au secret
 du heartbeat. Sans elles, le hub démarre mais ne reçoit jamais de registre :
 aucun appareil ne peut s'y authentifier. Le registre reçu est lié à cette URL ;
 changer d'URL invalide le registre gardé en cache jusqu'à la synchronisation
@@ -93,7 +93,13 @@ suivante.
 
 ## 4. Lancer et rendre le démarrage durable
 
-Forme minimale, chemins à adapter :
+Pour les mises à jour, `externalConfigPath` désigne le JSON lu par
+`start.cjs`. Son objet `env` contient les variables du pont. L’installateur
+vérifie l’empreinte du JSON et contrôle `env.HUB_CLOUD_URL` si présent.
+Un fichier `bridge.env` au format Node est incompatible avec ce champ.
+
+Exemple réservé au lancement manuel isolé avec un fichier Node distinct.
+La même distinction vaut pour la commande de blocage ci-dessous.
 
 ```powershell
 node --env-file=C:\BreakeryV3\config\bridge.env C:\BreakeryV3\releases\<sha>\apps\print-bridge\dist\server.js

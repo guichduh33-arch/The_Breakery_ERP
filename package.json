@@ -30,9 +30,9 @@
     "test:e2e:ui": "playwright test --ui",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
-    "db:start": "echo \"Docker retiré 2026-05-14 — DB = Supabase cloud V3 (cf CLAUDE.md §DB workflow)\" && exit 1",
-    "db:stop": "echo \"Docker retiré 2026-05-14 — DB = Supabase cloud V3 (cf CLAUDE.md §DB workflow)\" && exit 1",
-    "db:reset": "echo \"Docker retiré 2026-05-14 — DB = Supabase cloud V3 (cf CLAUDE.md §DB workflow)\" && exit 1",
+    "db:start": "echo \"Docker retiré 2026-05-14 — DEV Cloud V3, PROD VPS (voir AGENTS.md)\" && exit 1",
+    "db:stop": "echo \"Docker retiré 2026-05-14 — DEV Cloud V3, PROD VPS (voir AGENTS.md)\" && exit 1",
+    "db:reset": "echo \"Docker retiré 2026-05-14 — DEV Cloud V3, PROD VPS (voir AGENTS.md)\" && exit 1",
     "db:types": "supabase gen types typescript --db-url \"$SUPABASE_DB_URL\" --schema public > packages/supabase/src/types.generated.ts"
   },
   "devDependencies": {

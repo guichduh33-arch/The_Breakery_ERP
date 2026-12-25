@@ -1,7 +1,7 @@
 ---
 name: db-migrations
 description: >-
-  Migrations/RPC Breakery : versionnement, corps live, numérotation, droits PUBLIC/anon, types et pgTAP sur Supabase cloud V3. Avant tout changement de schéma ou de signature ; invariants métier dans le skill du domaine.
+  Migrations/RPC Breakery : versionnement, corps live, numérotation, droits PUBLIC/anon, types et pgTAP sur DEV Cloud V3, contrôle distinct du VPS de production. Avant tout changement de schéma ou de signature ; invariants métier dans le skill du domaine.
 ---
 
 Périmètre : supabase/migrations et packages/supabase/src/types.generated.ts, avant toute écriture SQL de schéma ou de RPC. Le choix de ce skill vient de la tâche ; les chemins sont des repères de lecture, pas un hook automatique. Associer [security-auth](../security-auth/SKILL.md) pour le sens des droits et le skill métier concerné pour les invariants.
@@ -12,7 +12,7 @@ Appliquer AGENTS.md et les invariants du domaine concerné. Vérifier le schéma
 
 ## The 8 rules you must not break
 
-1. **Cloud V3 only — Docker is retired.** Apply/query/regen via MCP against `ikcyvlovptebroadgtvd`:
+1. **DEV et CI sur Cloud V3.** Vérifier le projet `ikcyvlovptebroadgtvd` et réserver le créneau. Le DEV VPS reste arrêté. La production auto-hébergée (`https://erp-api.the-breakery.com`) exige une identification SQL indépendante et un mandat de production. Ne jamais déduire une cible du `projectRef` historique. Sur DEV Cloud uniquement via MCP :
    - `apply_migration` du connecteur Supabase disponible (name snake_case, body = SQL)
    - `execute_sql` (pgTAP inside a `BEGIN … ROLLBACK` envelope)
    - `generate_typescript_types`

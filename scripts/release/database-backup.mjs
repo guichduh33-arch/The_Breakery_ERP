@@ -1,3 +1,5 @@
+// Historique Cloud uniquement : les hôtes direct/pooler ci-dessous ne sauvegardent
+// pas la production VPS. Voir docs/runbooks/sauvegardes-et-reprise.md.
 // Export logique en lecture seule. Aucun restore, installation ou transfert cloud.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';

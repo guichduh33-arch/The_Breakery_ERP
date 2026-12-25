@@ -6,6 +6,24 @@ est validé par Mamat le 9 octobre 2026 ; les sections hors complément conserve
 les limites du relevé initial et ne sont pas réécrites en état actuel.
 Le complément du 29 octobre décrit séparément la mise en service observée.
 
+## Relevé consolidé du 25 décembre 2026 (WITA)
+
+- ERP en production depuis la [bascule du 21 décembre](vps-cutover-20261221.md)
+  sur Supabase auto-hébergé, API `https://erp-api.the-breakery.com`.
+  BO Vercel observé au SHA court `4276d87`, bundle ciblant le VPS.
+  Rekana observé au SHA court `9c1ea85`, publication indépendante.
+- Paquet Windows du 24 décembre, [run 51608348491](https://github.com/guichduh33-arch/The_Breakery_ERP/actions/runs/51608348491),
+  SHA court `4276d87`. Contrôle hors ligne rapporté : empreintes vérifiées,
+  `backendUrl` VPS explicite et bundle concordant. Ce constat ne prouve pas
+  l’installation ni la version ouverte sur un terminal.
+- DEV et CI sur Cloud `the-breakery-v3-dev` (`ikcyvlovptebroadgtvd`).
+  DEV VPS installé et testé le 21 décembre, pile complète arrêtée au relevé.
+  La copie de sauvegarde DEV PostgreSQL et fichiers reste active.
+  Aucune redirection CI ni suppression Cloud avant qualification distincte.
+- L’ancien Cloud PROD reste conservé. Les références Cloud des observations
+  antérieures à la bascule sont historiques. Voir [ADR-078](../adr/078-cibles-erp-vps.md)
+  et [conditions de reprise](sauvegardes-et-reprise.md).
+
 ## Usage et sources
 
 Ce document est le point d'entrée des observations opérationnelles. Une date

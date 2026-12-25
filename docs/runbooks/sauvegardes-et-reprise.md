@@ -1,5 +1,28 @@
 # Sauvegardes et reprise
 
+## Production VPS depuis le 21 décembre 2026
+
+Suivre le [relevé de bascule](vps-cutover-20261221.md) et [l’état daté](etat-environnements.md).
+Le minuteur VPS et la sauvegarde chiffrée initiale ont été observés le 21.
+Avant reprise, vérifier sur la cible autorisée la dernière exécution réussie,
+le périmètre PostgreSQL et fichiers, la copie indépendante et ses empreintes.
+Tester le déchiffrement et la restauration en environnement isolé, puis vérifier
+authentification, objets, écritures, fonctions et tâches. Conserver les clés
+séparément. Geler les écritures et réconcilier les écarts avant tout retour
+explicitement décidé vers l’ancien Cloud.
+
+Pour la configuration boutique, renseigner la lignée V3 et
+`backendUrl: https://erp-api.the-breakery.com` dans la sélection JSON de
+`shop-config-backup.mjs`. Vérifier le fichier `targetSource` du POS actif.
+Cette preuve couvre le fichier sélectionné uniquement.
+
+## Historique Cloud et procédures Windows
+
+Les hôtes directs et poolers de `database-backup.mjs` et de la chaîne Windows
+ci-dessous concernent l’ancien Cloud. Leur reçu ne prouve aucune sauvegarde
+de la production VPS. Ne pas réactiver les tâches historiques ni remplacer
+un hôte de connexion par l’URL HTTPS de l’API.
+
 > Écrit le **2026-11-09** (tâche `S1-01`). Remplace le guide archivé, qui
 > prescrivait cinq objets SQL inexistants.
 >

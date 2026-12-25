@@ -247,7 +247,7 @@ implémentée reste valable : l'écart est du backlog, pas une erreur documentai
   pour détecter les régressions inter-fichiers. Suite POS complète = timeout en local ;
   la CI est le seul filet full-suite. Le lint-ratchet CI bloque aussi sur les
   erreurs préexistantes des fichiers touchés par la PR.
-- pgTAP : via MCP `execute_sql` (BEGIN/ROLLBACK), pas de runner local. SQL
+- pgTAP sur DEV Cloud uniquement après réservation du créneau et vérification de la cible, via MCP `execute_sql` (BEGIN/ROLLBACK), pas de runner local. SQL
   >~12 KB : POST le fichier sur l'API `database/query` (troncature inline MCP).
 - E2E Playwright : specs dans `tests/e2e/`, `pnpm e2e` (config racine, apps
   buildées et servies en local contre la base dev V3). Le workflow
@@ -314,16 +314,26 @@ implémentée reste valable : l'écart est du backlog, pas une erreur documentai
 
 ## Critical patterns — don't break these
 
-- **DB target = Supabase cloud, PAS Docker local.** Projet V3 dev :
-  `ikcyvlovptebroadgtvd` (`the-breakery-v3-dev`, ap-southeast-1). Migrations via
-  MCP `apply_migration`, SQL via `execute_sql`, types via `generate_typescript_types`.
-  NE JAMAIS lancer `pnpm db:reset`, `supabase start`, `supabase db reset` (Docker requis,
-  échouera). Production V3 : `yjhhhmjgsmyzyymvixot` (`the-breakery-v3-prod`,
-  Singapour). Ancienne production V2 : `abjabuniwkqpfsenxljp`, monolithe dont la
-  lignée de migrations est incompatible avec V3. Ces identités ne prouvent ni
-  une bascule des applications ni l'autorisation d'écrire en production.
+- **Production ERP depuis le 21 décembre 2026** : Supabase auto-hébergé sur VPS,
+  API `https://erp-api.the-breakery.com`, BO Vercel, POS et bridge locaux.
+  `yjhhhmjgsmyzyymvixot` identifie la lignée V3 et l'ancien Cloud conservé
+  pour une reprise explicitement décidée. Ne jamais en déduire une URL,
+  écrire sur cette copie ou réactiver ses tâches par défaut. V2
+  `abjabuniwkqpfsenxljp` reste incompatible. Voir [ADR-078](docs/adr/078-cibles-erp-vps.md)
+  et [état des environnements](docs/runbooks/etat-environnements.md).
+- **DEV et CI** : Cloud V3 `ikcyvlovptebroadgtvd` (`the-breakery-v3-dev`).
+  Le DEV VPS reste arrêté hors copie de sauvegarde, sans bascule de CI.
+  MCP DEV : `apply_migration`, `execute_sql`, `generate_typescript_types`.
+  Ne jamais lancer `pnpm db:reset`, `supabase start` ou `supabase db reset`.
+  Vérifier séparément la cible SQL et l'API avant intervention. Une référence
+  Cloud ou un résultat DEV ne prouve ni l'accès ni l'état du VPS.
+  Ces identités ne prouvent ni une bascule des applications ni
+  l'autorisation d'écrire en production.
+- **Release réelle** : exiger `SUPABASE_BACKEND_URL_PRODUCTION` égal à
+  `https://erp-api.the-breakery.com`, la lignée V3 et le même `backendUrl`
+  dans le manifeste. Refuser les origines absentes, mixtes ou divergentes.
 - **Avant une installation ou un essai POS sur appareil, prouver la cible.**
-  Identifier l'environnement demandé et vérifier la référence Supabase dans le
+  Identifier l'environnement demandé et vérifier l’origine API exacte dans le
   bundle exact à installer, puis dans l'application réellement chargée. Restituer
   la cible et l'identifiant du bundle avant les interactions de test. Si les
   cibles diffèrent, arrêter l'installation ou les essais qui en dépendent et
@@ -462,6 +472,6 @@ implémentée reste valable : l'écart est du backlog, pas une erreur documentai
 
 ## MCP
 
-- Utiliser les outils du connecteur Supabase actif dans le client courant.
+- Pour le DEV Cloud, utiliser les outils du connecteur Supabase actif dans le client courant.
   Vérifier leurs noms réellement exposés ; ne pas déduire un préfixe depuis un
   ancien client ou une ancienne session. Leur présence ne prouve pas l’accès à la cible.

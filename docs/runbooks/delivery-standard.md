@@ -127,6 +127,12 @@ Cela n’autorise ni à passer une PR rouge, ni à utiliser une preuve d’un au
 
 ## Livrer et vérifier l’usage
 
+Relire [l’état des environnements](etat-environnements.md) et [ADR-078](../adr/078-cibles-erp-vps.md).
+En production, exiger `SUPABASE_BACKEND_URL_PRODUCTION=https://erp-api.the-breakery.com`
+avant le build, puis comparer `backendUrl`, les assets et la cible servie.
+Le `projectRef` V3 seul ne suffit pas. La procédure [BO et boutique](production-v3-cutover.md)
+reste distincte des tests DEV Cloud. Une bascule du DEV VPS nécessite sa propre qualification.
+
 - Identifier les composants à livrer : DB, fonctions, BO, bundle LAN, bridge ou APK.
   Une modification de tests ou de documentation n’exige pas une installation
   applicative. Une fusion seule ne prouve pas la mise en place d’un composant.
