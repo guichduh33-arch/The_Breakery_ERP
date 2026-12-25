@@ -160,6 +160,30 @@ BEGIN
       WHERE f->>'key' IN ('Q3:void:'||sale,'Q3:order.cancel_unpaid:'||audit_id,'Q3:order.close_cancelled_tablet:'||audit_id);
     INSERT INTO register_checks VALUES ('single cancellation '||delay_s,n=1);
   END LOOP;
+  -- P12-03. La date de l'audit n'ajoute pas une seconde annulation le lendemain.
+  INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
+    subtotal,tax_amount,total,voided_at,voided_by,void_reason,created_at)
+    VALUES('S-'||gen_random_uuid(),'take_out','voided','pos',shift_id,other_id,0,0,0,
+      stamp-interval '1 second',owner_id,'Synthetic midnight',stamp-interval '1 minute') RETURNING id INTO sale;
+  INSERT INTO public.audit_logs(actor_id,action,entity_type,entity_id,metadata,created_at)
+    VALUES(other_id,'order.cancel_unpaid','orders',sale,jsonb_build_object(
+      'authorized_by',owner_id,'acting_cashier_id',other_id),stamp) RETURNING id INTO audit_id;
+  r_key := 'Q3:order.cancel_unpaid:'||audit_id;
+  note_id := public.control_explanation_set_v1(r_key,'Synthetic audit day',d);
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-1)->'findings') f
+    WHERE f->>'key'=r_key;
+  INSERT INTO register_checks VALUES
+    ('P12-03 historical audit note',finding#>>'{explanation,id}'=note_id::text
+      AND finding#>>'{explanation,businessDay}'=d::text),
+    ('P12-03 canonical detail',public.controls_register_v1(d-1,r_key)->>'event'='Unpaid cancellation'),
+    ('P12-03 no duplicate detail',public.controls_register_v1(d,r_key) IS NULL),
+    ('P12-03 no duplicate row',NOT EXISTS (SELECT FROM jsonb_array_elements(public.controls_register_v1(d)->'findings') f
+       WHERE f->>'key' IN (r_key,'Q3:void:'||sale)));
+  PERFORM public.control_explanation_set_v1(r_key,'Synthetic canonical day',d-1);
+  SELECT f INTO STRICT finding FROM jsonb_array_elements(public.controls_register_v1(d-1)->'findings') f
+    WHERE f->>'key'=r_key;
+  INSERT INTO register_checks VALUES ('P12-03 canonical first, both retained',
+    finding#>>'{explanation,note}'='Synthetic canonical day' AND finding#>>'{notes,1,id}'=note_id::text);
   UPDATE public.user_profiles SET is_active=false WHERE id=owner_id;
   BEGIN
     PERFORM public.controls_register_v1(d,v_key);

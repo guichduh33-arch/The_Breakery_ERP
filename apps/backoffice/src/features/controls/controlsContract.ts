@@ -41,6 +41,7 @@ export interface FindingExplanation {
   id: string;
   note: string;
   permanent: boolean;
+  businessDay?: string;
   by: string | null;
   at: string;
 }
@@ -92,7 +93,8 @@ function parseExplanation(v: unknown): FindingExplanation | null | undefined {
   const at = str(v.at);
   if (id === null || note === null || at === null || typeof v.permanent !== 'boolean') return undefined;
   const by = v.by === null || v.by === undefined ? null : str(v.by);
-  return { id, note, permanent: v.permanent, by, at };
+  return { id, note, permanent: v.permanent, by, at,
+    ...(typeof v.businessDay === 'string' && isIsoDay(v.businessDay) ? { businessDay: v.businessDay } : {}) };
 }
 
 /** Rétrécit une alerte ; `null` si la forme ne correspond pas. */

@@ -133,7 +133,7 @@ function FindingRow({ finding, onExplain }: { finding: Finding; onExplain: (f: F
           <div key={note.id} className="mt-1 rounded border border-border-subtle bg-surface-inert px-2 py-1 text-sm" data-testid="controls-explanation">
             <p className="text-text-primary">{note.note}</p>
             <p className="text-xs text-text-muted">
-              {note.by ?? 'Unknown user'} · {formatDateTimeShortWita(note.at)} · {note.permanent ? 'Permanent' : 'This day only'}
+              {note.by ?? 'Unknown user'} · {formatDateTimeShortWita(note.at)} · {note.permanent ? 'Permanent' : note.businessDay && note.businessDay !== finding.registerDay ? 'Original note · ' + note.businessDay : 'This day only'}
             </p>
             <Button type="button" variant="secondary" size="sm" onClick={() => { void onRemove(note.id); }} disabled={remove.isPending}>
               {remove.isPending ? 'Removing…' : 'Remove note'}

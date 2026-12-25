@@ -107,6 +107,16 @@ describe('Q3 register proof', () => {
       .toEqual([{ day, event: data.event, status: data.status, amount: 200000, reference: finding.alias, explained: 'Already explained' }]);
     expect(rows.filter(f => matches(f, { ...initial, explained: 'Open' }))).toHaveLength(0);
   });
+  it.each([
+    ['journalAmountConflict', 'Journal amount'], ['tenderCountConflict', 'Refund records'],
+    ['voidBeforeRecognition', 'Void timing'], ['mirrorBeforeRecognition', 'Mirror timing'],
+  ])('explains %s without exposing private audit contents', async (flag, label) => {
+    reply({ ...data, status: 'Confirmed discrepancy', [flag]: true });
+    mount();
+    open();
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(/hidden/)).toBeNull();
+  });
   it('retains the note while keeping contradictions in review', () => {
     const finding = { ctl: 'Q3', kind: 'void', key, sev: 'red', registerDay: day, status: 'Confirmed discrepancy', event: 'Full void', alias: 'Event-0000000000000000',
       explanation: { id: 'old', note: 'Known', permanent: true, at: day } };

@@ -56,6 +56,10 @@ function evidence(value: unknown, { day, eventKey }: Props) {
     'Why this appeared': Array.isArray(value.rules) && value.rules.length
       ? value.rules.map(k => typeof k === 'string' && Object.hasOwn(reasons,k) ? k + ' · ' + reasons[k] : 'Unavailable').join(' / ')
       : field(value.event),
+    ...(value.journalAmountConflict === true ? { 'Journal amount': 'Posted reversal differs from the expected amount including tax rounding and loyalty' } : {}),
+    ...(value.tenderCountConflict === true ? { 'Refund records': 'Recorded refund count differs from the audit' } : {}),
+    ...(value.voidBeforeRecognition === true ? { 'Void timing': 'Void precedes sale recognition' } : {}),
+    ...(value.mirrorBeforeRecognition === true ? { 'Mirror timing': 'Refund mirror precedes sale recognition' } : {}),
     'Order status': field(value.orderStatus),
     'Order total': money(value.orderTotal),
     'Cumulative partial refunds': money(value.partialTotal),

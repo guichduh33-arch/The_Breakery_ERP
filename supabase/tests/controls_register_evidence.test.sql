@@ -17,7 +17,7 @@ DECLARE
   claims jsonb; shift_id uuid; sale uuid; mirror uuid; audit_id bigint; v_key text; r_key text;
   d date := current_date; finding jsonb; doc jsonb; note_id uuid; stamp timestamptz := current_date::timestamptz;
   alt uuid; extra uuid; posted uuid; source_je uuid; item_id uuid; served uuid := gen_random_uuid();
-  scenario text; due numeric; old_report jsonb; before_state jsonb; after_state jsonb;
+  ledger numeric; scenario text; due numeric; old_report jsonb; before_state jsonb; after_state jsonb;
   prior jsonb; after_read jsonb; n int; delay_s int;
 BEGIN
   INSERT INTO auth.users(id) VALUES(uid),(other_uid);
@@ -55,20 +55,21 @@ BEGIN
     VALUES(served,'CASHIER','S-'||left(served::text,8),'Synthetic server',
       extensions.crypt(synthetic_pin,extensions.gen_salt('bf')),true);
 
-  FOREACH scenario IN ARRAY ARRAY['T04','T05','T06','T07','T08','T09','T13','T14','T15','T17','T18','T21','REV-05'] LOOP
+  FOREACH scenario IN ARRAY ARRAY['earlyVoid','earlyMirror','tabSettled','T04','T05','T06','T07','T08','journal900','twoTenders','taxRound','loyalty','T09','T13','T14','T15','T17','T18','T21','REV-05'] LOOP
     due := CASE WHEN scenario='T15' THEN 199999 ELSE 200000 END;
     INSERT INTO public.orders(order_number,order_type,status,created_via,session_id,served_by,
-      subtotal,tax_amount,total,paid_at,created_at,outstanding_at)
-      VALUES('S-'||gen_random_uuid(),'take_out','paid','pos',shift_id,served,due,0,due,
-        CASE WHEN scenario='T21' THEN stamp ELSE stamp-interval '1 hour' END,
-        stamp-interval '3 days',CASE WHEN scenario='T21' THEN stamp-interval '2 days' END)
+      subtotal,tax_amount,total,paid_at,created_at,outstanding_at,voided_at,voided_by,void_reason)
+      VALUES('S-'||gen_random_uuid(),'take_out',CASE WHEN scenario='tabSettled' THEN 'voided'::public.order_status ELSE 'paid'::public.order_status END,'pos',shift_id,served,due,0,due,
+        CASE WHEN scenario IN ('earlyVoid','tabSettled') THEN stamp+interval '1 hour' WHEN scenario='T21' THEN stamp ELSE stamp-interval '1 hour' END,
+        stamp-interval '3 days',CASE WHEN scenario='T21' THEN stamp-interval '2 days' WHEN scenario='tabSettled' THEN stamp END,
+        CASE WHEN scenario='tabSettled' THEN stamp END,CASE WHEN scenario='tabSettled' THEN owner_id END,CASE WHEN scenario='tabSettled' THEN 'Synthetic reversal' END)
       RETURNING id INTO sale;
     IF scenario='T04' THEN
       INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
         VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic prior partial',1000,other_id,owner_id,shift_id,false,stamp-interval '1 second') RETURNING id INTO mirror;
       r_key := 'Q3:refund:'||mirror;
     END IF;
-    IF scenario NOT IN ('T07','T09','T14','T17','T18','T21','REV-05') THEN
+    IF scenario NOT IN ('tabSettled','T07','journal900','twoTenders','taxRound','loyalty','T09','T14','T17','T18','T21','REV-05') THEN
       UPDATE public.orders SET status='voided',voided_at=stamp,voided_by=owner_id,void_reason='Synthetic void' WHERE id=sale;
     END IF;
     v_key := 'Q3:void:'||sale;
@@ -77,30 +78,45 @@ BEGIN
       INSERT INTO register_checks VALUES ('T06 no mirror',doc->>'status'='Missing evidence' AND doc->'rules' ? 'REV-02');
       CONTINUE;
     END IF;
-    IF scenario IN ('T09','T14','T17','T18','T21','REV-05') THEN
+    IF scenario IN ('journal900','twoTenders','taxRound','loyalty','T09','T14','T17','T18','T21','REV-05') THEN
       IF scenario='REV-05' THEN
         INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
           VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic prior',due-500,other_id,owner_id,shift_id,false,stamp);
       END IF;
-      INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
+      INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at,tax_refunded,loyalty_redemption_restored_amount)
         VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic refund',1000,CASE WHEN scenario='T14' THEN owner_id ELSE other_id END,
-          owner_id,alt,false,stamp+interval '1 second') RETURNING id INTO mirror;
+          owner_id,alt,false,stamp+interval '1 second',CASE WHEN scenario='taxRound' THEN 1001 ELSE 0 END,
+          CASE WHEN scenario='loyalty' THEN 150 ELSE 0 END) RETURNING id INTO mirror;
       INSERT INTO public.refund_payments(refund_id,method,amount)
         VALUES(mirror,'cash',CASE WHEN scenario='T09' THEN 900 ELSE 1000 END);
       INSERT INTO public.audit_logs(actor_id,action,entity_type,entity_id,metadata) VALUES
-        (owner_id,'order.refund','orders',sale,jsonb_build_object('refund_id',mirror,'tenders_count',1,
+        (owner_id,'order.refund','orders',sale,jsonb_build_object('refund_id',mirror,'tenders_count',CASE WHEN scenario='twoTenders' THEN 2 ELSE 1 END,
           'acting_cashier_id',CASE WHEN scenario='T14' THEN owner_id ELSE other_id END,'authorized_by',owner_id,'total_refunded',1000));
       r_key := 'Q3:refund:'||mirror;
+      ledger := CASE scenario WHEN 'journal900' THEN 900 WHEN 'taxRound' THEN 1001 WHEN 'loyalty' THEN 1150 ELSE 1000 END;
       -- Les écritures de remboursement sont différées. Construire une preuve postée liée
       -- dans cette transaction annulée sans déclencher les autres fixtures incohérentes.
       INSERT INTO public.journal_entries(entry_number,entry_date,description,reference_type,reference_id,status,
         total_debit,total_credit,created_by) VALUES('S-'||gen_random_uuid(),d,'Synthetic reversal',
-        'sale_refund',mirror,'posted',1000,1000,owner_id) RETURNING id INTO posted;
+        'sale_refund',mirror,'posted',ledger,ledger,owner_id) RETURNING id INTO posted;
       INSERT INTO public.journal_entry_lines(journal_entry_id,account_id,debit,credit,description) VALUES
-        (posted,public.resolve_mapping_account('SALE_POS_REVENUE'),1000,0,'Synthetic debit'),
-        (posted,public.resolve_mapping_account('SALE_PAYMENT_CASH'),0,1000,'Synthetic credit');
+        (posted,public.resolve_mapping_account(CASE WHEN scenario='taxRound' THEN 'SALE_PB1_TAX' ELSE 'SALE_POS_REVENUE' END),
+          CASE WHEN scenario='loyalty' THEN 1000 ELSE ledger END,0,'Synthetic debit'),
+        (posted,public.resolve_mapping_account('SALE_PAYMENT_CASH'),0,least(ledger,1000),'Synthetic credit');
+      IF scenario='taxRound' THEN
+        INSERT INTO public.journal_entry_lines(journal_entry_id,account_id,debit,credit,description)
+          VALUES(posted,public.resolve_mapping_account('SALE_POS_REVENUE'),0,1,'Synthetic tax rounding');
+      ELSIF scenario='loyalty' THEN
+        INSERT INTO public.journal_entry_lines(journal_entry_id,account_id,debit,credit,description) VALUES
+          (posted,public.resolve_mapping_account('SALE_DISCOUNT'),150,0,'Synthetic discount'),
+          (posted,public.resolve_mapping_account('LOYALTY_LIABILITY'),0,150,'Synthetic liability');
+      END IF;
       doc := public.controls_register_v1(d,r_key);
       INSERT INTO register_checks VALUES (scenario,CASE scenario
+        WHEN 'journal900' THEN doc->>'status'='Confirmed discrepancy' AND doc->>'journalAmountConflict'='true'
+        WHEN 'twoTenders' THEN doc->>'status'='Confirmed discrepancy' AND doc->>'tenderCountConflict'='true'
+        WHEN 'taxRound' THEN doc->>'status'='Evidence matched'
+        WHEN 'loyalty' THEN doc->>'status'='Evidence matched'
         WHEN 'T09' THEN doc->'rules' ? 'REV-06' AND doc->>'status'='Confirmed discrepancy'
         WHEN 'T14' THEN doc->'rules' ? 'REV-09' AND doc->>'status'='Review required'
         WHEN 'T17' THEN doc->>'day'=d::text AND public.controls_register_v1(d-1,r_key) IS NULL
@@ -110,8 +126,16 @@ BEGIN
       CONTINUE;
     END IF;
     INSERT INTO public.refunds(order_id,refund_number,reason,total,refunded_by,authorized_by,session_id,is_full_void,created_at)
-      VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic mirror',due,other_id,owner_id,shift_id,true,stamp)
+      VALUES(sale,'RF-'||gen_random_uuid(),'Synthetic mirror',due,other_id,owner_id,shift_id,true,
+        CASE scenario WHEN 'earlyMirror' THEN stamp-interval '2 hours'
+          WHEN 'earlyVoid' THEN stamp+interval '1 hour' ELSE stamp END)
       RETURNING id INTO mirror;
+    IF scenario IN ('earlyVoid','earlyMirror','tabSettled') THEN
+      INSERT INTO public.refund_payments(refund_id,method,amount) VALUES(mirror,'cash',due);
+      INSERT INTO public.audit_logs(actor_id,action,entity_type,entity_id,metadata) VALUES
+        (owner_id,'order.void','orders',sale,jsonb_build_object('refund_id',mirror,
+          'acting_cashier_id',other_id,'authorized_by',owner_id,'total_voided',due));
+    END IF;
     IF scenario='T04' THEN
       note_id := public.control_explanation_set_v1('Q3:refund:'||mirror,'Synthetic void only',NULL);
       SELECT f INTO finding FROM jsonb_array_elements(public.controls_register_v1(d-1)->'findings') f
@@ -142,6 +166,11 @@ BEGIN
     END IF;
     doc := public.controls_register_v1(d,v_key);
     INSERT INTO register_checks VALUES (scenario,CASE scenario
+      WHEN 'earlyVoid' THEN doc->>'status'='Confirmed discrepancy' AND NOT (doc->'rules' ? 'REV-01')
+        AND doc->>'voidBeforeRecognition'='true' AND doc->>'mirrorBeforeRecognition'='false'
+      WHEN 'earlyMirror' THEN doc->>'status'='Confirmed discrepancy' AND NOT (doc->'rules' ? 'REV-01')
+        AND doc->>'mirrorBeforeRecognition'='true' AND doc->>'voidBeforeRecognition'='false'
+      WHEN 'tabSettled' THEN doc->>'voidBeforeRecognition'='false' AND doc->>'mirrorBeforeRecognition'='false'
       WHEN 'T04' THEN doc->'rules' ? 'REV-04' AND doc->>'status'='Confirmed discrepancy'
       WHEN 'T05' THEN doc->'rules' ? 'REV-03' AND doc->>'status'='Confirmed discrepancy'
       WHEN 'T08' THEN doc->'rules' ? 'REV-08' AND doc->>'status'='Confirmed discrepancy'
