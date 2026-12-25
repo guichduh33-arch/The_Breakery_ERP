@@ -58,6 +58,25 @@ const csvColumns: CsvColumn<SalesStaffRow>[] = [
   { header: 'Avg Basket',  accessor: (r) => r.avg_basket,  format: 'idr-round100' },
 ];
 
+// Contrat du gabarit PDF sales_by_staff, distinct du résultat de la RPC.
+interface SalesStaffPdfRow {
+  staff_name: string;
+  revenue: number;
+  orders: number;
+  avg_basket: number;
+  attribution: StaffAttribution;
+}
+
+function toPdfRows(rows: SalesStaffRow[], attribution: StaffAttribution): SalesStaffPdfRow[] {
+  return rows.map((row) => ({
+    staff_name: row.staff_name,
+    revenue: row.total,
+    orders: row.order_count,
+    avg_basket: row.avg_basket,
+    attribution,
+  }));
+}
+
 const INK_LINK = 'text-gold underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold';
 const MAX_BARS = 8;
 const MAX_TICK_CHARS = 14;
@@ -264,7 +283,7 @@ export default function SalesByStaffPage(): JSX.Element {
         csv={{ rows, columns: csvColumns, filename: `sales-by-staff-${attribution}-${start}_${end}` }}
         pdf={{
           template: 'sales_by_staff',
-          data:     rows,
+          data:     toPdfRows(rows, attribution),
           period:   { start, end },
           filename: `sales-by-staff-${attribution}-${start}_${end}`,
         }}
