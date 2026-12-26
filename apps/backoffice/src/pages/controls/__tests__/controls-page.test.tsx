@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 
+const ownerSnapshot = { expires_at: Math.floor(Date.now() / 1000) + 1800 };
 const state = vi.hoisted(() => ({
   rpc: vi.fn((_fn: string, _args?: unknown): Promise<{ data: unknown; error: unknown }> =>
     Promise.resolve({ data: null, error: null })),
@@ -16,7 +17,10 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/supabase.js', () => ({
-  supabase: { rpc: (fn: string, args?: unknown) => state.rpc(fn, args) },
+  supabase: { rpc: (fn: string, args?: unknown) => {
+    const result = state.rpc(fn, args);
+    return Object.assign(result, { abortSignal: () => result });
+  } },
 }));
 vi.mock('sonner', () => ({
   toast: {
@@ -26,7 +30,7 @@ vi.mock('sonner', () => ({
 }));
 vi.mock('@/stores/authStore.js', () => ({
   useAuthStore: (sel: (s: unknown) => unknown) =>
-    sel({ user: { role_code: 'SUPER_ADMIN' }, hasPermission: () => true }),
+    sel({ isAuthenticated: true, authSnapshot: ownerSnapshot, user: { id: 'synthetic', role_code: 'SUPER_ADMIN' }, hasPermission: () => true }),
 }));
 // « Aujourd'hui métier » figé : la veille par défaut devient vérifiable.
 vi.mock('@breakery/utils', async (orig) => ({
@@ -53,7 +57,7 @@ const DAILY = {
 function respond(daily: unknown = DAILY) {
   state.rpc.mockImplementation((fn: string, args?: unknown) => {
     // Comme la RPC, la réponse renvoie le jour demandé.
-    if (fn === 'controls_daily_v2') {
+    if (fn === 'controls_register_v1') {
       const day = (args as { p_day?: string } | undefined)?.p_day ?? '2026-12-07';
       return Promise.resolve({ data: { ...(daily as object), day }, error: null });
     }
@@ -96,7 +100,7 @@ describe('ControlsPage — daily', () => {
   it('asks for yesterday (business day) by default', async () => {
     renderPage();
     await screen.findByTestId('controls-section-review');
-    expect(callsOf('controls_daily_v2')).toEqual([{ p_day: '2026-12-07' }]);
+    expect(callsOf('controls_register_v1')).toEqual([{ p_day: '2026-12-07' }]);
     expect(screen.getByTestId('controls-date-daily')).toHaveValue('2026-12-07');
   });
 
@@ -154,7 +158,7 @@ describe('ControlsPage — daily', () => {
     });
     await waitFor(() => { expect(state.toastSuccess).toHaveBeenCalledWith('Alert marked as explained.'); });
     // Invalidation : la vue est relue.
-    await waitFor(() => { expect(callsOf('controls_daily_v2').length).toBeGreaterThan(1); });
+    await waitFor(() => { expect(callsOf('controls_register_v1').length).toBeGreaterThan(1); });
   });
 
   it('omits the business day for a permanent note', async () => {

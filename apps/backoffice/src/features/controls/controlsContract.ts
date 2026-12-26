@@ -2,7 +2,7 @@
 //
 // ADR-060 — contrat de la page Contrôles du propriétaire.
 //
-// Les RPC `controls_daily_v2` / `controls_weekly_v1` rendent du `Json` dans les
+// Les RPC `controls_register_v1` / `controls_weekly_v1` rendent du `Json` dans les
 // types générés : la forme est donc vérifiée ici, champ par champ, au lieu d'un
 // cast aveugle. Une alerte mal formée est écartée (et comptée) plutôt que de
 // faire tomber toute la page : une page de contrôle qui s'éteint sur une seule
@@ -41,6 +41,7 @@ export interface FindingExplanation {
   id: string;
   note: string;
   permanent: boolean;
+  businessDay?: string;
   by: string | null;
   at: string;
 }
@@ -48,6 +49,12 @@ export interface FindingExplanation {
 export interface Finding {
   day?: string;
   proofView?: ReactNode;
+  registerDay?: string;
+  event?: string;
+  status?: string;
+  alias?: string;
+  notes?: FindingExplanation[];
+  discrepancy?: boolean;
   ctl: ControlCode;
   sev: Severity;
   kind: string;
@@ -86,7 +93,8 @@ function parseExplanation(v: unknown): FindingExplanation | null | undefined {
   const at = str(v.at);
   if (id === null || note === null || at === null || typeof v.permanent !== 'boolean') return undefined;
   const by = v.by === null || v.by === undefined ? null : str(v.by);
-  return { id, note, permanent: v.permanent, by, at };
+  return { id, note, permanent: v.permanent, by, at,
+    ...(typeof v.businessDay === 'string' && isIsoDay(v.businessDay) ? { businessDay: v.businessDay } : {}) };
 }
 
 /** Rétrécit une alerte ; `null` si la forme ne correspond pas. */
@@ -106,6 +114,15 @@ export function parseFinding(v: unknown): Finding | null {
   }
   const explanation = parseExplanation(v.explanation);
   if (explanation === undefined) return null;
+  const notes = Array.isArray(v.notes) ? v.notes.map(parseExplanation)
+    .filter((note): note is FindingExplanation => !!note) : [];
+  if (ctl === 'Q3' && v.registerDay !== undefined && (
+    typeof v.registerDay !== 'string' || !isIsoDay(v.registerDay)
+    || typeof v.alias !== 'string' || !/^Event-[0-9a-f]{16}$/.test(v.alias)
+    || !['Full void','Partial refund','Unpaid cancellation','Cancelled tablet order','Unresolved reversal'].includes(str(v.event) ?? '')
+    || !['Evidence matched','Missing evidence','Confirmed discrepancy','Review required','Operational cancellation'].includes(str(v.status) ?? '')
+    || (v.notes != null && (!Array.isArray(v.notes) || notes.length !== v.notes.length))
+  )) return null;
   return {
     ctl: ctl as ControlCode,
     sev: sev as Severity,
@@ -115,6 +132,9 @@ export function parseFinding(v: unknown): Finding | null {
     amount,
     key,
     explanation,
+    ...(ctl === 'Q3' && typeof v.registerDay === 'string' && isIsoDay(v.registerDay)
+      ? { registerDay: v.registerDay, discrepancy: v.status === 'Confirmed discrepancy',
+        notes, alias: String(v.alias), event: String(v.event), status: String(v.status) } : {}),
   };
 }
 
@@ -130,12 +150,14 @@ function parseFindings(v: unknown): { findings: Finding[]; rejected: number } {
   return { findings, rejected };
 }
 
-/** Payload de `controls_daily_v2`. Lève si l'enveloppe elle-même est invalide. */
+/** Payload de `controls_register_v1`. Lève si l'enveloppe elle-même est invalide. */
 export function parseDailyPayload(v: unknown): ControlsResult {
   if (!isRecord(v)) throw new Error('Unexpected response from the daily controls.');
   const day = str(v.day);
   if (day === null || !ISO_DAY.test(day)) throw new Error('Unexpected response from the daily controls.');
-  return { day, periodStart: null, periodEnd: null, ...parseFindings(v.findings) };
+  const parsed = parseFindings(v.findings);
+  if (parsed.findings.some(f => f.registerDay && f.registerDay !== day)) throw new Error('Unavailable');
+  return { day, periodStart: null, periodEnd: null, ...parsed };
 }
 
 /** Payload de `controls_weekly_v1`. Lève si l'enveloppe elle-même est invalide. */
@@ -176,6 +198,7 @@ export interface FindingSection {
 }
 
 function sectionOf(f: Finding): SectionId {
+  if (f.ctl === 'Q3' && f.discrepancy) return 'review';
   if (f.explanation !== null || (f.ctl === 'R03' && f.kind === 'R03-A')) return 'explained';
   if (f.sev === 'red') return 'review';
   if (f.sev === 'orange') return 'watch';

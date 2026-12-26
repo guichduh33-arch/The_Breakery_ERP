@@ -9043,6 +9043,10 @@ export type Database = {
       }
       controls_conforming_v1: { Args: never; Returns: Json }
       controls_daily_v2: { Args: { p_day?: string }; Returns: Json }
+      controls_register_v1: {
+        Args: { p_day: string; p_key?: string }
+        Returns: Json
+      }
       controls_settlements_v1: {
         Args: { p_from: string; p_summary?: boolean; p_until: string }
         Returns: Json

@@ -10,8 +10,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Outlet } from 'react-router-dom';
 import { NAV_DOMAINS, flattenDestinations, visibleDomains } from '@/layouts/nav.js';
 
+const ownerSnapshot = { expires_at: Math.floor(Date.now() / 1000) + 1800 };
 const state = vi.hoisted(() => {
-  const user: { role_code: string | undefined } = { role_code: 'ADMIN' };
+  const user: { id: string; role_code: string | undefined } = { id: 'synthetic', role_code: 'ADMIN' };
   return {
     isAuthenticated: true,
     user,
@@ -21,13 +22,16 @@ const state = vi.hoisted(() => {
   };
 });
 vi.mock('@/stores/authStore.js', () => ({
-  useAuthStore: (selector: (s: typeof state) => unknown) => selector(state),
+  useAuthStore: (selector: (s: typeof state & { authSnapshot: typeof ownerSnapshot }) => unknown) => selector({ ...state, authSnapshot: ownerSnapshot }),
 }));
 vi.mock('@/layouts/BackofficeLayout.js', () => ({
   BackofficeLayout: () => <div><nav data-testid="shell-nav" /><Outlet /></div>,
 }));
 vi.mock('@/lib/supabase.js', () => ({
-  supabase: { rpc: (fn: string, args: unknown) => state.rpc(fn, args) },
+  supabase: { rpc: (fn: string, args: unknown) => {
+    const result = state.rpc(fn, args);
+    return Object.assign(result, { abortSignal: () => result });
+  } },
 }));
 import { AppRoutes } from '@/routes/index.js';
 
@@ -50,7 +54,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.hasPermission.mockReturnValue(true);
   state.rpc.mockImplementation((fn: string) => Promise.resolve({
-    data: fn === 'controls_daily_v2' ? { day: '2026-12-07', findings: [] } : null,
+    data: fn === 'controls_register_v1' ? { day: '2026-12-07', findings: [] } : null,
     error: null,
   }));
 });
