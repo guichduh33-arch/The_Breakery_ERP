@@ -11,6 +11,14 @@ import type { Database, Json } from '@breakery/supabase';
 
 type PayExistingOrderArgs = Database['public']['Functions']['pay_existing_order_v27']['Args'];
 
+// PostgREST renvoie le corps illisible dans error.message, même en 2xx.
+// Ne pas le journaliser ni solder une opération potentiellement validée.
+function checkRpcConfirmation(status: number, error: { code?: string } | null): void {
+  if (status >= 200 && status < 300 && error && !error.code) {
+    throw Object.assign(new Error('network_error'), { status });
+  }
+}
+
 /** Wire-format row sent as `p_promotions` to RPC v7 / v4 (§3.6). */
 interface PromotionWirePayload {
   promotion_id: string;
@@ -161,6 +169,7 @@ export function useCheckout() {
             p_tolerate_unsellable: true,
             ...(appendAuthorizer ? { p_discount_authorized_by: appendAuthorizer } : {}),
           });
+          checkRpcConfirmation(appendStatus, appendErr);
           if (appendErr) throw Object.assign(new Error(appendErr.message), { details: appendErr, status: appendStatus });
           if (!appended || typeof appended !== 'object' || !('order_id' in appended)
             || typeof appended.order_id !== 'string' || !appended.order_id) {
@@ -225,6 +234,7 @@ export function useCheckout() {
           ? await supabase.rpc('defer_pos_order_v6', { ...args, p_order_id: pickedUpOrderId, p_customer_id: customerId!,
             p_session_id: sessionId, p_idempotency_key: idempotencyKey, p_payments: input.payment as unknown as Json })
           : await supabase.rpc('pay_existing_order_v27', args as PayExistingOrderArgs);
+        checkRpcConfirmation(status, error);
         if (error) {
           const giftCode = ['promo_gift_requires_configuration', 'promo_gift_unavailable']
             .find((code) => error.message.startsWith(`${code}:`));

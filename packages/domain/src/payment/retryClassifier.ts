@@ -101,7 +101,7 @@ export function classifyCheckoutError(err: unknown): RetryClassification {
     return {
       kind: 'retryable',
       userMessage:
-        'Payment confirmation unknown. Tap Retry to check the saved payment using the same payment ID.',
+        'Payment confirmation unknown. Do not charge again. Check the terminal and order first. Tap Retry only for the saved payment using the same payment ID.',
     };
   }
 

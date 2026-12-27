@@ -74,7 +74,7 @@ it('blocks an unreconciled order after reload without issuing a new charge', asy
 });
 
 for (const target of [append, pay]) {
-  it.each([502, 504, 0])(`resumes ${target} after committed response lost (%i)`, async (status) => {
+  it.each([200, 201, 202, 204, 206, 408, 429, 502, 504, 0])(`resumes ${target} after committed response lost (%i)`, async (status) => {
     const calls: string[] = [];
     const committed = new Map<string, string>();
     let lost = false;
@@ -89,6 +89,12 @@ for (const target of [append, pay]) {
       if (rpc === target && !lost) {
         lost = true;
         if (!status) return Promise.reject(new DOMException('Request aborted', 'AbortError'));
+        // Le serveur a validé. Une réponse 2xx peut être illisible ou vide.
+        if (status === 204) return Promise.resolve(new Response(null, { status }));
+        if (status === 202) return Promise.resolve(new Response('<html>interrupted', { status }));
+        if (status < 300) return Promise.resolve(new Response('{"order_id":"syn-order","total":', {
+          status, headers: { 'Content-Type': 'application/json' },
+        }));
         return Promise.resolve(new Response('Gateway unavailable', { status }));
       }
       return Promise.resolve(Response.json(rpc === append ? { order_id: 'syn-order' } : receipt));
@@ -99,7 +105,10 @@ for (const target of [append, pay]) {
     expect(calls, JSON.stringify(initial.result.current.lastError)).toEqual(target === append ? [append] : [append, pay]);
     const saved = readPaymentAttempt();
     expect(saved?.state).toBe('unknown');
+    expect(saved?.context.pickedUpOrderId).toBe('syn-order');
+    expect(saved?.tenders).toMatchObject([{ method: 'card', amount: 25000 }]);
     expect(initial.result.current.lastError?.kind).toBe('retryable');
+    expect(initial.result.current.lastError?.userMessage).toMatch(/Do not charge again/);
     expect(initial.result.current.attemptLocked).toBe(true);
     initial.unmount();
     usePaymentStore.setState({ attempt: saved, attemptUnsettled: true, isOpen: true });
