@@ -11,12 +11,27 @@ import type { Database, Json } from '@breakery/supabase';
 
 type PayExistingOrderArgs = Database['public']['Functions']['pay_existing_order_v27']['Args'];
 
-// PostgREST renvoie le corps illisible dans error.message, même en 2xx.
-// Ne pas le journaliser ni solder une opération potentiellement validée.
-function checkRpcConfirmation(status: number, error: { code?: string } | null): void {
-  if (status >= 200 && status < 300 && error && !error.code) {
-    throw Object.assign(new Error('network_error'), { status });
+// Le type PostgREST ne garantit pas la forme du JSON reçu d'une passerelle.
+// Garder le statut HTTP réel et ne jamais convertir un objet en texte.
+function checkRpcConfirmation(status: number | undefined, error: unknown): void {
+  const success = status !== undefined && status >= 200 && status < 300;
+  if (!error && (success || status === undefined)) return;
+
+  const payload = error && typeof error === 'object' ? error : {};
+  const message = 'message' in payload && typeof payload.message === 'string' ? payload.message.trim() : '';
+  const code = 'code' in payload && typeof payload.code === 'string' ? payload.code.trim() : '';
+  // Un corps tronqué, vide ou incohérent ne démontre aucun refus métier.
+  const serverCode = /^[A-Z0-9]{5}$|^PGRST[A-Z0-9]{3}$/.test(code);
+  if (!message || !serverCode || (status !== undefined && (status < 400 || status === 408 || status === 429 || status > 500))) {
+    const reason = status === undefined && message ? message : 'network_error';
+    throw Object.assign(new Error(reason), { status, details: { error: 'network_error' } });
   }
+
+  // ADR-058 — aligner le SQLSTATE de la RPC directe sur le libellé de process-payment.
+  const gift = ['promo_gift_requires_configuration', 'promo_gift_unavailable']
+    .find((prefix) => message.startsWith(`${prefix}:`));
+  const business = code === 'P0017' ? 'delight_reserve_exhausted' : gift;
+  throw Object.assign(new Error(message), { status, details: { code, error: business } });
 }
 
 /** Wire-format row sent as `p_promotions` to RPC v7 / v4 (§3.6). */
@@ -170,7 +185,6 @@ export function useCheckout() {
             ...(appendAuthorizer ? { p_discount_authorized_by: appendAuthorizer } : {}),
           });
           checkRpcConfirmation(appendStatus, appendErr);
-          if (appendErr) throw Object.assign(new Error(appendErr.message), { details: appendErr, status: appendStatus });
           if (!appended || typeof appended !== 'object' || !('order_id' in appended)
             || typeof appended.order_id !== 'string' || !appended.order_id) {
             throw new Error('network_error');
@@ -235,15 +249,6 @@ export function useCheckout() {
             p_session_id: sessionId, p_idempotency_key: idempotencyKey, p_payments: input.payment as unknown as Json })
           : await supabase.rpc('pay_existing_order_v27', args as PayExistingOrderArgs);
         checkRpcConfirmation(status, error);
-        if (error) {
-          const giftCode = ['promo_gift_requires_configuration', 'promo_gift_unavailable']
-            .find((code) => error.message.startsWith(`${code}:`));
-          // ADR-058 — appelée en direct, la RPC rend le SQLSTATE brut P0017
-          // (réserve Delight épuisée) ; process-payment le traduit côté EF, on
-          // aligne ici le code métier pour le même message caissier.
-          const businessCode = error.code === 'P0017' ? 'delight_reserve_exhausted' : giftCode;
-          throw Object.assign(new Error(error.message), { status, details: { ...error, ...(businessCode ? { error: businessCode } : {}) } });
-        }
         const envelope = data as unknown as {
           outstanding_due?: number;
           amount_received?: number;

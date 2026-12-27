@@ -45,15 +45,21 @@ beforeEach(() => {
 const enabled = isSupabaseCloudEnabled();
 afterEach(() => { setSupabaseCloudEnabled(enabled); vi.unstubAllGlobals(); usePaymentStore.getState().reset(); });
 
-it.each(['P0002', 'PT401'])('preserves a definitive refusal %s', async (code) => {
-  vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ code, message: 'Synthetic refusal' }, { status: code === 'P0002' ? 500 : 401 })));
-  setSupabaseCloudEnabled(true);
-  const initial = mount();
-  await act(async () => { await initial.result.current.handleProcess(); });
-  expect(initial.result.current.lastError?.kind).toBe('fatal');
-  expect(readPaymentAttempt()?.state).toBe('refused');
-  initial.unmount();
-});
+for (const target of [append, pay]) {
+  it.each(['P0002', 'PT401', 'P0017'])(`preserves a definitive refusal %s on ${target}`, async (code) => {
+    vi.stubGlobal('fetch', (input: string | URL) => Promise.resolve(
+      new URL(input).pathname.endsWith(target)
+        ? Response.json({ code, message: 'Synthetic refusal' }, { status: code === 'PT401' ? 401 : 500 })
+        : Response.json({ order_id: 'syn-order' }),
+    ));
+    setSupabaseCloudEnabled(true);
+    const initial = mount();
+    await act(async () => { await initial.result.current.handleProcess(); });
+    expect(initial.result.current.lastError?.kind).toBe('fatal');
+    expect(readPaymentAttempt()?.state).toBe('refused');
+    initial.unmount();
+  });
+}
 
 it('blocks an unreconciled order after reload without issuing a new charge', async () => {
   const http = vi.fn(() => Promise.resolve(Response.json({ order_id: 'syn-other' })));
@@ -73,8 +79,22 @@ it('blocks an unreconciled order after reload without issuing a new charge', asy
   resumed.unmount();
 });
 
+const failures = [
+  ...[200, 201, 202, 204, 206, 408, 429, 502, 504, 0].map((status) => ({ status, body: undefined })),
+  { status: 502, body: '{"error":"gateway unavailable"}' },
+  { status: 504, body: '{"detail":"timeout"}' },
+  { status: 500, body: '{"message":"bad","code":"P00022"}' },
+  { status: 400, body: '{"message":false,"code":"PT401"}' },
+  { status: 200, body: 'null' },
+  { status: 503, body: '{"code":"P0002","message":"gateway unavailable"}' },
+  ...['null', 'false', '0', '[]', '"unavailable"', '', '{', '{"message":null}', '{"message":42}',
+    '{"message":{},"code":[]}', '{"error":{},"message":"unavailable"}', '{"code":42}',
+    '{"message":{"toString":null},"code":false}', '{"code":"P0002","message":null}',
+  ].map((body) => ({ status: 502, body })),
+];
+
 for (const target of [append, pay]) {
-  it.each([200, 201, 202, 204, 206, 408, 429, 502, 504, 0])(`resumes ${target} after committed response lost (%i)`, async (status) => {
+  it.each(failures)(`resumes ${target} after committed response lost ($status, $body)`, async ({ status, body }) => {
     const calls: string[] = [];
     const committed = new Map<string, string>();
     let lost = false;
@@ -88,6 +108,7 @@ for (const target of [append, pay]) {
       committed.set(key, rpc);
       if (rpc === target && !lost) {
         lost = true;
+        if (body !== undefined) return Promise.resolve(new Response(body, { status }));
         if (!status) return Promise.reject(new DOMException('Request aborted', 'AbortError'));
         // Le serveur a validé. Une réponse 2xx peut être illisible ou vide.
         if (status === 204) return Promise.resolve(new Response(null, { status }));
