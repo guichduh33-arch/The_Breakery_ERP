@@ -95,6 +95,23 @@ describe('pay-existing smoke', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.each(['40P01', '40001', 'PT401', 'P0002'])('keeps RPC code %s through checkout', async (code) => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code, message: 'Synthetic', details: null } });
+    const { useCheckout } = await import('@/features/payment/hooks/useCheckout');
+    const { classifyCheckoutError } = await import('@breakery/domain');
+    const { result } = renderHook(() => useCheckout(), { wrapper: ({ children }) => wrapper(children) });
+    await act(async () => {
+      const error = await result.current.mutateAsync({
+        cart: useCartStore.getState().cart,
+        payment: { method: 'cash', amount: 35000, cash_received: 35000, change_given: 0 },
+      }).catch((e: unknown) => e);
+      expect(error).toMatchObject({ details: { code } });
+      expect(classifyCheckoutError(error).kind).toBe(code.startsWith('40') ? 'retryable' : 'fatal');
+    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   // ADR-058 — la RPC appelée en direct rend le SQLSTATE brut P0017 : le hook le
   // traduit en code métier, que le classifieur transforme en message caissier.
   it('translates a raw P0017 into delight_reserve_exhausted', async () => {

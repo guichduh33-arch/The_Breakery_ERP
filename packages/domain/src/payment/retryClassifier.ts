@@ -74,10 +74,20 @@ const RETRYABLE_CODES = new Set<string>([
 export function classifyCheckoutError(err: unknown): RetryClassification {
   const shape = extractErrorShape(err);
   const code = (shape.code ?? shape.message ?? '').toLowerCase();
+  // Reprise manuelle du seul enregistrement ERP sur la tentative persistée.
+  if (code === '40p01' || code === '40001') {
+    return {
+      kind: 'retryable',
+      userMessage: 'Concurrent update. Retry the saved payment once. Do not charge again. If unsure, check the terminal and order with a manager.',
+    };
+  }
   const transport = err as { status?: number; name?: string } | null;
-  if ((transport?.status !== undefined && (transport.status >= 500 || [408, 429].includes(transport.status)))
+  // PostgREST peut envelopper un refus métier P0xxx dans un HTTP 500.
+  const sql = (err as { details?: { code?: unknown } } | null)?.details?.code;
+  const refused = typeof sql === 'string' && /^(P0|PT4|22|23|28|42)[A-Z0-9]{2,3}$/i.test(sql);
+  if ((transport?.status !== undefined && !refused && (transport.status >= 500 || [0, 408, 429].includes(transport.status)))
     || transport?.name === 'AbortError' || transport?.name === 'TimeoutError') {
-    return { kind: 'retryable', userMessage: 'Payment confirmation unknown. Retry the saved payment when the connection returns.' };
+    return { kind: 'retryable', userMessage: 'Payment confirmation unknown. Do not charge again. Check the terminal and order first. Retry only the saved payment or ask a manager to reconcile it.' };
   }
 
   if (code && ALREADY_PAID_CODES.has(code)) {
@@ -91,7 +101,7 @@ export function classifyCheckoutError(err: unknown): RetryClassification {
     return {
       kind: 'retryable',
       userMessage:
-        'Payment confirmation unknown. Tap Retry to check the saved payment using the same payment ID.',
+        'Payment confirmation unknown. Do not charge again. Check the terminal and order first. Tap Retry only for the saved payment using the same payment ID.',
     };
   }
 

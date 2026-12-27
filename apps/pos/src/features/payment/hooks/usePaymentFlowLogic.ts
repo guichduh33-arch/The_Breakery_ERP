@@ -41,6 +41,10 @@ import { paymentJournalDetail } from './paymentJournal';
 export type { PaymentSuccessState } from './paymentSuccess';
 
 let dispatching = false;
+const reconcile: RetryClassification = {
+  kind: 'fatal',
+  userMessage: 'Payment blocked. Do not charge again. Ask a manager to reconcile the terminal and order before continuing.',
+};
 
 export function usePaymentFlowLogic() {
   const attempt = usePaymentStore((s) => s.attempt);
@@ -138,7 +142,7 @@ export function usePaymentFlowLogic() {
     if (result) usePaymentStore.getState().completeAttempt(result);
     setSuccessState(result);
   }
-  const [lastError, setLastError] = useState<RetryClassification | null>(() => activeAttempt && !activeAttempt.result ? { kind: 'retryable', userMessage: 'Payment confirmation unavailable — resume the saved attempt' } : null);
+  const [lastError, setLastError] = useState<RetryClassification | null>(() => activeAttempt && !activeAttempt.result ? { kind: 'retryable', userMessage: 'Do not charge again. Check the terminal and order first. Resume only the saved attempt or ask a manager to reconcile it.' } : null);
   const [lastTendersShipped, setLastTendersShipped] = useState<Tender[] | null>(() => activeAttempt?.tenders ?? null);
   const [splitOpen, setSplitOpen] = useState(false);
 
@@ -324,6 +328,7 @@ export function usePaymentFlowLogic() {
 
   async function dispatchCheckout(tendersToShip: Tender[], outstanding = false): Promise<void> {
     if (dispatching) return;
+    if (usePaymentStore.getState().attempt?.reconciliationRequired) { toast.error(reconcile.userMessage); return; }
     if (isOrderSending()) { toast.error('Wait for the order send to finish before paying'); return; }
     dispatching = true;
     setDispatchPending(true);
@@ -426,6 +431,14 @@ export function usePaymentFlowLogic() {
       });
     } catch (err: unknown) {
       const classified = classifyCheckoutError(err);
+      // Une autre commande ou un refus lors du rejeu ne prouve pas
+      // l'échec du premier enregistrement. Ne jamais libérer sa clé.
+      if ((err instanceof Error && ['checkout_order_conflict', 'idempotency_conflict'].includes(err.message))
+        || (snapshot.state === 'unknown' && snapshot.context.pickedUpOrderId && classified.kind === 'fatal')) {
+        usePaymentStore.getState().settleAttempt('unknown', true);
+        setLastError(reconcile);
+        return;
+      }
       setLastError(classified);
       // ADR-013 D13 — un échec RETRYABLE laisse la tentative en suspens : la
       // clé d'idempotence survit à close()/open() tant que la bannière Retry
@@ -496,7 +509,7 @@ export function usePaymentFlowLogic() {
     // spec 006x lot 4 — mode offline + gate cash (bannières terminal)
     offlineGate,
     // ui state
-    success, lastError, splitOpen, setSplitOpen,
+    success, lastError: activeAttempt?.reconciliationRequired ? reconcile : lastError, splitOpen, setSplitOpen,
     // handlers
     handleAddTender, handleProcess, handleRetry, handleOutstanding,
     handleDismissAlreadyPaid, handleNewOrder, handleSplitComplete,

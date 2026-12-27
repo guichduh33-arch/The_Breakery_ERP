@@ -11,7 +11,14 @@ const readDurable = () => (JSON.parse(localStorage.getItem('breakery.print-jobs.
 const otherTabWrite = (jobs: PrintJob[]) => localStorage.setItem('breakery.print-jobs.v1', JSON.stringify({ state: { jobs }, version: 0 }));
 describe('print acknowledgement and duplicates', () => {
   it('bounds settled confirmations while preserving pending/unknown and the persisted payment attempt', async () => {
-    localStorage.setItem('breakery.payment-attempt.v1', JSON.stringify({ version: 1, context: { idempotencyKey: 'active' }, cart: { items: [] }, tenders: [] }));
+    localStorage.setItem('breakery.payment-attempt.v1', JSON.stringify({
+      version: 1, state: 'unknown', offline: false, customer: null, taxRate: 0, taxInclusive: true,
+      context: {
+        idempotencyKey: 'active', appendUuid: 'syn-append', sessionId: 'syn-shift', userId: 'syn-user',
+        pickedUpOrderId: null, orderOrigin: 'pos', lockedItemIds: [], printedItemIds: [], appliedPromotions: [],
+      },
+      cart: { items: [] }, tenders: [{ method: 'cash', amount: 1000 }],
+    }));
     const put = usePrintJobs.getState().put;
     await put({ id: 'payment:active:kitchen', payload: ticket, status: 'confirmed', attempts: 1 });
     await put({ id: 'payment:unknown:kitchen', payload: ticket, status: 'unknown', attempts: 1 });
