@@ -74,6 +74,13 @@ const RETRYABLE_CODES = new Set<string>([
 export function classifyCheckoutError(err: unknown): RetryClassification {
   const shape = extractErrorShape(err);
   const code = (shape.code ?? shape.message ?? '').toLowerCase();
+  // Reprise manuelle du seul enregistrement ERP sur la tentative persistée.
+  if (code === '40p01' || code === '40001') {
+    return {
+      kind: 'retryable',
+      userMessage: 'Concurrent update. Retry the saved payment once. Do not charge again. If unsure, check the terminal and order with a manager.',
+    };
+  }
   const transport = err as { status?: number; name?: string } | null;
   if ((transport?.status !== undefined && (transport.status >= 500 || [408, 429].includes(transport.status)))
     || transport?.name === 'AbortError' || transport?.name === 'TimeoutError') {

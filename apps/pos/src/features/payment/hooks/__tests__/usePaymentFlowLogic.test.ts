@@ -327,6 +327,40 @@ describe('payment durability', () => {
     expect(usePaymentStore.getState().attempt).toBeNull();
   });
 
+  it.each(['40P01', '40001'])('resumes one saved card payment after %s', async (code) => {
+    checkoutMock.mutateAsync.mockRejectedValueOnce(Object.assign(new Error('Synthetic'), { details: { code } }));
+    usePaymentStore.setState({ selectedMethod: 'card' });
+    useCartStore.setState({ pickedUpOrderId: 'syn-order' });
+    const mounted = renderHook(() => usePaymentFlowLogic(), { wrapper });
+    await act(async () => { await mounted.result.current.handleProcess(); });
+    expect(mounted.result.current.lastError?.kind).toBe('retryable');
+    expect(checkoutMock.mutateAsync).toHaveBeenCalledTimes(1);
+    const first = checkoutMock.mutateAsync.mock.calls[0]![0] as unknown;
+    expect(first).toMatchObject({ payment: [{ method: 'card', amount: 25000 }],
+      context: { pickedUpOrderId: 'syn-order' } });
+    mounted.unmount();
+    const { readPaymentAttempt } = await import('@/stores/paymentAttempt');
+    const recovered = readPaymentAttempt();
+    expect(recovered?.state).toBe('unknown');
+    expect(recovered?.context.idempotencyKey).toBeTruthy();
+    expect(recovered?.context.appendUuid).toBeTruthy();
+    expect(first).toMatchObject({ context: recovered?.context });
+    const key = 'breakery.payment-attempt.v1';
+    for (const field of ['idempotencyKey', 'appendUuid', 'sessionId', 'pickedUpOrderId', 'printedItemIds']) {
+      localStorage.setItem(key, JSON.stringify({ ...recovered, context: { ...recovered?.context, [field]: undefined } }));
+      expect(() => readPaymentAttempt()).toThrow(/contact a manager/);
+    }
+    localStorage.setItem(key, JSON.stringify(recovered));
+    usePaymentStore.setState({ attempt: recovered, attemptUnsettled: true, isOpen: true });
+    useCartStore.setState({ pickedUpOrderId: null, cart: { items: [], order_type: 'take_out' } });
+    checkoutMock.mutateAsync.mockResolvedValue({ order_id: 'syn-order', order_number: 'SYN', total: 25000, tax_amount: 0, change_given: 0 });
+    const resumed = renderHook(() => usePaymentFlowLogic(), { wrapper });
+    act(() => { resumed.result.current.handleRetry(); resumed.result.current.handleRetry(); });
+    await waitFor(() => expect(resumed.result.current.success).not.toBeNull());
+    expect(checkoutMock.mutateAsync).toHaveBeenCalledTimes(2);
+    expect(checkoutMock.mutateAsync.mock.calls[1]![0]).toEqual(first);
+  });
+
   it('replays the exact saved cart and tenders after a lost response and remount', async () => {
     checkoutMock.mutateAsync.mockRejectedValueOnce(new Error('Failed to fetch'));
     const mounted = renderHook(() => usePaymentFlowLogic(), { wrapper });
