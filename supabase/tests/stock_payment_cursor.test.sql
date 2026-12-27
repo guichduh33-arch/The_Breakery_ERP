@@ -51,6 +51,13 @@ BEGIN
       CROSS JOIN LATERAL (SELECT CASE WHEN i=2 THEN 5 WHEN n=18 AND i=n THEN 2
         WHEN n=18 THEN 1 WHEN i=1 OR (n=3 AND i=n) THEN 3 WHEN i=n THEN 4 ELSE 1 END AS q) qty
       ORDER BY i;
+    -- Deux mouvements fractionnaires distincts, sans modifier le prix du ticket.
+    IF n=12 THEN
+      UPDATE public.order_items SET modifier_ingredients_deducted=jsonb_build_array(
+        jsonb_build_object('product_id',products_list[2],'qty_base',0.125,'unit','pcs',
+                           'group_name','SYN','option_label','Extra'))
+        WHERE order_id=ticket AND product_id=products_list[1];
+    END IF;
     FOR pass IN 1..2 LOOP
       IF deferred_sale THEN
         result := public.defer_pos_order_v6(ticket,customer,shift_id,attempt);
@@ -64,7 +71,8 @@ BEGIN
         RAISE EXCEPTION 'unexpected sale or replay for % lines, pass %',n,pass;
       END IF;
       IF EXISTS (
-        WITH expected AS (SELECT product_id,-quantity AS qty FROM public.order_items WHERE order_id=ticket),
+        WITH expected AS (SELECT product_id,-quantity AS qty FROM public.order_items WHERE order_id=ticket
+                          UNION ALL SELECT products_list[2],-0.125 FROM generate_series(1,2) WHERE n=12),
              actual AS (SELECT product_id,quantity AS qty FROM public.stock_movements
                          WHERE reference_id=ticket AND movement_type='sale')
         (TABLE expected EXCEPT ALL TABLE actual) UNION ALL (TABLE actual EXCEPT ALL TABLE expected)
@@ -72,7 +80,8 @@ BEGIN
     END LOOP;
   END LOOP;
   IF EXISTS (SELECT FROM public.products p WHERE p.id=ANY(products_list)
-      AND p.current_stock IS DISTINCT FROM 500-(SELECT coalesce(sum(oi.quantity),0)
+      AND p.current_stock IS DISTINCT FROM 500-(CASE WHEN p.id=products_list[2] THEN 0.25 ELSE 0 END)
+        -(SELECT coalesce(sum(oi.quantity),0)
         FROM public.order_items oi WHERE oi.product_id=p.id)) THEN
     RAISE EXCEPTION 'stock and ordered quantities disagree';
   END IF;
