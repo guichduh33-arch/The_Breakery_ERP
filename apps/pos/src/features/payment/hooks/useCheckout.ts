@@ -132,7 +132,7 @@ export function useCheckout() {
           const appendAuthorizer = unsynced.find((i) => i.discount?.authorized_by)?.discount?.authorized_by;
           const authorizationId = unsynced.some((i) => i.discount) ? await savedDiscountAuthorization(input.context, 'appendDiscountAuthId') : undefined;
           const sourceCode = input.context?.sourceCode ?? getOrderSourceCode();
-          const { data: appended, error: appendErr } = await supabase.rpc('fire_counter_order_v15', {
+          const { data: appended, error: appendErr, status: appendStatus } = await supabase.rpc('fire_counter_order_v15', {
             p_client_uuid: appendUuidRef.current.uuid,
             p_session_id: sessionId,
             p_items: unsynced.map((i) => ({
@@ -161,7 +161,12 @@ export function useCheckout() {
             p_tolerate_unsellable: true,
             ...(appendAuthorizer ? { p_discount_authorized_by: appendAuthorizer } : {}),
           });
-          if (appendErr) throw Object.assign(new Error(appendErr.message), { details: appendErr });
+          if (appendErr) throw Object.assign(new Error(appendErr.message), { details: appendErr, status: appendStatus });
+          if (!appended || typeof appended !== 'object' || !('order_id' in appended)
+            || typeof appended.order_id !== 'string' || !appended.order_id) {
+            throw new Error('network_error');
+          }
+          if (pickedUpOrderId && appended.order_id !== pickedUpOrderId) throw new Error('checkout_order_conflict');
 
           // The DB now owns these lines: lock them so a reopen/retry/manual
           // fire can't re-append or edit them. NOT markPrinted — the post-pay
@@ -171,9 +176,7 @@ export function useCheckout() {
           if (appended && typeof appended === 'object' && 'items' in appended) {
             useCartStore.getState().applyOrderSnapshot(appended as unknown as OrderSnapshot);
           }
-          if (!pickedUpOrderId && appended && typeof appended === 'object' && 'order_id' in appended && typeof appended.order_id === 'string') {
-            pickedUpOrderId = appended.order_id;
-          }
+          pickedUpOrderId = appended.order_id;
         }
         if (!pickedUpOrderId) throw new Error('Order confirmation unavailable');
 
@@ -218,7 +221,7 @@ export function useCheckout() {
 
         // S37 — v8 returns a jsonb envelope: the POS finally shows the REAL
         // pickup total instead of the hardcoded 0 (POS-01).
-        const { error, data } = outstanding
+        const { error, data, status } = outstanding
           ? await supabase.rpc('defer_pos_order_v6', { ...args, p_order_id: pickedUpOrderId, p_customer_id: customerId!,
             p_session_id: sessionId, p_idempotency_key: idempotencyKey, p_payments: input.payment as unknown as Json })
           : await supabase.rpc('pay_existing_order_v27', args as PayExistingOrderArgs);
@@ -229,7 +232,7 @@ export function useCheckout() {
           // (réserve Delight épuisée) ; process-payment le traduit côté EF, on
           // aligne ici le code métier pour le même message caissier.
           const businessCode = error.code === 'P0017' ? 'delight_reserve_exhausted' : giftCode;
-          throw Object.assign(new Error(error.message), { details: { ...error, ...(businessCode ? { error: businessCode } : {}) } });
+          throw Object.assign(new Error(error.message), { status, details: { ...error, ...(businessCode ? { error: businessCode } : {}) } });
         }
         const envelope = data as unknown as {
           outstanding_due?: number;
@@ -249,7 +252,8 @@ export function useCheckout() {
           loyalty_points_earned?: number;
           idempotent_replay: boolean;
         };
-        if (!envelope?.order_number || !Number.isFinite(envelope.total) || !Number.isFinite(envelope.tax_amount)) {
+        if (envelope?.order_id && envelope.order_id !== pickedUpOrderId) throw new Error('checkout_order_conflict');
+        if (!envelope?.order_id || !envelope.order_number || !Number.isFinite(envelope.total) || !Number.isFinite(envelope.tax_amount)) {
           throw new Error('network_error');
         }
         if (outstanding && (![envelope.amount_received, envelope.amount_paid, envelope.remaining_due].every(Number.isFinite)

@@ -82,9 +82,12 @@ export function classifyCheckoutError(err: unknown): RetryClassification {
     };
   }
   const transport = err as { status?: number; name?: string } | null;
-  if ((transport?.status !== undefined && (transport.status >= 500 || [408, 429].includes(transport.status)))
+  // PostgREST peut envelopper un refus métier P0xxx dans un HTTP 500.
+  const sql = (err as { details?: { code?: unknown } } | null)?.details?.code;
+  const refused = typeof sql === 'string' && /^(P0|PT4|22|23|28|42)[A-Z0-9]{2,3}$/i.test(sql);
+  if ((transport?.status !== undefined && !refused && (transport.status >= 500 || [0, 408, 429].includes(transport.status)))
     || transport?.name === 'AbortError' || transport?.name === 'TimeoutError') {
-    return { kind: 'retryable', userMessage: 'Payment confirmation unknown. Retry the saved payment when the connection returns.' };
+    return { kind: 'retryable', userMessage: 'Payment confirmation unknown. Do not charge again. Check the terminal and order first. Retry only the saved payment or ask a manager to reconcile it.' };
   }
 
   if (code && ALREADY_PAID_CODES.has(code)) {

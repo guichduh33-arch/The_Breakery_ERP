@@ -21,6 +21,7 @@ export interface CheckoutContext {
 
 export interface PaymentAttempt {
   version: 1;
+  reconciliationRequired?: boolean;
   result?: PaymentSuccessState;
   successEffectsStarted?: boolean;
   stationPrinting?: 'prepared';

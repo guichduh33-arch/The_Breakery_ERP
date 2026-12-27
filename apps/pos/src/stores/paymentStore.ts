@@ -33,7 +33,7 @@ interface PaymentState {
   completeAttempt: (result: PaymentSuccessState) => void;
   updateContext: (context: Partial<CheckoutContext>) => void;
   beginAttempt: (attempt: PaymentAttempt) => void;
-  settleAttempt: (state: 'unknown' | 'confirmed' | 'refused') => void;
+  settleAttempt: (state: 'unknown' | 'confirmed' | 'refused', reconciliationRequired?: boolean) => void;
   isOpen: boolean;
   /** Current draft method for the next tender being composed. */
   selectedMethod: PaymentMethod | null;
@@ -95,8 +95,8 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     savePaymentAttempt(attempt);
     set({ attempt, attemptUnsettled: true, idempotencyKey: attempt.context.idempotencyKey });
   },
-  settleAttempt: (state) => set((s) => {
-    const attempt = s.attempt ? { ...s.attempt, state } : null;
+  settleAttempt: (state, reconciliationRequired) => set((s) => {
+    const attempt = s.attempt ? { ...s.attempt, state, ...(reconciliationRequired ? { reconciliationRequired } : {}) } : null;
     try { savePaymentAttempt(attempt); } catch { /* conserver la tentative déjà persistée */ }
     return { attempt, attemptUnsettled: state === 'unknown' };
   }),
