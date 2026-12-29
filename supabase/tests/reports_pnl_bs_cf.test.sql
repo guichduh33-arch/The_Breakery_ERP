@@ -11,7 +11,68 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(12);
+SELECT plan(14);
+
+-- Pin the deployed generation before inspecting any balances or permissions.
+-- Supabase may assign a different timestamp from the source migration.
+CREATE TEMP TABLE bs_contract ON COMMIT DROP AS
+WITH registry AS (
+  SELECT version, name, array_to_string(statements, chr(10)) AS body,
+         encode(sha256(convert_to(array_to_string(statements, chr(10)), 'UTF8')), 'hex') AS digest
+  FROM supabase_migrations.schema_migrations
+), markers AS (
+  SELECT count(*) FILTER (WHERE digest = '41b0e8746e31b685612097c587a83e322d9ad1e16fd08e835aa2f145f13dd1f4') AS anchors,
+         count(*) FILTER (WHERE name = 'balance_sheet_prior_results' AND digest = '8af833ac1c9e99f3e136ed14b8d4236d0ce2a06f53ed8119e23fcbb78da86233') AS installed,
+         count(*) FILTER (WHERE version IN ('20261230005215','20261230000001')
+           OR name = 'balance_sheet_prior_results' OR strpos(lower(body), 'get_balance_sheet_v8') > 0) AS candidates
+  FROM registry
+)
+SELECT installed = 1 AS v8, anchors = 1 AND (installed,candidates) IN ((0,0),(1,1)) AS known
+FROM markers;
+
+DO $contract$
+BEGIN
+  IF NOT (SELECT known FROM bs_contract) THEN
+    RAISE EXCEPTION 'Unknown or ambiguous balance sheet migration';
+  END IF;
+  IF NOT (
+    WITH expected(fn, src) AS (
+      SELECT 'get_balance_sheet_v7', 'cd5340eda04e3d1031ae83377cdd9ca56a299fee30e8b11910c82053de3c31ac'
+      UNION ALL
+      SELECT 'get_balance_sheet_v8', 'e5f8ebb315c758914a39f1494084887610cd9b2947659b9267e3bdc45cbb4059'
+      FROM bs_contract WHERE v8
+    ), actual AS (
+      SELECT * FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+        AND proname IN ('get_balance_sheet_v7','get_balance_sheet_v8')
+    )
+    SELECT count(*) = (SELECT count(*) FROM expected)
+      AND bool_and((p.oid = to_regprocedure('public.' || e.fn || '(date)')
+        AND p.prorettype = 'jsonb'::regtype AND NOT p.proretset
+        AND p.prosecdef AND p.provolatile = 's' AND pg_get_userbyid(p.proowner) = 'postgres'
+        AND p.proconfig = CASE e.fn WHEN 'get_balance_sheet_v7' THEN ARRAY['search_path=public']
+                               ELSE ARRAY['search_path=pg_catalog, public, pg_temp'] END
+        AND encode(sha256(convert_to(p.prosrc,'UTF8')), 'hex') = e.src
+        AND has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND has_function_privilege('service_role',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT EXISTS (
+          SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee <> p.proowner AND (a.is_grantable OR a.grantee = 0
+            OR pg_get_userbyid(a.grantee) NOT IN ('authenticated','service_role'))
+        )) IS TRUE)
+    FROM expected e FULL JOIN actual p ON p.proname = e.fn
+  ) THEN
+    RAISE EXCEPTION 'Mixed balance sheet versions, unexpected definition or ACL';
+  END IF;
+END $contract$;
+
+CREATE FUNCTION pg_temp.report_bs(d date) RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+BEGIN
+  IF (SELECT v8 FROM pg_temp.bs_contract) THEN
+    RETURN public.get_balance_sheet_v8(d);
+  END IF;
+  RETURN public.get_balance_sheet_v7(d);
+END $$;
 
 -- S58 repair: get_profit_loss_v1/get_balance_sheet_v1 were dropped and bumped to
 -- _v2 (gate: reports.financial.read, SECURITY DEFINER). Set an auth context that
@@ -59,7 +120,7 @@ SELECT has_function(
 DO $baseline$
 BEGIN
   PERFORM set_config('breakery.cye_before',
-    ((get_balance_sheet_v7(CURRENT_DATE))->'equity'->>'current_year_earnings'), true);
+    ((pg_temp.report_bs(CURRENT_DATE))->'equity'->>'current_year_earnings'), true);
   -- S77 : même réparation pour T_RPT_FIN_05..07 — la base dev vivante poste de
   -- vraies JE le jour même (ventes POS, suite vitest), les absolus 100/40/40 ne
   -- tenaient que sur base vierge. Capture avant seed, assertions en DELTA.
@@ -141,15 +202,22 @@ SELECT is(
 -- T_RPT_FIN_08..09 — Balance Sheet math + balanced
 -- ============================================================
 SELECT is(
-  ((get_balance_sheet_v7(CURRENT_DATE))->'equity'->>'current_year_earnings')::NUMERIC
+  ((pg_temp.report_bs(CURRENT_DATE))->'equity'->>'current_year_earnings')::NUMERIC
     - current_setting('breakery.cye_before')::NUMERIC,
   40::NUMERIC,
   'T_RPT_FIN_08 — Balance Sheet CYE moved by seeded net profit (+40)'
 );
 SELECT ok(
-  ((get_balance_sheet_v7(CURRENT_DATE))->>'balanced')::BOOLEAN,
+  ((pg_temp.report_bs(CURRENT_DATE))->>'balanced')::BOOLEAN,
   'T_RPT_FIN_09 — Balance Sheet is balanced (A = L + E + CYE)'
 );
+
+-- A true flag alone cannot certify a balanced report.
+SELECT is((bs->>'delta')::numeric, 0::numeric, 'Global balance delta is zero')
+FROM (SELECT pg_temp.report_bs(CURRENT_DATE) AS bs) r;
+SELECT is((bs#>>'{assets,total}')::numeric - (bs#>>'{liabilities,total}')::numeric
+          - (bs#>>'{equity,total}')::numeric, 0::numeric, 'Global statement totals reconcile')
+FROM (SELECT pg_temp.report_bs(CURRENT_DATE) AS bs) r;
 
 -- ============================================================
 -- T_RPT_FIN_10..11 — Cash Flow : la réconciliation est une identité
