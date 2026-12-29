@@ -5,6 +5,7 @@
 -- Lancer via MCP execute_sql dans BEGIN/ROLLBACK.
 
 BEGIN;
+\ir helpers/cancel_contract.sql
 \ir helpers/released_report_days.sql
 SELECT pg_temp.fixture_released_days(current_date,current_date);
 CREATE EXTENSION IF NOT EXISTS pgtap;
@@ -58,9 +59,11 @@ SELECT ok((SELECT (v->'summary'->>'total_automatic_waste_value')::numeric >= 300
    AND (v->'summary'->>'total_automatic_waste_qty')::numeric >= 3 FROM _r),
   'W8 le résumé compte la perte automatique');
 SELECT ok(NOT has_function_privilege('anon','public.get_wastage_report_v6(text,text)','EXECUTE')
-  AND has_function_privilege('authenticated','public.get_wastage_report_v6(text,text)','EXECUTE')
+  AND (SELECT valid AND has_function_privilege('authenticated',
+    CASE WHEN active THEN 'public.get_wastage_report_v7(text,text)' ELSE 'public.get_wastage_report_v6(text,text)' END,
+    'EXECUTE') FROM pg_temp.cancel_contract)
   AND to_regprocedure('public.get_wastage_report_v5(text,text)') IS NULL,
-  'W9 v6 fermée à anon, ouverte à authenticated ; v5 supprimée');
+  'W9 version active fermée à anon, ouverte à authenticated ; v5 supprimée');
 
 -- ── Contrôles du propriétaire (controls_daily v2) ─────────────────────────
 -- Une expiration Delight d'hier, déclarée au nom d'un employé : elle doit

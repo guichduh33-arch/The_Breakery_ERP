@@ -13,6 +13,7 @@
 -- Run via MCP execute_sql (Docker retired): paste the body between BEGIN/ROLLBACK.
 
 BEGIN;
+\ir helpers/cancel_contract.sql
 SELECT plan(11);
 
 SELECT is(has_function_privilege('authenticated', 'public.refund_order_rpc_v14(uuid,jsonb,jsonb,text,uuid,uuid,uuid)', 'EXECUTE'),
@@ -37,8 +38,10 @@ SELECT is(has_function_privilege('anon', 'public.cancel_order_item_rpc_v7(uuid,t
           false, 'cancel_order_item_rpc_v7 NOT executable by anon');
 SELECT is(has_function_privilege('public', 'public.cancel_order_item_rpc_v7(uuid,text,uuid,uuid,uuid,numeric)', 'EXECUTE'),
           false, 'cancel_order_item_rpc_v7 NOT executable by PUBLIC');
-SELECT is(has_function_privilege('service_role', 'public.cancel_order_item_rpc_v7(uuid,text,uuid,uuid,uuid,numeric)', 'EXECUTE'),
-          true, 'cancel_order_item_rpc_v7 executable by service_role');
+SELECT is(valid AND has_function_privilege('service_role',
+          CASE WHEN active THEN 'public.cancel_order_item_rpc_v8(uuid,text,uuid,uuid,uuid,jsonb)'
+               ELSE 'public.cancel_order_item_rpc_v7(uuid,text,uuid,uuid,uuid,numeric)' END, 'EXECUTE'),
+          true, 'only the active cancellation RPC is executable by service_role') FROM pg_temp.cancel_contract;
 
 SELECT * FROM finish();
 ROLLBACK;

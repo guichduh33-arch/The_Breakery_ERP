@@ -1,5 +1,6 @@
 -- Préparé localement ; exécution cloud après déploiement et autorisation explicite.
 BEGIN;
+\ir helpers/cancel_contract.sql
 SELECT no_plan();
 CREATE TEMP TABLE cancel_fixture(actor uuid, auth_id uuid, order_id uuid, product_id uuid, key uuid, stamp timestamptz, items jsonb, losses jsonb);
 DO $fixture$
@@ -33,7 +34,10 @@ END;
 $fixture$;
 SELECT ok(NOT has_function_privilege('anon','public.cancel_unpaid_order_v2(uuid,timestamptz,jsonb,jsonb,text,uuid,uuid,uuid)','EXECUTE'),'anon/PUBLIC refusés');
 SELECT ok(NOT has_function_privilege('authenticated','public.cancel_unpaid_order_v2(uuid,timestamptz,jsonb,jsonb,text,uuid,uuid,uuid)','EXECUTE'),'client direct refusé');
-SELECT ok(has_function_privilege('service_role','public.cancel_unpaid_order_v2(uuid,timestamptz,jsonb,jsonb,text,uuid,uuid,uuid)','EXECUTE'),'EF autorisée');
+SELECT ok(valid AND has_function_privilege('service_role',
+  CASE WHEN active THEN 'public.cancel_unpaid_order_v3(uuid,timestamptz,jsonb,jsonb,text,uuid,uuid,uuid)'
+       ELSE 'public.cancel_unpaid_order_v2(uuid,timestamptz,jsonb,jsonb,text,uuid,uuid,uuid)' END,
+  'EXECUTE'),'EF autorisée uniquement sur la version active') FROM pg_temp.cancel_contract;
 CREATE TEMP TABLE cancel_denied AS
   SELECT id,auth_user_id FROM public.user_profiles WHERE is_active AND deleted_at IS NULL AND auth_user_id IS NOT NULL
     AND NOT public.has_permission_for_profile(id,'payments.process')

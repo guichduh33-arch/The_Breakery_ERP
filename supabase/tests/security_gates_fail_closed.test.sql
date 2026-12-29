@@ -90,7 +90,7 @@ DECLARE v_auth UUID; v_msg TEXT;
 BEGIN
   SELECT auth_user_id INTO v_auth FROM user_profiles
    WHERE role_code = 'SUPER_ADMIN' AND auth_user_id IS NOT NULL AND deleted_at IS NULL
-   LIMIT 1;
+     AND is_active ORDER BY created_at, id LIMIT 1;
   PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
   BEGIN
     PERFORM public.retry_sale_journal_entry_v5('00000000-0000-0000-0000-0000000000ff'::uuid);
