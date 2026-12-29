@@ -57,6 +57,10 @@ const DAILY = {
 function respond(daily: unknown = DAILY) {
   state.rpc.mockImplementation((fn: string, args?: unknown) => {
     // Comme la RPC, la réponse renvoie le jour demandé.
+    if (fn === 'controls_exceptions_v2') {
+      const unavailable = Promise.resolve({ data: null, error: { code: 'PGRST202' } });
+      return Object.assign(unavailable, { abortSignal: () => unavailable });
+    }
     if (fn === 'controls_register_v1') {
       const day = (args as { p_day?: string } | undefined)?.p_day ?? '2026-12-07';
       return Promise.resolve({ data: { ...(daily as object), day }, error: null });
@@ -108,7 +112,7 @@ describe('ControlsPage — daily', () => {
     renderPage();
     await screen.findByTestId('controls-section-review');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Ready to approve', 'Review today (3)', 'Watch (1)', 'Owner actions (1)', 'Already explained (1)']);
+    expect(headings).toEqual(['Ready to approve', 'Yesterday exceptions', 'Review today (3)', 'Watch (1)', 'Owner actions (1)', 'Already explained (1)']);
     expect(screen.getByTestId('controls-count-review')).toHaveTextContent('3');
 
     const review = screen.getByTestId('controls-section-review');
