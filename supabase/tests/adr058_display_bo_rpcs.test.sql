@@ -9,6 +9,7 @@
 -- remarque, une perte de règle, deux réserves Delight et un manque de rejeu.
 -- Aucune ligne existante n'est modifiée ; tout disparaît avec le ROLLBACK.
 BEGIN;
+\ir helpers/cancel_contract.sql
 SELECT plan(35);
 
 CREATE TEMP TABLE _r AS SELECT gen_random_uuid() oa, gen_random_uuid() op, gen_random_uuid() ca, gen_random_uuid() cp,
@@ -95,7 +96,9 @@ SELECT ok(NOT EXISTS(SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a
   'A2 PUBLIC n''a aucun EXECUTE (ACL explicites, non vides)');
 SELECT ok(has_function_privilege('authenticated','public.set_product_display_settings_v1(uuid,display_day_end_rule,integer,display_feed,display_count_mode)','EXECUTE')
   AND has_function_privilege('authenticated','public.set_delight_combo_v1(uuid,boolean)','EXECUTE')
-  AND has_function_privilege('authenticated','public.get_display_day_review_v1(date)','EXECUTE'), 'A3 authenticated les exécute');
+  AND (SELECT valid AND has_function_privilege('authenticated',
+    CASE WHEN active THEN 'public.get_display_day_review_v2(date)' ELSE 'public.get_display_day_review_v1(date)' END,
+    'EXECUTE') FROM pg_temp.cancel_contract), 'A3 authenticated exécute les RPC actives uniquement');
 SELECT ok((SELECT bool_and(prosecdef) FROM pg_proc WHERE oid IN
    ('public.set_product_display_settings_v1(uuid,display_day_end_rule,integer,display_feed,display_count_mode)'::regprocedure,
     'public.set_delight_combo_v1(uuid,boolean)'::regprocedure,'public.get_display_day_review_v1(date)'::regprocedure)),

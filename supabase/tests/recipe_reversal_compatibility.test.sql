@@ -1,5 +1,6 @@
 -- Ventes de part et d'autre de la bascule : calcul choisi, replays et restitutions.
 BEGIN;
+\ir helpers/cancel_contract.sql
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path=public,extensions,pg_catalog;
 \ir helpers/pin_session.sql
@@ -136,7 +137,9 @@ BEGIN
 END $client_revision$;
 INSERT INTO unit_compat_tap SELECT throws_ok($q$SELECT * FROM _resolve_order_recipe_restoration_v1(gen_random_uuid(),gen_random_uuid(),1)$q$,'P0002','order_not_found','restoration requires original order');
 INSERT INTO unit_compat_tap SELECT throws_ok($q$UPDATE orders SET recipe_consumption_revision=3 WHERE id=(SELECT order_id FROM unit_compat_cases LIMIT 1)$q$,'23514',NULL,'unknown revisions refused');
-INSERT INTO unit_compat_tap SELECT ok((SELECT count(*)=8 AND bool_and(NOT has_function_privilege('authenticated',p.oid,'EXECUTE') AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND has_function_privilege('service_role',p.oid,'EXECUTE')) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN('_resolve_recipe_consumption_v2','_resolve_recipe_consumption_legacy_v1','_resolve_order_recipe_restoration_v1','_record_order_item_waste_v2','refund_order_rpc_v14','void_order_rpc_v13','cancel_order_item_rpc_v7','cancel_unpaid_order_v2')),'internal and reversal functions retain service-only ACL');
+INSERT INTO unit_compat_tap SELECT ok((SELECT count(*)=8 AND (SELECT valid FROM pg_temp.cancel_contract) AND bool_and(NOT has_function_privilege('authenticated',p.oid,'EXECUTE') AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND has_function_privilege('service_role',p.oid,'EXECUTE')) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN('_resolve_recipe_consumption_v2','_resolve_recipe_consumption_legacy_v1','_resolve_order_recipe_restoration_v1','_record_order_item_waste_v2','refund_order_rpc_v14','void_order_rpc_v13',
+  CASE WHEN (SELECT active FROM pg_temp.cancel_contract) THEN 'cancel_order_item_rpc_v8' ELSE 'cancel_order_item_rpc_v7' END,
+  CASE WHEN (SELECT active FROM pg_temp.cancel_contract) THEN 'cancel_unpaid_order_v3' ELSE 'cancel_unpaid_order_v2' END)),'internal and reversal functions retain service-only ACL');
 DO $failed_consumption$
 DECLARE f record; k uuid:=gen_random_uuid(); before_count bigint; failed boolean:=false;
 BEGIN

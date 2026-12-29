@@ -32,13 +32,16 @@ DECLARE
   v_audit_base INT;
 BEGIN
   SELECT auth_user_id, id INTO v_super_auth, v_super_prof
-    FROM user_profiles WHERE role_code = 'SUPER_ADMIN' AND deleted_at IS NULL AND auth_user_id IS NOT NULL LIMIT 1;
+    FROM user_profiles WHERE role_code = 'SUPER_ADMIN' AND deleted_at IS NULL AND auth_user_id IS NOT NULL
+      AND is_active ORDER BY created_at, id LIMIT 1;
 
   SELECT auth_user_id INTO v_manager_auth
-    FROM user_profiles WHERE role_code = 'MANAGER' AND deleted_at IS NULL AND auth_user_id IS NOT NULL LIMIT 1;
+    FROM user_profiles WHERE role_code = 'MANAGER' AND deleted_at IS NULL AND auth_user_id IS NOT NULL
+      AND is_active ORDER BY created_at, id LIMIT 1;
 
   SELECT auth_user_id INTO v_cashier_auth
-    FROM user_profiles WHERE role_code = 'CASHIER' AND deleted_at IS NULL AND auth_user_id IS NOT NULL LIMIT 1;
+    FROM user_profiles WHERE role_code = 'CASHIER' AND deleted_at IS NULL AND auth_user_id IS NOT NULL
+      AND is_active ORDER BY created_at, id LIMIT 1;
 
   -- Save for later DO blocks
   PERFORM set_config('breakery.super_auth',   v_super_auth::text,   true);
