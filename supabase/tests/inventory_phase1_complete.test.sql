@@ -140,7 +140,8 @@ DO $$
 DECLARE v_uid UUID;
 BEGIN
   SELECT auth_user_id INTO v_uid FROM user_profiles
-   WHERE role_code='MANAGER' AND deleted_at IS NULL LIMIT 1;
+   WHERE role_code='MANAGER' AND deleted_at IS NULL
+     AND is_active AND auth_user_id IS NOT NULL ORDER BY created_at, id LIMIT 1;
   PERFORM set_config('breakery.t12_pass',
     (
       has_permission(v_uid, 'inventory.opname.create')    AND
@@ -164,7 +165,8 @@ DO $$
 DECLARE v_uid UUID;
 BEGIN
   SELECT auth_user_id INTO v_uid FROM user_profiles
-   WHERE role_code='MANAGER' AND deleted_at IS NULL LIMIT 1;
+   WHERE role_code='MANAGER' AND deleted_at IS NULL
+     AND is_active AND auth_user_id IS NOT NULL ORDER BY created_at, id LIMIT 1;
   PERFORM set_config('breakery.t13_pass',
     (
       NOT has_permission(v_uid, 'inventory.opname.finalize') AND
@@ -196,7 +198,7 @@ BEGIN
      -- SYS-CRON (SUPER_ADMIN, inactif, sans compte auth) ferait sortir NULL,
      -- et has_permission(NULL, ...) repond faux : T14 rouge une fois sur deux.
      AND auth_user_id IS NOT NULL AND is_active
-   ORDER BY employee_code LIMIT 1;
+   ORDER BY created_at, id LIMIT 1;
   PERFORM set_config('breakery.t14_pass',
     (
       has_permission(v_uid, 'inventory.opname.finalize')  AND
