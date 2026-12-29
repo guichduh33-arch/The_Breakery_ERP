@@ -16,6 +16,7 @@ import { todayIsoDate } from '@breakery/utils';
 import { TabsList, TabsTrigger } from '@/components/BackofficeUi.js';
 import { NavBreadcrumb } from '@/components/NavBreadcrumb.js';
 import { PageHeader } from '@/components/PageHeader.js';
+import { ExceptionDashboard } from '@/features/controls/components/ExceptionDashboard.js';
 import { ControlsFindings } from '@/features/controls/components/ControlsFindings.js';
 import { SettlementsPanel } from '@/features/controls/components/SettlementsPanel.js';
 import { ReadyToApprove } from '@/features/controls/components/ReadyToApprove.js';
@@ -58,7 +59,7 @@ export default function ControlsPage(): JSX.Element {
       <NavBreadcrumb />
       <PageHeader
         title="Risk &amp; Exceptions"
-        subtitle="Owner checks computed live from the data. Nothing here changes the data."
+        subtitle="Signals for review. A signal alone does not establish fraud."
       />
 
       {/* ADR-061 — au-dessus des onglets : indépendant du jour choisi. */}
@@ -120,6 +121,7 @@ function ControlsView({ view, date, max, onDate }: ViewProps): JSX.Element {
         )}
       </div>
 
+      <ExceptionDashboard key={view + date} day={date} week={view === 'weekly'} />
       {q.isLoading ? (
         <p className="text-sm text-text-muted" role="status">Running the controls…</p>
       ) : q.error !== null ? (
