@@ -159,7 +159,6 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   UPDATE products SET current_stock = 10
     WHERE id = '99999999-aaaa-bbbb-cccc-111111111111'::uuid;
-  DELETE FROM stock_movements WHERE reference_id IN (SELECT id FROM stock_declarations WHERE idempotency_key=v_key);
 
   SELECT pg_temp.approved_adjustment(
     '99999999-aaaa-bbbb-cccc-111111111111'::uuid, 12, 'T4 first', v_key
@@ -362,10 +361,6 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   UPDATE products SET current_stock = 50
     WHERE id = '99999999-aaaa-bbbb-cccc-222222222222'::uuid;
-  -- Clean any prior T13 rows so the SUM only reflects this run.
-  DELETE FROM stock_movements
-   WHERE product_id = '99999999-aaaa-bbbb-cccc-222222222222'::uuid
-     AND reason LIKE 'T13 step%';
 
   PERFORM pg_temp.approved_adjustment('99999999-aaaa-bbbb-cccc-222222222222'::uuid, 70.000, 'T13 step 1');
   SELECT current_stock INTO v_after_first FROM products

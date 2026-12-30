@@ -136,8 +136,11 @@ function appendChanges(parts: string[], context: Record<string, unknown>, detail
   const fields: Record<string, string> = {
     retail_price: 'Retail price', cost_price: 'Cost price', credit_limit: 'Credit limit',
     payment_terms_days: 'Payment terms (days)', is_active: 'Active', visible_on_pos: 'Visible on POS',
+    amount_min: 'Minimum amount', amount_max: 'Maximum amount',
     track_inventory: 'Track stock', deduct_stock: 'Deduct stock', status: 'Status', counted_qty: 'Counted quantity',
   };
+  // Un nom isolé est déjà le sujet de la ligne : il ne se décrit que dans un vrai avant / après.
+  if (Object.hasOwn(before, 'name') || Object.hasOwn(before, 'sku')) Object.assign(fields, { name: 'Name', sku: 'SKU' });
   const field = context.field === 'price' ? 'retail_price' : context.field;
   if (typeof field === 'string' && Object.hasOwn(fields, field)) {
     if (!Object.hasOwn(before, field) && context.before !== null && typeof context.before !== 'object') before[field] = context.before;
@@ -150,7 +153,7 @@ function appendChanges(parts: string[], context: Record<string, unknown>, detail
     const format = (value: unknown): string => {
       if (value === null) return 'Not set';
       const number = auditNumber(value);
-      if (['retail_price', 'cost_price', 'credit_limit'].includes(key) && number !== null) return formatIdrFull(number);
+      if (['retail_price', 'cost_price', 'credit_limit', 'amount_min', 'amount_max'].includes(key) && number !== null) return formatIdrFull(number);
       if (typeof value === 'boolean') return value ? 'Yes' : 'No';
       return typeof value === 'string' || typeof value === 'number' ? String(value) : 'Not recorded';
     };

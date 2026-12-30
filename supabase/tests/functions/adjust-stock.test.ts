@@ -124,9 +124,6 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('adjust_stock_v2 RPC —
       .select('*', { count: 'exact', head: true })
       .eq('idempotency_key', key);
     expect(count).toBe(1);
-
-    // Cleanup so subsequent test runs are stable.
-    await admin.from('stock_movements').delete().eq('idempotency_key', key);
   });
 
   it('manager: forbidden (no inventory.adjust)', async () => {

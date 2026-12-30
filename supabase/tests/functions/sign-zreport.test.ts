@@ -47,6 +47,8 @@ const MANAGER_PIN_WRONG = '999999';
 
 // Deterministic test IDs.
 const TEST_SESSION_ID  = 'feedca50-0000-0000-0000-000000002911';
+// Les traces survivent aux exécutions (`audit_logs` en ajout seul) : ne lire que les nôtres.
+const suiteStartedAt = new Date(Date.now() - 60_000).toISOString();
 const TEST_ZREPORT_ID  = 'feedca50-0000-0000-0000-000000002912';
 
 async function loginAs(employeeCode: string, _pin: string): Promise<{
@@ -120,9 +122,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)(
     afterAll(async () => {
       await adminClient.from('z_reports').delete().eq('id', TEST_ZREPORT_ID);
       await adminClient.from('pos_sessions').delete().eq('id', TEST_SESSION_ID);
-      // Clean up any audit rows created.
-      await adminClient.from('audit_logs').delete()
-        .eq('action', 'zreport.sign').eq('entity_id', TEST_ZREPORT_ID);
+      // `audit_logs` est en ajout seul : la trace de signature reste.
     });
 
     // =========================================================================
@@ -181,7 +181,8 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)(
       const { data: rows } = await adminClient.from('audit_logs')
         .select('action, entity_id, actor_id')
         .eq('action', 'zreport.sign')
-        .eq('entity_id', TEST_ZREPORT_ID);
+        .eq('entity_id', TEST_ZREPORT_ID)
+        .gte('created_at', suiteStartedAt);
 
       expect(rows).toBeTruthy();
       expect(rows!.length).toBeGreaterThanOrEqual(1);

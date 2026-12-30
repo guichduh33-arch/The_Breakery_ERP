@@ -102,7 +102,6 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('waste_stock_v2 RPC — 
       .select('*', { count: 'exact', head: true })
       .eq('idempotency_key', key);
     expect(count).toBe(1);
-    await admin.from('stock_movements').delete().eq('idempotency_key', key);
   });
 
   it('manager: quantity <= 0 → quantity_must_be_positive', async () => {

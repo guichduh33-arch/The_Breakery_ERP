@@ -72,7 +72,35 @@ export function auditCostChange(row: AuditLogRow): number | null {
 const ACCESS_CHANGE = /^(role\.|user\.(role_change|permission_override)|lan\.device\.(issue|permissions))/;
 const SENSITIVE = /^(order\.(cancel|refund|void)|pos\.(item_voided|paid_out)|production\.revert|display\.(waste|adjust|day_count_corrected)|loyalty\.adjust|customer\.store_credit_granted|product\.cost_corrected)/;
 
+/** Au-delà, une file hors ligne ordinaire n'explique plus le retard. */
+const LATE_SYNC_MINUTES = 24 * 60;
+/** Tolérance d'horloge d'un terminal en avance sur le serveur. */
+const CLOCK_AHEAD_MINUTES = 5;
+
+/**
+ * Auteur et heure d'un geste POS sont déclarés par le terminal. Le serveur ne
+ * connaît que le compte émetteur et l'heure de réception : l'écart se vérifie.
+ */
+export function auditIntegrityCue(row: AuditLogRow): string | null {
+  if (row.source !== 'pos') return null;
+  const context = auditRecord(row.metadata);
+  if (context.author_mismatch === true) {
+    const sender = typeof context.sent_by_name === 'string' ? context.sent_by_name : 'another account';
+    return `Reported for one account but sent by ${sender}. This can follow a handover after an offline period; confirm who acted.`;
+  }
+  const delay = auditNumber(context.sync_delay_minutes);
+  if (delay !== null && delay > LATE_SYNC_MINUTES) return 'Received more than 24 hours after the time declared by the device. Confirm the time of the event.';
+  if (delay !== null && delay < -CLOCK_AHEAD_MINUTES) return 'The device declared a time later than its reception. Check the device clock.';
+  return null;
+}
+
+/** Consigne métier et écart d'intégrité se cumulent : l'un ne masque jamais l'autre. */
 export function auditReviewCue(row: AuditLogRow): string | null {
+  const cues = [businessReviewCue(row), auditIntegrityCue(row)].filter((cue) => cue !== null);
+  return cues.length > 0 ? cues.join(' ') : null;
+}
+
+function businessReviewCue(row: AuditLogRow): string | null {
   const context = auditRecord(row.metadata);
   const details = auditRecord(row.payload);
   if (row.action === 'login.failed') return 'Verify repeated attempts against this account; the person attempting sign-in is unknown.';
@@ -91,6 +119,7 @@ export function auditReviewCue(row: AuditLogRow): string | null {
   if (row.action === 'pos.receipt_reprinted') return 'Receipt reprint request. Compare with the original payment and other copies.';
   if (row.action === 'pos.payment_failed') return 'Payment attempt rejected. Check the failure code and whether the sale was completed afterwards.';
   if (row.action === 'shift.cash_movement' && context.direction === 'out') return 'Cash withdrawal recorded. Verify the reason, accounting counterpart and supporting record.';
+  if (row.action.startsWith('expense_threshold.')) return 'Expense approval limits changed. Compare the previous and new limits, and the expenses approved afterwards.';
   if (row.action === 'customer.update_credit_terms' || row.action.startsWith('customer_price.')) return 'Customer terms changed. Verify the approved price or credit limit.';
   if (auditNegativeStockOverride(row)) return 'Negative stock override recorded. Verify the authorisation and stock reconciliation.';
   if (SENSITIVE.test(row.action)) {
@@ -117,6 +146,7 @@ export function auditRowSeverity(row: AuditLogRow, thresholds: AuditThresholds =
   if (row.action === 'login.failed') return (auditNumber(context.attempts) ?? 0) >= 3 ? 'high' : 'medium';
   if (ACCESS_CHANGE.test(row.action) || context.self_approval === true) return 'high';
   if (/^order\.(refund|void)/.test(row.action) || row.action === 'pos.offline_intent_quarantined') return 'high';
+  if (auditIntegrityCue(row) !== null) return 'medium';
   if (row.action === 'pos.receipt_reprinted' || row.action === 'pos.payment_failed') return 'low';
   return 'medium';
 }

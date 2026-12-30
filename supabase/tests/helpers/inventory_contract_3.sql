@@ -13,7 +13,6 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_admin);
   UPDATE products SET current_stock = 10
     WHERE id = '99999999-aaaa-bbbb-cccc-111111111111'::uuid;
-  DELETE FROM stock_movements WHERE reference_id IN (SELECT id FROM stock_declarations WHERE idempotency_key=v_key);
 
   SELECT pg_temp.approved_adjustment(
     '99999999-aaaa-bbbb-cccc-111111111111'::uuid, 13, 'T26 original reason', v_key

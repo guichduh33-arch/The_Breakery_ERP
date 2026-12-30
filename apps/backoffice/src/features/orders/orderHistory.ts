@@ -66,6 +66,7 @@ export const ORDER_HISTORY_LABELS: Readonly<Record<string, string>> = {
   'order.cancel_item': 'Item cancellation authorized',
   'order.table_transfer': 'Table changed',
   'order.discount_applied': 'Discount authorized',
+  'order.line_discount': 'Line discount recorded',
   'order.picked_up': 'Order picked up',
   'kds.preparation_started': 'Preparation started',
   'kds.item_served': 'Item served',

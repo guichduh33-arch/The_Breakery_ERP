@@ -70,8 +70,11 @@ SELECT throws_ok(format($$SELECT create_b2b_order_v12(%L, %L::jsonb, NULL, NULL,
 SELECT is((SELECT count(*) FROM orders WHERE idempotency_key = pg_temp.k('ckey')), 1::bigint, 'only one order exists for the key');
 -- Commande antérieure à la v12 : pas d'empreinte, seul le client est vérifié.
 UPDATE bcf SET r = create_b2b_order_v12(pg_temp.k('cust'), pg_temp.basket('pa:1'), NULL, NULL, id) WHERE k='lkey';
+-- `audit_logs` est en ajout seul : la fixture neutralise le trigger pour cette seule écriture.
+SET LOCAL session_replication_role = replica;
 UPDATE audit_logs SET metadata = metadata - 'request_fingerprint'
  WHERE action='b2b.order.created' AND entity_id=(SELECT (r->>'order_id')::uuid FROM bcf WHERE k='lkey');
+SET LOCAL session_replication_role = origin;
 SELECT ok((create_b2b_order_v12(pg_temp.k('cust'), pg_temp.basket('pa:3'), NULL, NULL, pg_temp.k('lkey'))->>'idempotent_replay')::boolean,
   'an order without stored fingerprint still replays for the same customer');
 

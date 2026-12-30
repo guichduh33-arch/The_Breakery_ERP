@@ -27,7 +27,7 @@ interface Props {
  * Lot F1 (audit Finance du 2026-11-30) — une tranche « min ≥ max » partait
  * telle quelle au serveur, et un chevauchement avec une tranche de la même
  * portée (même catégorie, ou règle générale) ne se découvrait qu'au refus de
- * `set_expense_threshold_v4` (`threshold_overlap`, même test
+ * `set_expense_threshold_v5` (`threshold_overlap`, même test
  * `min < amount_max AND max > amount_min`). La borne haute est EXCLUSIVE
  * (libellé du champ) : [min, max). Les deux cas bloquent « Save ».
  */
@@ -54,7 +54,7 @@ export function thresholdRangeCheck(
   };
 }
 
-/** Message lisible pour un refus de `set_expense_threshold_v4`. */
+/** Message lisible pour un refus de `set_expense_threshold_v5`. */
 export function thresholdSaveErrorMessage(message: string): string {
   if (message.includes('threshold_overlap')) {
     return 'Another bracket of the same rule already covers part of this range. Change the amounts or edit that bracket.';

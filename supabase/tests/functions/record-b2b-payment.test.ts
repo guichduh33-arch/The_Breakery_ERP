@@ -90,7 +90,6 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('B2B Foundation — reco
     }
     for (const id of createdOrderIds) {
       try { await admin.from('order_items').delete().eq('order_id', id); } catch (_) { /* ignore */ }
-      try { await admin.from('stock_movements').delete().eq('reference_id', id); } catch (_) { /* ignore */ }
       try { await admin.from('orders').delete().eq('id', id); } catch (_) { /* ignore */ }
     }
     // Reset balance for stable customer

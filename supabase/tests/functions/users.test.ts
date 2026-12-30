@@ -40,7 +40,6 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('users — RPC cycle (Ph
       // pas lu : l'échec passait inaperçu, laissant un profil orphelin à CHAQUE
       // exécution (24 accumulés entre le 2026-07-14 et le 2026-08-10).
       await admin.from('user_sessions').delete().eq('user_id', profileId);
-      await admin.from('audit_logs').delete().eq('entity_id', profileId);
       const { error: delErr } = await admin.from('user_profiles').delete().eq('id', profileId);
       // Un nettoyage qui échoue doit être bruyant : c'est le silence qui a laissé
       // la base dériver.
