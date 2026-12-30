@@ -104,8 +104,10 @@ BEGIN
     FROM pg_temp.activity_baseline(p_cursor:=v_cfg->>'cursor',p_limit:=(v_cfg->>'limit')::integer,
       p_actor_id:=(v_cfg->>'actor')::uuid,p_action:=v_cfg->>'action',p_entity_type:=v_cfg->>'type',
       p_entity_id:=(v_cfg->>'entity')::uuid,p_date_start:=v_cfg->>'start',p_date_end:=v_cfg->>'end') r;
-    -- Les colonnes ajoutées sortent de la comparaison : le contrat historique reste identique.
-    SELECT COALESCE(jsonb_agg(to_jsonb(r) - ARRAY['actor_role','order_id','order_number','device_id','device_label','device_seq','product_id','product_name'] ORDER BY r.created_at DESC,r.id DESC),'[]') INTO v_actual
+    -- Les colonnes et les trois indices d'intégrité ajoutés sortent de la comparaison :
+    -- le contrat historique reste identique (indices vérifiés par audit_integrity).
+    SELECT COALESCE(jsonb_agg(to_jsonb(r) - ARRAY['actor_role','order_id','order_number','device_id','device_label','device_seq','product_id','product_name']
+      || jsonb_build_object('metadata',r.metadata - ARRAY['sent_by_name','author_mismatch','sync_delay_minutes']) ORDER BY r.created_at DESC,r.id DESC),'[]') INTO v_actual
     FROM get_activity_logs_v5(p_cursor:=v_cfg->>'cursor',p_limit:=(v_cfg->>'limit')::integer,
       p_actor_id:=(v_cfg->>'actor')::uuid,p_action:=v_cfg->>'action',p_entity_type:=v_cfg->>'type',
       p_entity_id:=(v_cfg->>'entity')::uuid,p_date_start:=v_cfg->>'start',p_date_end:=v_cfg->>'end') r;

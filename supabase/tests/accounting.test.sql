@@ -431,20 +431,22 @@ SELECT is(
      WHERE tgrelid = 'stock_movements'::regclass
        AND tgenabled = 'O'
        AND NOT tgisinternal),
-  ARRAY['audit_cost_correction','historical_import_stock_stamp','tr_20_je_emit','tr_update_product_cost_on_purchase']::TEXT,
-  'T_TRIGGER_ORDER_STOCK_MOVEMENTS (M1): cost audit, historical stamp, JE emission and purchase costing only'
+  ARRAY['append_only_rows','append_only_truncate','audit_cost_correction','historical_import_stock_stamp','tr_20_je_emit','tr_update_product_cost_on_purchase']::TEXT,
+  'T_TRIGGER_ORDER_STOCK_MOVEMENTS (M1): append-only guards, cost audit, historical stamp, JE emission and purchase costing only'
 );
 
 -- ---------------------------------------------------------------------------
 -- T_F1_NO_UPDATE_INVARIANT (B1)
 -- ---------------------------------------------------------------------------
--- tgtype bits — see catalog : bit 16 = AFTER UPDATE.
+-- tgtype : bit 16 = UPDATE, bit 2 = BEFORE. Le verrou `append_only_rows` est un
+-- BEFORE qui refuse l'écriture ; l'inventaire exact ci-dessus couvre les autres.
 SELECT is(
   (SELECT COUNT(*)::INT FROM pg_trigger
      WHERE tgrelid = 'stock_movements'::regclass
        AND tgenabled = 'O'
        AND NOT tgisinternal
-       AND (tgtype & 16) = 16),
+       AND (tgtype & 16) = 16
+       AND (tgtype & 2) = 0),
   0,
   'T_F1_NO_UPDATE_INVARIANT (B1): no AFTER-UPDATE trigger on stock_movements'
 );
