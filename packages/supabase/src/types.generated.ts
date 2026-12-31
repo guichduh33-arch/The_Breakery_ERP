@@ -9719,7 +9719,7 @@ export type Database = {
         }
         Returns: Json
       }
-      receive_purchase_order_v9: {
+      receive_purchase_order_v10: {
         Args: {
           p_idempotency_key?: string
           p_po_id: string

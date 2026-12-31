@@ -68,10 +68,10 @@ BEGIN
     p_payment_terms := 'credit', p_vat_rate := 0.0);
 
   SELECT id INTO v_item FROM purchase_order_items WHERE po_id = (v_r1->>'po_id')::uuid;
-  v_g1 := receive_purchase_order_v9((v_r1->>'po_id')::uuid,
+  v_g1 := receive_purchase_order_v10((v_r1->>'po_id')::uuid,
     jsonb_build_array(jsonb_build_object('po_item_id', v_item, 'received_quantity', 1)));
   SELECT id INTO v_item FROM purchase_order_items WHERE po_id = (v_r2->>'po_id')::uuid;
-  v_g2 := receive_purchase_order_v9((v_r2->>'po_id')::uuid,
+  v_g2 := receive_purchase_order_v10((v_r2->>'po_id')::uuid,
     jsonb_build_array(jsonb_build_object('po_item_id', v_item, 'received_quantity', 1)));
 
   PERFORM set_config('tnum.po1', v_r1->>'po_number', true);
@@ -105,7 +105,7 @@ SELECT ok(
 SELECT is(
   (SELECT count(*)::int FROM pg_proc
     WHERE proname IN ('create_purchase_order_v4', 'import_purchases_v3',
-                      'receive_purchase_order_v9', 'next_count_number')
+                      'receive_purchase_order_v10', 'next_count_number')
       AND prosrc ~* 'lpad\([^;]*,\s*4\s*,\s*''0''\)'),
   0,
   'T5: no number generator keeps the truncating lpad expression'
@@ -122,7 +122,7 @@ SELECT is(
 SELECT ok(
   NOT has_function_privilege('anon', 'public.create_purchase_order_v4(uuid,jsonb,date,date,text,numeric,text,uuid,numeric,numeric)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.import_purchases_v3(jsonb,boolean,uuid)', 'EXECUTE')
-  AND NOT has_function_privilege('anon', 'public.receive_purchase_order_v9(uuid,jsonb,uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.receive_purchase_order_v10(uuid,jsonb,uuid)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.next_count_number()', 'EXECUTE'),
   'T7: anon cannot execute the new versions'
 );

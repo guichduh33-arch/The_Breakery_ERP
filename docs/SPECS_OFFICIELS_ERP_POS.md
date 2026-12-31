@@ -524,7 +524,9 @@ pas — quand le stock de départ est nul ou négatif. Il se pondère contre le 
 
 **FAIT** — Le stock négatif est autorisé à la vente (réglage global), **toujours
 bloqué** pour une commande B2B quel que soit le réglage (ADR-036), et bloqué en
-production sauf forçage sous permission dédiée (ADR-008).
+production sauf forçage sous permission dédiée (ADR-008). Depuis le 2026-12-31,
+en dev seulement, la réception d'un bon de commande passe même si le stock reste
+sous zéro après l'entrée ; en production elle est encore refusée.
 
 **FAIT** — Depuis le 2026-11-14, sur les deux bases, une vente, une annulation,
 un remboursement ou une perte sur commande annulée ne change plus le compteur
