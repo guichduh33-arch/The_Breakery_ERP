@@ -11,6 +11,8 @@ export interface EntryRow {
   waste: string;
   wasteReason: WasteReason | '';
   note: string;
+  /** ADR-079 — pièces prises en vitrine ; vide = pas encore répondu. */
+  fresh?: string;
 }
 
 /** Toutes les lignes saisies doivent être valides : jamais de lot partiel silencieux. */
@@ -40,11 +42,24 @@ export function validateProductionEntry(rows: EntryRow[], productionAt: string):
     if (waste > 0 && row.wasteReason === '') {
       error ??= `${row.product.name}: select a waste reason.`;
     }
+    // Une réponse est exigée, zéro compris : une case vide ignorée ferait passer
+    // des Croissant devenus almonds pour des pertes au comptage du soir.
+    const base = row.product.fresh_base ?? null;
+    const fresh = base === null ? null : parseStockQuantity(row.fresh ?? '');
+    if (base !== null) {
+      const max = base.per_unit === null ? null : parseStockQuantity(((baseQuantity + waste) * base.per_unit).toFixed(3));
+      if (fresh === null) {
+        error ??= `${row.product.name}: enter how many ${base.name} came from the display. Enter 0 if none.`;
+      } else if (max !== null && fresh > max) {
+        error ??= `${row.product.name}: at most ${max} ${base.name} can come from the display for this quantity.`;
+      }
+    }
     items.push({
       productId: row.product.id,
       quantityProduced: baseQuantity,
       ...(waste > 0 ? { quantityWaste: waste } : {}),
       ...(waste > 0 && row.wasteReason !== '' ? { wasteReason: row.wasteReason } : {}),
+      ...(fresh !== null ? { freshQty: fresh } : {}),
     });
   }
   if (productionAt.trim() === '' || !Number.isFinite(new Date(productionAt).getTime())) {

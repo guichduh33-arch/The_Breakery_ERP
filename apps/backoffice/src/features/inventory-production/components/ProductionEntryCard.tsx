@@ -19,8 +19,10 @@ import {
   useRecordBatchProduction,
   RecordBatchProductionError,
 } from '../hooks/useRecordBatchProduction.js';
+import { batchProductionErrorText } from '../productionEntryErrors.js';
 import { validateProductionEntry, type EntryRow } from '../productionEntryValidation.js';
 import { WASTE_REASON_LABELS, WASTE_REASON_OPTIONS, isWasteReason } from '../wasteReasons.js';
+import { FreshPiecesField } from './FreshPiecesField.js';
 import { IngredientAggregatePreview } from './IngredientAggregatePreview.js';
 import { formatStockQuantity } from '@/features/inventory/stockQuantity.js';
 import { STOCK_PRECISION_MESSAGE } from '../stockPrecision.js';
@@ -142,10 +144,15 @@ export function ProductionEntryCard({ sectionId, sectionName, selectedDate }: Pr
 
     recordMut.mutate(args, {
       onSuccess: (res) => {
-        if (res.forced_negative === true) {
+        if (res.idempotent_replay) {
+          toast.warning(`${res.batch_number} was already recorded. Changes made since the first try were not saved: check the production.`);
+        } else if (res.forced_negative === true) {
           toast.warning(`Recorded ${res.batch_number} — forced below stock (traced in the audit log).`);
         } else {
           toast.success(`Recorded ${res.batch_number} (${res.production_records.length} item(s)).`);
+        }
+        if (res.fresh_uses?.some((use) => !use.applied) === true) {
+          toast.warning('The display was already counted for this day, so the fresh pieces were not taken out of it.');
         }
         reset();
         setIdempotencyKey(crypto.randomUUID());
@@ -162,16 +169,8 @@ export function ProductionEntryCard({ sectionId, sectionName, selectedDate }: Pr
           } else if (err.code === 'force_negative_forbidden') {
             setForceNegative(false);
             setFormError('You are not allowed to force a production below stock.');
-          } else if (err.code === 'invalid_production_date') {
-            setFormError('Invalid production date/time.');
-          } else if (err.code === 'recipe_not_found') {
-            setFormError('A selected product has no active recipe.');
-          } else if (err.code === 'waste_reason_required' || err.code === 'invalid_waste_reason') {
-            setFormError('Every line with waste needs a valid waste reason.');
-          } else if (err.code === 'unit_conversion_missing') {
-            setFormError('A recipe line uses a unit that cannot be converted to the material stock unit. Fix the recipe first.');
           } else {
-            setFormError(`Error: ${err.code}`);
+            setFormError(batchProductionErrorText(err.code));
           }
         } else {
           setFormError('Failed to record production.');
@@ -348,6 +347,7 @@ export function ProductionEntryCard({ sectionId, sectionName, selectedDate }: Pr
                   <td className="px-4 py-3">
                     <div className="text-ink-fg">{r.product.name}</div>
                     <div className="font-mono text-xs uppercase tracking-widest text-ink-fg-dim">{r.product.sku}</div>
+                    <FreshPiecesField row={r} onChange={(fresh) => { updateRow(r.rowId, { fresh }); }} />
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">

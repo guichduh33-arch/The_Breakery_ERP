@@ -58,7 +58,7 @@ const SHORTAGE_ERROR = {
  */
 function batchCalls(): [string, { p_batch: Record<string, unknown> }][] {
   return mockRpc.mock.calls.filter(
-    (c) => c[0] === 'record_batch_production_v14',
+    (c) => c[0] === 'record_batch_production_v15',
   ) as [string, { p_batch: Record<string, unknown> }][];
 }
 
@@ -170,7 +170,7 @@ describe('ADR-008 D4 — force-negative escape hatch (ProductionEntryCard)', () 
     const lastCall = calls[calls.length - 1]!;
     // Le hook soumet le lot à la famille `record_batch_production` ;
     // le forçage reste porté par son enveloppe atomique.
-    expect(lastCall[0]).toBe('record_batch_production_v14');
+    expect(lastCall[0]).toBe('record_batch_production_v15');
     expect(lastCall[1].p_batch.force_negative).toBe(true);
   });
 });

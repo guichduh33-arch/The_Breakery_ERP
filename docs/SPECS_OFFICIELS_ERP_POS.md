@@ -597,6 +597,12 @@ un produit à durée maximale : l'équipe déclare ce qu'elle jette. Seule la r�
 Delight non vendue le lendemain reste déclarée en perte par le comptage
 ([ADR-068](adr/068-comptage-sans-perte-automatique-sauf-reserve-delight.md),
 décision de Mamat du 2026-12-11).
+À la saisie d'une production d'almonds, l'équipe indique combien de pièces
+viennent du frais : elles sortent de la vitrine du produit de base, sans toucher
+le stock général. Les pièces en trop du comptage du soir sont signalées d'abord
+au super admin seulement, dans la page Contrôles ; la caisse ne les montre pas
+([ADR-079](adr/079-viennoiseries-fraiches-pour-almonds-et-surplus.md), décision
+de Mamat du 2027-01-01).
 **À LIVRER** — La règle ci-dessus.
 
 **RÈGLE** — Chaque perte dit son origine : saisie par le personnel, ou
