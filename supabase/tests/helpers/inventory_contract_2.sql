@@ -202,8 +202,6 @@ BEGIN
   PERFORM pg_temp.set_jwt_uid(v_manager);
   UPDATE products SET current_stock = 10
     WHERE id = '99999999-aaaa-bbbb-cccc-111111111111'::uuid;
-  -- Clean any prior T20 idempotency row so we measure this run only.
-  DELETE FROM stock_movements WHERE idempotency_key=v_key;
   SELECT current_stock INTO v_before FROM products
     WHERE id = '99999999-aaaa-bbbb-cccc-111111111111'::uuid;
 

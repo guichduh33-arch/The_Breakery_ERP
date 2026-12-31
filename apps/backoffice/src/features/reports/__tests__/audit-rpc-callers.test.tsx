@@ -34,7 +34,7 @@ describe('audit RPC callers', () => {
     const { result } = renderHook(() => useAuditLogs({ pageSize: 2 }), { wrapper });
     await waitFor(() => expect(result.current.data?.pages[0]).toHaveLength(2));
     await act(async () => { await result.current.fetchNextPage(); });
-    expect(rpc).toHaveBeenNthCalledWith(2, 'get_activity_logs_v4', {
+    expect(rpc).toHaveBeenNthCalledWith(2, 'get_activity_logs_v5', {
       p_limit: 2, p_cursor: date + '|2',
     });
     await waitFor(() => expect(result.current.data?.pages.flat().map(r => r.id)).toEqual([3, 2, 1]));
@@ -48,8 +48,8 @@ describe('audit RPC callers', () => {
     const rows = await fetchAllAuditLogs({ dateStart: '2026-09-13', dateEnd: '2026-09-13', action: 'setting.update' });
     expect(rows).toHaveLength(AUDIT_EXPORT_PAGE_SIZE + 2);
     const base = { p_limit: AUDIT_EXPORT_PAGE_SIZE, p_action: 'setting.update', p_date_start: '2026-09-13', p_date_end: '2026-09-13' };
-    expect(rpc).toHaveBeenNthCalledWith(1, 'get_activity_logs_v4', base);
-    expect(rpc).toHaveBeenNthCalledWith(2, 'get_activity_logs_v4', {
+    expect(rpc).toHaveBeenNthCalledWith(1, 'get_activity_logs_v5', base);
+    expect(rpc).toHaveBeenNthCalledWith(2, 'get_activity_logs_v5', {
       ...base, p_cursor: date + '|' + String(1000 - AUDIT_EXPORT_PAGE_SIZE + 1),
     });
     expect(rpc).toHaveBeenCalledTimes(2);

@@ -33,13 +33,12 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('inventory concurrency â
     productId = String(p!.id);
   });
 
+  // `stock_movements` est en ajout seul : chaque test marque ses propres lignes.
+  let tag = '';
   beforeEach(async () => {
+    tag = `concurrent T16 ${crypto.randomUUID()}`;
     const admin = createClient(SUPABASE_URL, SERVICE);
     await admin.from('products').update({ current_stock: 100 }).eq('id', productId);
-    // Wipe prior concurrent rows so we start clean.
-    await admin.from('stock_movements').delete()
-      .eq('product_id', productId)
-      .ilike('reason', 'concurrent T16%');
   });
 
   it('T16: two parallel adjusts serialize via FOR UPDATE â€” no lost update', async () => {
@@ -52,12 +51,12 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('inventory concurrency â
       sb1.rpc('adjust_stock_v2', {
         p_product_id: productId,
         p_new_qty: 150,
-        p_reason:  'concurrent T16 path A (150)',
+        p_reason:  `${tag} path A (150)`,
       }),
       sb2.rpc('adjust_stock_v2', {
         p_product_id: productId,
         p_new_qty: 200,
-        p_reason:  'concurrent T16 path B (200)',
+        p_reason:  `${tag} path B (200)`,
       }),
     ]);
 
@@ -76,7 +75,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('inventory concurrency â
     const { data: rows } = await admin.from('stock_movements')
       .select('id, quantity, reason, created_at')
       .eq('product_id', productId)
-      .ilike('reason', 'concurrent T16%')
+      .ilike('reason', `${tag}%`)
       .order('created_at', { ascending: true });
     expect(rows).toHaveLength(2);
 
@@ -113,12 +112,12 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('inventory concurrency â
       sb1.rpc('adjust_stock_v2', {
         p_product_id: productId,
         p_new_qty: 130,
-        p_reason: 'concurrent T16 path A adjust',
+        p_reason: `${tag} path A adjust`,
       }),
       sb2.rpc('waste_stock_v2', {
         p_product_id: productId,
         p_quantity: 10,
-        p_reason: 'concurrent T16 path B waste',
+        p_reason: `${tag} path B waste`,
       }),
     ]);
     expect(rA.error, 'adjust error').toBeNull();
@@ -131,7 +130,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('inventory concurrency â
 
     const { data: rows } = await admin.from('stock_movements')
       .select('quantity, movement_type, reason').eq('product_id', productId)
-      .ilike('reason', 'concurrent T16%');
+      .ilike('reason', `${tag}%`);
     expect(rows).toHaveLength(2);
     const sum = (rows ?? []).reduce((acc, r) => acc + Number(r.quantity), 0);
     // 100 + sum(deltas) == final_stock â€” exact conservation, no lost update.

@@ -234,7 +234,7 @@ SELECT is(
 
 -- T7 : set_expense_threshold by the approver (ADMIN has expenses.thresholds.write).
 
-SELECT set_expense_threshold_v4(
+SELECT set_expense_threshold_v5(
   NULL, 'a7a70000-0000-0000-0000-0000000000c1'::uuid, 5000000, 6000000,
   '[{"role_codes":["ADMIN","SUPER_ADMIN"],"label":"ActorProf test step"}]'::jsonb
 );
@@ -290,7 +290,7 @@ SELECT is(
    WHERE n.nspname = 'public' AND p.proname IN (
      'create_expense_v4', 'submit_expense_v4', 'approve_expense_v5',
      'reject_expense_v2', 'pay_expense_v6',
-     'set_expense_threshold_v4', 'delete_expense_threshold_v2'
+     'set_expense_threshold_v5', 'delete_expense_threshold_v2'
    )),
   true,
   'T10 : anon REVOKEd on all 7 new actor-profile-fix RPC versions'

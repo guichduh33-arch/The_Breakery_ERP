@@ -99,14 +99,14 @@ export default function PermissionChangesPage(): JSX.Element {
   return (
     <ReportShell
       title="Permission Change Log"
-      subtitle={`${periodLabel(start, end)} · grants and revocations, newest first`}
+      subtitle={`${periodLabel(start, end)} · grants, revocations and role changes, newest first`}
       breadcrumb={[{ label: 'Reports', to: '/backoffice/reports' }, { label: 'Audit' }]}
       toolbar={toolbar}
       error={error}
       isEmpty={!isLoading && error === null && data !== undefined && changes.length === 0}
       emptyState={{
         title: 'No permission changes',
-        description: 'No permission was granted or revoked over this period.',
+        description: 'No permission or account role was changed over this period.',
       }}
     >
       {truncated && (
@@ -118,7 +118,7 @@ export default function PermissionChangesPage(): JSX.Element {
       <PanelCard
         title="Permission changes"
         className={truncated ? 'mt-3' : ''}
-        subtitle="One line per grant or revocation, with its author and its context."
+        subtitle="One line per grant, revocation or role change, with its author and its context."
         isLoading={isLoading}
         testId="permission-changes-table"
       >

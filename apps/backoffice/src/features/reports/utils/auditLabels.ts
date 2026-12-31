@@ -11,6 +11,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'order.cancel_item': 'Order item cancelled',
   'order.item.update_qty': 'Order item quantity changed',
   'order.discount_applied': 'Order discount authorised',
+  'order.line_discount': 'Line discount recorded',
   'order.refund': 'Order refunded',
   'order.void': 'Paid order voided',
   'order.outstanding_created': 'Unpaid balance recorded',

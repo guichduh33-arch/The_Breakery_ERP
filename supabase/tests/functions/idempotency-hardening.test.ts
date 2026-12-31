@@ -44,7 +44,8 @@ const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
 const REFUND_FN_URL = `${SUPABASE_URL}/functions/v1/refund-order`;
 
 // Deterministic test IDs (cloud-safe : prefixed so cleanup can target them only).
-const TEST_PRODUCT_ID    = 'feedca50-0000-0000-0000-000000002501';
+// Produit propre à l'exécution : ses mouvements sont en ajout seul, donc il ne s'efface plus.
+const TEST_PRODUCT_ID    = crypto.randomUUID();
 const TEST_SESSION_ID    = 'feedca50-0000-0000-0000-000000002502';
 const TEST_ORDER_ID      = 'feedca50-0000-0000-0000-000000002503';
 const TEST_ORDER_ITEM_ID = 'feedca50-0000-0000-0000-000000002504';
@@ -63,7 +64,6 @@ const MANAGER_PIN      = '111111';
 // Track client_uuids created during TS1/TS2 so afterAll can purge.
 const createdClientUuids: string[] = [];
 // Track refund idempotency keys created during TS3/TS4 so afterAll can purge audit_logs.
-const createdRefundIdempKeys: string[] = [];
 
 async function loginAs(employeeCode: string, _pin: string): Promise<{
   accessToken: string;
@@ -118,7 +118,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('S25 idempotency hardeni
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await admin.from('products').insert({
       id:                  TEST_PRODUCT_ID,
-      sku:                 'VITEST-IDEMP-PROD',
+      sku:                 `VITEST-IDEMP-${TEST_PRODUCT_ID}`,
       name:                'Vitest Idempotency Product',
       category_id:         cat.id,
       retail_price:        20000,
@@ -265,7 +265,6 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('S25 idempotency hardeni
   // ===========================================================================
   it('TS3: refund-order EF with x-manager-pin + x-idempotency-key → 200 idempotent_replay=false', async () => {
     const idempKey = crypto.randomUUID();
-    createdRefundIdempKeys.push(idempKey);
 
     const res = await fetch(REFUND_FN_URL, {
       method: 'POST',
@@ -298,7 +297,6 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('S25 idempotency hardeni
   it('TS4: refund-order EF retry same x-idempotency-key → idempotent_replay=true + audit_logs row', async () => {
     const admin = createClient(SUPABASE_URL, SERVICE);
     const idempKey = crypto.randomUUID();
-    createdRefundIdempKeys.push(idempKey);
 
     const payload = JSON.stringify({
       order_id: TEST_ORDER_ID,
@@ -390,23 +388,14 @@ async function preCleanup(admin: SupabaseClient): Promise<void> {
     if (refundIds.length > 0) {
       await admin.from('refund_payments').delete().in('refund_id', refundIds);
       await admin.from('refund_lines').delete().in('refund_id', refundIds);
-      await admin.from('stock_movements').delete()
-        .eq('reference_type', 'refunds').in('reference_id', refundIds);
       await admin.from('refunds').delete().in('id', refundIds);
     }
 
-    // Audit_logs from previous refund.replay rows for this order.
-    await admin.from('audit_logs').delete()
-      .eq('action', 'refund.replay').eq('entity_id', TEST_ORDER_ID);
-    await admin.from('audit_logs').delete()
-      .eq('action', 'order.refund').eq('entity_id', TEST_ORDER_ID);
-
-    await admin.from('order_payments').delete().eq('order_id', TEST_ORDER_ID);
+    // Les règlements partent en cascade avec la commande.
     await admin.from('order_items').delete().eq('order_id', TEST_ORDER_ID);
     await admin.from('orders').delete().eq('id', TEST_ORDER_ID);
 
     await admin.from('pos_sessions').delete().eq('id', TEST_SESSION_ID);
-    await admin.from('products').delete().eq('id', TEST_PRODUCT_ID);
   } catch (_) {
     // Best-effort.
   }
@@ -422,24 +411,11 @@ async function fullCleanup(admin: SupabaseClient): Promise<void> {
     if (refundIds.length > 0) {
       await admin.from('refund_payments').delete().in('refund_id', refundIds);
       await admin.from('refund_lines').delete().in('refund_id', refundIds);
-      await admin.from('stock_movements').delete()
-        .eq('reference_type', 'refunds').in('reference_id', refundIds);
       await admin.from('refunds').delete().in('id', refundIds);
     }
   } catch (_) { /* ignore */ }
 
-  // 2) Audit logs created by the refund EF (refund.replay for TS4 + order.refund for TS3/TS4).
-  try {
-    if (createdRefundIdempKeys.length > 0) {
-      for (const key of createdRefundIdempKeys) {
-        await admin.from('audit_logs').delete()
-          .eq('action', 'refund.replay')
-          .filter('metadata->>idempotency_key', 'eq', key);
-      }
-    }
-    await admin.from('audit_logs').delete()
-      .eq('action', 'order.refund').eq('entity_id', TEST_ORDER_ID);
-  } catch (_) { /* ignore */ }
+  // 2) `audit_logs` et `stock_movements` sont en ajout seul : leurs lignes restent.
 
   // 3) Tablet idempotency keys + the orders they spawned (TS1 + TS2).
   try {
@@ -453,7 +429,6 @@ async function fullCleanup(admin: SupabaseClient): Promise<void> {
 
       if (spawnedOrderIds.length > 0) {
         await admin.from('order_items').delete().in('order_id', spawnedOrderIds);
-        await admin.from('order_payments').delete().in('order_id', spawnedOrderIds);
         await admin.from('orders').delete().in('id', spawnedOrderIds);
       }
     }
@@ -461,7 +436,6 @@ async function fullCleanup(admin: SupabaseClient): Promise<void> {
 
   // 4) The pre-built paid order (TEST_ORDER_ID).
   try {
-    await admin.from('order_payments').delete().eq('order_id', TEST_ORDER_ID);
     await admin.from('order_items').delete().eq('order_id', TEST_ORDER_ID);
     await admin.from('orders').delete().eq('id', TEST_ORDER_ID);
   } catch (_) { /* ignore */ }
@@ -473,7 +447,7 @@ async function fullCleanup(admin: SupabaseClient): Promise<void> {
 
   // 6) Test product.
   try {
-    await admin.from('stock_movements').delete().eq('product_id', TEST_PRODUCT_ID);
-    await admin.from('products').delete().eq('id', TEST_PRODUCT_ID);
+    await admin.from('products')
+      .update({ is_active: false, deleted_at: new Date().toISOString() }).eq('id', TEST_PRODUCT_ID);
   } catch (_) { /* ignore */ }
 }

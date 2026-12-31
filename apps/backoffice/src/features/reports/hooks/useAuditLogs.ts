@@ -70,7 +70,7 @@ export async function fetchAuditLogPage(
   if (filters.dateStart)  args.p_date_start  = filters.dateStart;
   if (filters.dateEnd)    args.p_date_end    = filters.dateEnd;
 
-  const { data, error } = await supabase.rpc('get_activity_logs_v4', args);
+  const { data, error } = await supabase.rpc('get_activity_logs_v5', args);
   if (error) throw error;
   // Les types générés déclarent ces colonnes non nulles ; la RPC les rend vides
   // dès que la trace ne porte pas l'information.

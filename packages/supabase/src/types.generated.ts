@@ -11110,7 +11110,7 @@ export type Database = {
         }
         Returns: Json
       }
-      create_pos_events_partition_v2: {
+      create_pos_events_partition_v3: {
         Args: { p_month: string }
         Returns: string
       }
@@ -11364,7 +11364,7 @@ export type Database = {
       findfuncs: { Args: { "": string }; Returns: string[] }
       finish: { Args: { exception_on_failure?: boolean }; Returns: string[] }
       format_type_string: { Args: { "": string }; Returns: string }
-      get_activity_logs_v4: {
+      get_activity_logs_v5: {
         Args: {
           p_action?: string
           p_actor_id?: string
@@ -11491,7 +11491,7 @@ export type Database = {
         Returns: number
       }
       get_loyalty_tier: { Args: { p_lifetime_points: number }; Returns: string }
-      get_permission_changes_v3: {
+      get_permission_changes_v4: {
         Args: { p_date_end: string; p_date_start: string }
         Returns: Json
       }
@@ -12510,7 +12510,7 @@ export type Database = {
         }
         Returns: Json
       }
-      set_expense_threshold_v4: {
+      set_expense_threshold_v5: {
         Args: {
           p_amount_max?: number
           p_amount_min?: number

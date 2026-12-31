@@ -82,22 +82,22 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', admin_auth)::text, true);
   refused := false;
   BEGIN
-    PERFORM set_expense_threshold_v4(NULL, category, 1000000, 2000000, '[]'::jsonb);
+    PERFORM set_expense_threshold_v5(NULL, category, 1000000, 2000000, '[]'::jsonb);
   EXCEPTION WHEN SQLSTATE '42501' THEN refused := SQLERRM LIKE '%threshold_steps_required%'; END;
   INSERT INTO lot4d_results VALUES ('T6 an ADMIN cannot create a bracket without steps', refused);
 
   SELECT id INTO v_threshold FROM expense_approval_thresholds WHERE category_id = category;
-  v_threshold := set_expense_threshold_v4(v_threshold, category, 0, 1000000,
+  v_threshold := set_expense_threshold_v5(v_threshold, category, 0, 1000000,
     '[{"label":"Manager approval","role_codes":["MANAGER","ADMIN","SUPER_ADMIN"]}]'::jsonb);
   refused := false;
   BEGIN
-    PERFORM set_expense_threshold_v4(v_threshold, category, 0, 1000000, '[]'::jsonb);
+    PERFORM set_expense_threshold_v5(v_threshold, category, 0, 1000000, '[]'::jsonb);
   EXCEPTION WHEN SQLSTATE '42501' THEN refused := SQLERRM LIKE '%threshold_steps_required%'; END;
   INSERT INTO lot4d_results VALUES ('T7 an ADMIN cannot remove all steps of a bracket (and can save steps)',
     refused AND (SELECT jsonb_array_length(steps) = 1 FROM expense_approval_thresholds WHERE id = v_threshold));
 
   PERFORM set_config('request.jwt.claims', json_build_object('sub', super_auth)::text, true);
-  PERFORM set_expense_threshold_v4(v_threshold, category, 0, 1000000, '[]'::jsonb);
+  PERFORM set_expense_threshold_v5(v_threshold, category, 0, 1000000, '[]'::jsonb);
   INSERT INTO lot4d_results VALUES ('T8 a SUPER_ADMIN can save a bracket without steps',
     (SELECT jsonb_array_length(steps) = 0 FROM expense_approval_thresholds WHERE id = v_threshold));
 END
@@ -109,13 +109,13 @@ SELECT ok(to_regprocedure('public.submit_expense_v3(uuid, uuid)') IS NULL
   AND to_regprocedure('public.set_expense_threshold_v3(uuid, uuid, numeric, numeric, jsonb)') IS NULL,
   'T9 previous versions are dropped');
 SELECT ok(NOT has_function_privilege('anon', 'public.submit_expense_v4(uuid, uuid)', 'EXECUTE')
-  AND NOT has_function_privilege('anon', 'public.set_expense_threshold_v4(uuid, uuid, numeric, numeric, jsonb)', 'EXECUTE'),
+  AND NOT has_function_privilege('anon', 'public.set_expense_threshold_v5(uuid, uuid, numeric, numeric, jsonb)', 'EXECUTE'),
   'T10 anon cannot execute the new versions');
 SELECT ok(NOT has_function_privilege('public', 'public.submit_expense_v4(uuid, uuid)', 'EXECUTE')
-  AND NOT has_function_privilege('public', 'public.set_expense_threshold_v4(uuid, uuid, numeric, numeric, jsonb)', 'EXECUTE'),
+  AND NOT has_function_privilege('public', 'public.set_expense_threshold_v5(uuid, uuid, numeric, numeric, jsonb)', 'EXECUTE'),
   'T11 PUBLIC cannot execute the new versions');
 SELECT ok(has_function_privilege('authenticated', 'public.submit_expense_v4(uuid, uuid)', 'EXECUTE')
-  AND has_function_privilege('authenticated', 'public.set_expense_threshold_v4(uuid, uuid, numeric, numeric, jsonb)', 'EXECUTE'),
+  AND has_function_privilege('authenticated', 'public.set_expense_threshold_v5(uuid, uuid, numeric, numeric, jsonb)', 'EXECUTE'),
   'T12 authenticated can execute the new versions');
 
 SELECT * FROM finish();

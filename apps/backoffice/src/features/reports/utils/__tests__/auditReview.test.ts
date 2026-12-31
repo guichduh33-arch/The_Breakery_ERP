@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditLogRow } from '../../hooks/useAuditLogs.js';
-import { auditEvidenceNote, auditReviewCue, auditSourceLabel } from '../auditReview.js';
+import { auditEvidenceNote, auditReviewCue, auditRowSeverity, auditSourceLabel } from '../auditReview.js';
+import { describeAuditLog } from '../auditDescription.js';
 import { auditSafeDetails } from '../auditValues.js';
 
 const row: AuditLogRow = { id: 'audit:1', actor_id: 'profile', actor_name: 'Named account',
@@ -32,6 +33,27 @@ describe('audit review evidence', () => {
     expect(auditSourceLabel('audit')).toBe('Server audit');
     expect(auditSourceLabel('future')).toBe('Other recorded source');
     expect(auditEvidenceNote({ ...row, source: 'pos' })).toContain('does not prove physical printing');
+  });
+  it('shows who really sent a device event, and when it was received', () => {
+    const event = { ...row, source: 'pos', action: 'pos.item_added' };
+    const forged = { ...event, metadata: { author_mismatch: true, sent_by_name: 'Real sender', sync_delay_minutes: 1 } };
+    expect(auditReviewCue(forged)).toContain('sent by Real sender');
+    expect(auditRowSeverity(forged)).toBe('medium');
+    const isolated = { ...forged, action: 'pos.offline_intent_quarantined' };
+    expect(auditReviewCue(isolated)).toMatch(/before retrying a payment.*sent by Real sender/);
+    expect(auditRowSeverity(isolated)).toBe('high');
+    expect(auditReviewCue({ ...event, metadata: { sync_delay_minutes: 1441 } })).toContain('more than 24 hours');
+    expect(auditReviewCue({ ...event, metadata: { sync_delay_minutes: -6 } })).toContain('device clock');
+    expect(auditReviewCue({ ...event, metadata: { sync_delay_minutes: 1440 } })).toBeNull();
+    expect(auditReviewCue({ ...event, metadata: { sync_delay_minutes: 0 } })).toBeNull();
+    expect(auditReviewCue({ ...event, source: 'audit', metadata: { author_mismatch: true } })).toBeNull();
+  });
+  it('shows the previous expense limit and the amount of a line discount', () => {
+    const limit = { ...row, action: 'expense_threshold.updated', payload: { before: { amount_max: 40000000 }, after: { amount_max: 100000000 } } };
+    expect(auditReviewCue(limit)).toContain('approval limits changed');
+    expect(describeAuditLog(limit)).toMatch(/Maximum amount: .*40.*→.*100/);
+    const discount = { ...row, action: 'order.line_discount', metadata: { order_number: 'P1', item_name: 'Croissant', discount_amount: 46000 } };
+    expect(describeAuditLog(discount)).toMatch(/Line discount recorded · P1 · Croissant.*46/);
   });
   it('masks nested secrets while retaining useful business and authorisation references', () => {
     const safe = auditSafeDetails({ reason: 'Count corrected', authorization_id: 'ref', pin_validated: true,

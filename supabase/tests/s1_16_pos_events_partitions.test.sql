@@ -1,7 +1,7 @@
 -- S1-16 : le journal du POS a une partition par mois, et la partition par
 -- défaut reste vide. Test en lecture seule sur l'état de la base.
 BEGIN;
-SELECT plan(10);
+SELECT plan(13);
 
 SELECT ok(to_regclass('public.pos_events_2026_10') IS NOT NULL, 'october 2026 partition exists');
 SELECT ok(to_regclass('public.pos_events_2026_11') IS NOT NULL, 'november 2026 partition exists');
@@ -34,15 +34,32 @@ SELECT is(
 
 SELECT is(
   (SELECT count(*) FROM cron.job WHERE jobname = 'pos-events-partitions-ahead'
-     AND command LIKE '%create_pos_events_partition_v2%'),
+     AND command LIKE '%create_pos_events_partition_v3%'),
   1::bigint, 'the partition job is scheduled on the PIN-aware creator');
 
-SELECT ok(to_regprocedure('public.create_pos_events_partition_v1(date)') IS NULL,
-  'the creator without the PIN policy is gone');
+SELECT ok(to_regprocedure('public.create_pos_events_partition_v2(date)') IS NULL,
+  'the creator without the truncate guard is gone');
 
 SELECT is(
   (SELECT count(*) FROM cron.job WHERE jobname = 'pos-events-partitions-ahead' AND command ~ 'https?://'),
   0::bigint, 'the partition job calls no URL');
+
+SELECT is(
+  (SELECT count(*) FROM pg_inherits i WHERE i.inhparent = 'public.pos_events'::regclass
+      AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = i.inhrelid
+        AND t.tgname = 'append_only_truncate' AND t.tgenabled = 'O')),
+  0::bigint, 'every partition refuses TRUNCATE');
+
+SELECT is(
+  (SELECT count(*) FROM pg_inherits i, unnest(ARRAY['UPDATE','DELETE','TRUNCATE']) p
+    WHERE i.inhparent = 'public.pos_events'::regclass
+      AND has_table_privilege('service_role', i.inhrelid, p)),
+  0::bigint, 'service_role can only add to a partition');
+
+-- La fonction planifiée ferme aussi une partition neuve (annulée au ROLLBACK).
+SELECT public.create_pos_events_partition_v3('2031-01-01');
+SELECT throws_ok('TRUNCATE public.pos_events_2031_01', '0A000', NULL,
+  'a newly created partition refuses TRUNCATE');
 
 SELECT * FROM finish();
 ROLLBACK;
