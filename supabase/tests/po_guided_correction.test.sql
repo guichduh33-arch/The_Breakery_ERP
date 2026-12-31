@@ -43,7 +43,7 @@ BEGIN
     p_payment_terms := 'credit', p_vat_rate := 0)->>'po_id')::uuid;
   UPDATE purchase_order_items SET unit_factor_to_base = 10 WHERE po_id = po;
   SELECT id INTO STRICT l FROM purchase_order_items WHERE po_id = po;
-  PERFORM receive_purchase_order_v9(po, jsonb_build_array(jsonb_build_object(
+  PERFORM receive_purchase_order_v10(po, jsonb_build_array(jsonb_build_object(
     'po_item_id', l, 'received_quantity', 1)), gen_random_uuid());
   PERFORM record_po_payment_v4(po, 2000, 'transfer', 'PGC-A', gen_random_uuid(), now() - interval '1 day');
   INSERT INTO pgc VALUES ('A', po);

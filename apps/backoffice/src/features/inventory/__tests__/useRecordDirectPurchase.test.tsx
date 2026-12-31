@@ -44,7 +44,7 @@ function wrapper({ children }: { children: ReactNode }) {
 function serverResult(fn: string, args: Record<string, unknown>): unknown {
   if (fn === 'create_purchase_order_v4') return { po_id: 'po', po_number: 'PO', total_amount: 500000 };
   if (fn === 'set_po_invoice_v3') return { po_id: 'po', invoice_path: args.p_storage_path, applied: true, idempotent_replay: false };
-  if (fn === 'receive_purchase_order_v9') return { grn_id: 'grn', grn_number: 'GRN' };
+  if (fn === 'receive_purchase_order_v10') return { grn_id: 'grn', grn_number: 'GRN' };
   return { payment_id: 'payment' };
 }
 
@@ -56,7 +56,7 @@ describe('achat direct — idempotence des étapes', () => {
     mocks.invoke.mockResolvedValue({ data: checkResult('verified', true), error: null });
     mocks.upload.mockResolvedValue({ data: {}, error: null });
   });
-  it.each(['create_purchase_order_v4', 'set_po_invoice_v3', 'receive_purchase_order_v9', 'record_po_payment_v4'])(
+  it.each(['create_purchase_order_v4', 'set_po_invoice_v3', 'receive_purchase_order_v10', 'record_po_payment_v4'])(
     'reprend la réponse perdue de %s sans modifier les paramètres ni doubler les écritures', async (lostStep) => {
       const writes = new Map<string, number>();
       const confirmed = new Map<string, unknown>();
@@ -113,7 +113,7 @@ describe('achat direct — idempotence des étapes', () => {
     expect(options.headers['x-idempotency-key']).toMatch(UUID);
     expect(new Set([args.p_idempotency_key, options.headers['x-idempotency-key']]).size).toBe(2);
 
-    expect(mocks.rpc).toHaveBeenCalledWith('receive_purchase_order_v9', expect.objectContaining({
+    expect(mocks.rpc).toHaveBeenCalledWith('receive_purchase_order_v10', expect.objectContaining({
       p_received_items: [{ po_item_id: 'line-corrected', received_quantity: 3 }] }));
     // Payé en entier à la saisie : le total courant, corrigé, est réglé.
     expect(mocks.rpc).toHaveBeenLastCalledWith('record_po_payment_v4', expect.objectContaining({ p_amount: 780000 }));
@@ -138,7 +138,7 @@ describe('achat direct — idempotence des étapes', () => {
     expect(failure).toMatchObject({ step: 'verify', final: true, message: 'Review needed. Some invoice lines are not on the order.',
       stoppedOrder: { poId: 'po', poNumber: 'PO' } });
     const called = mocks.rpc.mock.calls.map((c) => String(c[0]));
-    expect(called).not.toContain('receive_purchase_order_v9');
+    expect(called).not.toContain('receive_purchase_order_v10');
     expect(called).not.toContain('record_po_payment_v4');
     expect(result.current.progress).toMatchObject({ poId: 'po', poNumber: 'PO', checkStatus: 'needs_review' });
 
@@ -161,7 +161,7 @@ describe('achat direct — idempotence des étapes', () => {
     const keys = mocks.invoke.mock.calls.map((c) => (c[1] as { headers: Record<string, string> }).headers['x-idempotency-key']);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
-    expect(mocks.rpc).toHaveBeenCalledWith('receive_purchase_order_v9', expect.anything());
+    expect(mocks.rpc).toHaveBeenCalledWith('receive_purchase_order_v10', expect.anything());
   });
 
   function alreadyVerified() {
@@ -179,7 +179,7 @@ describe('achat direct — idempotence des étapes', () => {
     let done: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
     await act(async () => { done = await result.current.mutateAsync({ ...input }); });
     expect(mocks.rpc).toHaveBeenCalledWith('get_po_invoice_verification_v1', { p_po_id: 'po' });
-    expect(mocks.rpc).toHaveBeenCalledWith('receive_purchase_order_v9', expect.anything());
+    expect(mocks.rpc).toHaveBeenCalledWith('receive_purchase_order_v10', expect.anything());
     expect(done).toMatchObject({ checkStatus: 'corrected', grnId: 'grn' });
   });
 
@@ -192,7 +192,7 @@ describe('achat direct — idempotence des étapes', () => {
     let failure: unknown;
     await act(async () => { await result.current.mutateAsync({ ...input }).catch((e: unknown) => { failure = e; }); });
     expect(failure).toMatchObject({ step: 'verify', final: true, stoppedOrder: { poId: 'po', poNumber: 'PO' } });
-    expect(mocks.rpc.mock.calls.map((c) => String(c[0]))).not.toContain('receive_purchase_order_v9');
+    expect(mocks.rpc.mock.calls.map((c) => String(c[0]))).not.toContain('receive_purchase_order_v10');
   });
 
   it('un état illisible après le 409 reste une erreur de lecture reprenable', async () => {

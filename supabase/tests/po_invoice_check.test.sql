@@ -24,7 +24,7 @@ BEGIN
   RETURN v;
 END $$;
 CREATE FUNCTION pg_temp.receive(p_po uuid) RETURNS jsonb LANGUAGE sql AS $$
-  SELECT public.receive_purchase_order_v9(p_po, (SELECT jsonb_agg(jsonb_build_object(
+  SELECT public.receive_purchase_order_v10(p_po, (SELECT jsonb_agg(jsonb_build_object(
     'po_item_id', i.id, 'received_quantity', i.quantity)) FROM purchase_order_items i WHERE i.po_id = p_po),
     gen_random_uuid()) $$;
 -- Enregistrement comme le fait l'EF : facture et empreinte lues au début.

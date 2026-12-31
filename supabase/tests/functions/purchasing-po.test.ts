@@ -145,7 +145,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('purchasing PO full cycl
     const itemB = (items as { id: string; product_id: string }[]).find(it => it.product_id === prodB.id)!;
 
     // Sans facture vérifiée, la réception est refusée (ADR-070).
-    const { error: blockedErr } = await sb.rpc('receive_purchase_order_v9', {
+    const { error: blockedErr } = await sb.rpc('receive_purchase_order_v10', {
       p_po_id:          po.po_id,
       p_received_items: [{ po_item_id: itemA.id, received_quantity: 5 }],
       p_idempotency_key: crypto.randomUUID(),
@@ -153,7 +153,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('purchasing PO full cycl
     expect(blockedErr?.message ?? '').toMatch(/invoice_verification_required/);
     await markInvoiceVerified(admin, managerToken, po.po_id);
 
-    const { data: rcv1, error: rcv1Err } = await sb.rpc('receive_purchase_order_v9', {
+    const { data: rcv1, error: rcv1Err } = await sb.rpc('receive_purchase_order_v10', {
       p_po_id:          po.po_id,
       p_received_items: [{ po_item_id: itemA.id, received_quantity: 5 }],
       p_idempotency_key: crypto.randomUUID(),
@@ -189,7 +189,7 @@ describe.skipIf(!process.env.SUPABASE_SERVICE_ROLE_KEY)('purchasing PO full cycl
     expect(purchaseMovs.length).toBeGreaterThanOrEqual(1);
 
     // 6. Full receipt of remainder — 5 more of A and 20 of B.
-    const { data: rcv2, error: rcv2Err } = await sb.rpc('receive_purchase_order_v9', {
+    const { data: rcv2, error: rcv2Err } = await sb.rpc('receive_purchase_order_v10', {
       p_po_id:          po.po_id,
       p_received_items: [
         { po_item_id: itemA.id, received_quantity: 5 },

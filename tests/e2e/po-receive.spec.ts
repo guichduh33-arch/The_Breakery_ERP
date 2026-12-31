@@ -118,7 +118,7 @@ async function receivePo(page: Page, poId: string): Promise<void> {
   const confirm = dialog.getByRole('button', { name: 'Confirm receipt', exact: true });
   await expect(confirm).toBeEnabled();
   const [response] = await Promise.all([
-    page.waitForResponse(res => isPoRpc(res, 'receive_purchase_order_v9', poId), { timeout: 30_000 }),
+    page.waitForResponse(res => isPoRpc(res, 'receive_purchase_order_v10', poId), { timeout: 30_000 }),
     confirm.click(),
   ]);
   expect(response.status()).toBe(200);

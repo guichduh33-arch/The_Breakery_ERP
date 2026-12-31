@@ -269,7 +269,7 @@ export function useRecordDirectPurchase() {
 
       // ── 5. Receive → GRN (DR Inventory / CR Payable JE) + purchase movement ──
       stage('receive');
-      const recvRes = await rpc('receive_purchase_order_v9', {
+      const recvRes = await rpc('receive_purchase_order_v10', {
         p_po_id:       po.po_id,
         p_received_items: [{ po_item_id: order.lineId, received_quantity: order.quantity }],
         p_idempotency_key: subKey(args.idempotencyKey, 'receive'),

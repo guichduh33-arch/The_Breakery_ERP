@@ -89,7 +89,7 @@ SELECT is((SELECT sum(line_total) FROM public._po_cost_allocation_v1((SELECT po_
   (SELECT total_amount FROM public.purchase_orders WHERE id=(SELECT po_a FROM fx)),
   'A: line totals add up to the PO total');
 
-UPDATE fx SET grn_a = public.receive_purchase_order_v9((SELECT po_a FROM fx),
+UPDATE fx SET grn_a = public.receive_purchase_order_v10((SELECT po_a FROM fx),
   (SELECT jsonb_agg(jsonb_build_object('po_item_id',id,'received_quantity',quantity))
      FROM public.purchase_order_items WHERE po_id=(SELECT po_a FROM fx)), gen_random_uuid());
 
@@ -126,11 +126,11 @@ SELECT ok((SELECT sum(discount_share)=1000 AND sum(vat_share)=5646.66 AND sum(fe
 SELECT is((SELECT discount_amount FROM public.purchase_order_items WHERE id=(SELECT b_l1 FROM fx)),
   1000.00::numeric, 'B: the line discount is stored on the line');
 
-UPDATE fx SET grn_b1 = public.receive_purchase_order_v9((SELECT po_b FROM fx),
+UPDATE fx SET grn_b1 = public.receive_purchase_order_v10((SELECT po_b FROM fx),
   jsonb_build_array(jsonb_build_object('po_item_id',(SELECT b_l2 FROM fx),'received_quantity',2)), gen_random_uuid());
-UPDATE fx SET grn_b2 = public.receive_purchase_order_v9((SELECT po_b FROM fx),
+UPDATE fx SET grn_b2 = public.receive_purchase_order_v10((SELECT po_b FROM fx),
   jsonb_build_array(jsonb_build_object('po_item_id',(SELECT b_l2 FROM fx),'received_quantity',5)), gen_random_uuid());
-UPDATE fx SET grn_b3 = public.receive_purchase_order_v9((SELECT po_b FROM fx),
+UPDATE fx SET grn_b3 = public.receive_purchase_order_v10((SELECT po_b FROM fx),
   jsonb_build_array(jsonb_build_object('po_item_id',(SELECT b_l1 FROM fx),'received_quantity',3)), gen_random_uuid());
 
 SELECT is((SELECT grn_b1->>'status' FROM fx), 'partial', 'B: first partial receipt leaves the PO partial');
@@ -188,11 +188,11 @@ SELECT ok(to_regprocedure('public.create_purchase_order_v2(uuid,jsonb,date,date,
   'previous versions are dropped');
 SELECT ok(NOT has_function_privilege('anon','public.create_purchase_order_v4(uuid,jsonb,date,date,text,numeric,text,uuid,numeric,numeric)','EXECUTE')
   AND NOT has_function_privilege('anon','public.update_purchase_order_v4(uuid,jsonb)','EXECUTE')
-  AND NOT has_function_privilege('anon','public.receive_purchase_order_v9(uuid,jsonb,uuid)','EXECUTE'),
+  AND NOT has_function_privilege('anon','public.receive_purchase_order_v10(uuid,jsonb,uuid)','EXECUTE'),
   'anon cannot execute the new RPCs');
 SELECT ok(has_function_privilege('authenticated','public.create_purchase_order_v4(uuid,jsonb,date,date,text,numeric,text,uuid,numeric,numeric)','EXECUTE')
   AND has_function_privilege('authenticated','public.update_purchase_order_v4(uuid,jsonb)','EXECUTE')
-  AND has_function_privilege('authenticated','public.receive_purchase_order_v9(uuid,jsonb,uuid)','EXECUTE'),
+  AND has_function_privilege('authenticated','public.receive_purchase_order_v10(uuid,jsonb,uuid)','EXECUTE'),
   'authenticated keeps EXECUTE on the new RPCs');
 SELECT ok(NOT has_function_privilege('authenticated','public._po_cost_allocation_v1(uuid)','EXECUTE')
   AND NOT has_function_privilege('anon','public._split_pro_rata_v1(numeric,numeric[])','EXECUTE')
