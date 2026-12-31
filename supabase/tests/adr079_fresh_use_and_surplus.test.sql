@@ -103,6 +103,25 @@ SELECT lives_ok(format('SELECT record_batch_production_v14(%L::jsonb,%L::jsonb)'
   jsonb_build_array(pg_temp.line(plain,3))),'L5 la version précédente répond encore') FROM _p;
 SELECT is(pg_temp.ds(plain),0::numeric,'L6 elle ne verse plus sur un jour déjà compté') FROM _p;
 
+-- Same line, different batch. Even a backdated request cannot adopt the row.
+CREATE TEMP TABLE _retry AS SELECT gen_random_uuid() AS line_key, gen_random_uuid() AS batch_key;
+INSERT INTO _r SELECT 'original', pg_temp.batch(pg_temp.line(plain,5) ||
+  jsonb_build_object('idempotency_key',line_key), batch_key) FROM _p,_retry;
+CREATE TEMP TABLE _original AS SELECT pr.*, pg_temp.gen(pr.product_id) AS stock
+  FROM production_records pr WHERE pr.id=pg_temp.pid((SELECT v FROM _r WHERE name='original'));
+SELECT is(pg_temp.ds(plain),5::numeric,'R1 first feed') FROM _p;
+SELECT is(pg_temp.batch(pg_temp.line(plain,5) || jsonb_build_object('idempotency_key',line_key),
+  batch_key)->>'idempotent_replay','true','R2 original batch can replay') FROM _p,_retry;
+SELECT throws_ok(format('SELECT pg_temp.batch(%L::jsonb,gen_random_uuid(),%L)',
+  pg_temp.line(plain,5) || jsonb_build_object('idempotency_key',line_key),'2001-03-11 08:00+08'),
+  '22023','production_line_idempotency_conflict','R3 a line cannot change batches') FROM _p,_retry;
+SELECT is(pg_temp.ds(plain),5::numeric,'R4 initial display preserved') FROM _p;
+SELECT ok(EXISTS(SELECT FROM _original o JOIN production_records pr ON pr.id=o.id
+  WHERE pr.batch_id=o.batch_id AND pr.production_date=o.production_date AND pg_temp.gen(pr.product_id)=o.stock),
+  'R5 original batch, date and stock preserved');
+SELECT is((SELECT count(*)::int FROM display_movements m JOIN _original o ON m.reference_id=o.id
+  WHERE reference_type='production_record'),1,'R6 no extra display movement');
+
 -- ── Annulation après un comptage ────────────────────────────────────────────
 -- Produit neuf : une annulation du même produit dans la transaction (F10) ferait
 -- refuser celle-ci (`already_consumed`).
@@ -110,8 +129,14 @@ INSERT INTO _r SELECT 'counted', pg_temp.batch(pg_temp.line(mini,6,'6'),k3) FROM
 SELECT is(pg_temp.ds(base),9::numeric,'N1 six pièces fraîches sorties') FROM _p;
 INSERT INTO _r SELECT 'uncounted', pg_temp.batch(pg_temp.line(mini2,2,'2')) FROM _p;
 CREATE TEMP TABLE _n AS SELECT gen_random_uuid() id;
+SELECT ok(EXISTS(SELECT FROM display_movements WHERE reference_type='production_record'
+  AND reference_id=pg_temp.pid((SELECT v FROM _r WHERE name='counted'))
+  AND movement_type='production_use' AND created_at>transaction_timestamp()),
+  'N7 use time follows lock acquisition instead of transaction start');
 INSERT INTO display_day_closings(id,business_day,revision,recorded_by,idempotency_key,request)
 SELECT id,'2001-03-15',1,(SELECT op FROM _a),gen_random_uuid(),'{}'::jsonb FROM _n;
+SELECT ok((SELECT recorded_at>transaction_timestamp() FROM display_day_closings WHERE id=(SELECT id FROM _n)),
+  'N8 count stamped on insertion, even inside an older transaction');
 SELECT lives_ok(format('SELECT revert_production_v6(%L::uuid,%L)',pg_temp.pid((SELECT v FROM _r WHERE name='uncounted')),'adr079 revert'),'N5 annulation après un comptage sans ce produit');
 SELECT is(pg_temp.ds(base),9::numeric,'N6 le comptage n''a pas compté le produit : les pièces reviennent (7 + 2)') FROM _p;
 INSERT INTO display_day_closing_items(closing_id,product_id,remaining_qty,waste_qty,reference_basis,expected_qty,day_end_rule,count_mode,transfer_qty)
