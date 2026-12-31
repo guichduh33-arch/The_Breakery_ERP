@@ -9043,6 +9043,10 @@ export type Database = {
       }
       controls_conforming_v1: { Args: never; Returns: Json }
       controls_daily_v2: { Args: { p_day?: string }; Returns: Json }
+      controls_display_surplus_v1: {
+        Args: { p_day: string; p_week?: boolean }
+        Returns: Json
+      }
       controls_exceptions_v2: {
         Args: { p_day: string; p_key?: string; p_week?: boolean }
         Returns: Json
@@ -9756,6 +9760,10 @@ export type Database = {
         }[]
       }
       record_batch_production_v14: {
+        Args: { p_batch: Json; p_items: Json }
+        Returns: Json
+      }
+      record_batch_production_v15: {
         Args: { p_batch: Json; p_items: Json }
         Returns: Json
       }
@@ -12971,6 +12979,7 @@ export type Database = {
         | "count_adjustment"
         | "freeze"
         | "reserve_transfer"
+        | "production_use"
       fixed_asset_depreciation_status: "posted" | "refused"
       fixed_asset_disposal_reason: "sale" | "breakage" | "scrap"
       fixed_asset_origin: "expense" | "opening"
@@ -13228,6 +13237,7 @@ export const Constants = {
         "count_adjustment",
         "freeze",
         "reserve_transfer",
+        "production_use",
       ],
       fixed_asset_depreciation_status: ["posted", "refused"],
       fixed_asset_disposal_reason: ["sale", "breakage", "scrap"],

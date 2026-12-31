@@ -61,6 +61,11 @@ function respond(daily: unknown = DAILY) {
       const unavailable = Promise.resolve({ data: null, error: { code: 'PGRST202' } });
       return Object.assign(unavailable, { abortSignal: () => unavailable });
     }
+    // ADR-079 — la section des pièces en trop a ses propres tests.
+    if (fn === 'controls_display_surplus_v1') {
+      const { p_day: day, p_week: week } = args as { p_day: string; p_week: boolean };
+      return Promise.resolve({ data: { day, week, counted_days: 1, rows: [] }, error: null });
+    }
     if (fn === 'controls_register_v1') {
       const day = (args as { p_day?: string } | undefined)?.p_day ?? '2026-12-07';
       return Promise.resolve({ data: { ...(daily as object), day }, error: null });
@@ -112,7 +117,7 @@ describe('ControlsPage — daily', () => {
     renderPage();
     await screen.findByTestId('controls-section-review');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Ready to approve', 'Yesterday exceptions', 'Review today (3)', 'Watch (1)', 'Owner actions (1)', 'Already explained (1)']);
+    expect(headings).toEqual(['Ready to approve', 'Yesterday exceptions', 'Extra pieces on display', 'Review today (3)', 'Watch (1)', 'Owner actions (1)', 'Already explained (1)']);
     expect(screen.getByTestId('controls-count-review')).toHaveTextContent('3');
 
     const review = screen.getByTestId('controls-section-review');

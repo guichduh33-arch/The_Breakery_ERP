@@ -31,6 +31,7 @@
 //   p_items = [{
 //     product_id, quantity_produced,
 //     quantity_waste?, waste_reason?, expected_yield_qty?, actual_yield_qty?,
+//     fresh_qty?  (ADR-079 : pièces du produit de base prises en vitrine)
 //     idempotency_key?
 //   }, ...]
 //
@@ -40,6 +41,8 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase.js';
+import { DISPLAY_STOCK_QUERY_KEY } from '@/features/inventory/hooks/useDisplayStock.js';
+import { DISPLAY_MOVEMENTS_QUERY_KEY } from '@/features/inventory/hooks/useDisplayMovements.js';
 import type { WasteReason } from './useRecordProduction.js';
 
 export type RecordBatchProductionErrorCode =
@@ -61,6 +64,9 @@ export type RecordBatchProductionErrorCode =
   | 'force_negative_forbidden'
   | 'invalid_force_negative'
   | 'invalid_production_date'
+  | 'invalid_fresh_qty'
+  | 'fresh_base_not_found'
+  | 'fresh_qty_exceeds_recipe'
   | 'unknown';
 
 export class RecordBatchProductionError extends Error {
@@ -82,6 +88,8 @@ export interface BatchItemInput {
   wasteReason?:        WasteReason;
   expectedYieldQty?:   number;
   actualYieldQty?:     number;
+  /** ADR-079 — pièces fraîches sorties de la vitrine du produit de base. */
+  freshQty?:           number;
   idempotencyKey?:     string;
 }
 
@@ -110,12 +118,21 @@ export interface BatchProductionRecord {
   lot_id?:           string | null;
 }
 
+/** `applied: false` : le jour était déjà compté, la vitrine n'a pas bougé. */
+export interface FreshUse {
+  product_id:   string;
+  product_name: string;
+  quantity:     number;
+  applied:      boolean;
+}
+
 export interface RecordBatchProductionResult {
   batch_id:            string;
   batch_number:        string;
   status:              'open' | 'completed' | 'cancelled';
   production_records:  BatchProductionRecord[];
   idempotent_replay:   boolean;
+  fresh_uses?:         FreshUse[];
   /** True when the batch was forced through despite shortages (ADR-008 D4). */
   forced_negative?:    boolean;
   /** Shortages the force bypassed (empty unless forced). */
@@ -142,6 +159,9 @@ function classify(message: string): RecordBatchProductionErrorCode {
   if (message.includes('recipe_not_found'))                return 'recipe_not_found';
   if (message.includes('insufficient_stock'))              return 'insufficient_stock';
   if (message.includes('invalid_production_date'))         return 'invalid_production_date';
+  if (message.includes('invalid_fresh_qty'))               return 'invalid_fresh_qty';
+  if (message.includes('fresh_base_not_found'))            return 'fresh_base_not_found';
+  if (message.includes('fresh_qty_exceeds_recipe'))        return 'fresh_qty_exceeds_recipe';
   return 'unknown';
 }
 
@@ -154,6 +174,7 @@ function buildItemPayload(item: BatchItemInput): Record<string, unknown> {
   if (item.wasteReason !== undefined)         out.waste_reason         = item.wasteReason;
   if (item.expectedYieldQty !== undefined)    out.expected_yield_qty   = item.expectedYieldQty;
   if (item.actualYieldQty !== undefined)      out.actual_yield_qty     = item.actualYieldQty;
+  if (item.freshQty !== undefined)            out.fresh_qty            = item.freshQty;
   if (item.idempotencyKey !== undefined)      out.idempotency_key      = item.idempotencyKey;
   return out;
 }
@@ -175,7 +196,7 @@ export function useRecordBatchProduction() {
 
       const itemsPayload = args.items.map(buildItemPayload);
 
-      const { data, error } = await supabase.rpc('record_batch_production_v14', {
+      const { data, error } = await supabase.rpc('record_batch_production_v15', {
         p_batch: batchPayload as unknown as never,
         p_items: itemsPayload as unknown as never,
       });
@@ -194,6 +215,8 @@ export function useRecordBatchProduction() {
         qc.invalidateQueries({ queryKey: ['inventory-production', 'records'] }),
         qc.invalidateQueries({ queryKey: ['inventory-production', 'batches'] }),
         qc.invalidateQueries({ queryKey: ['stock-levels'] }),
+        qc.invalidateQueries({ queryKey: DISPLAY_STOCK_QUERY_KEY }),
+        qc.invalidateQueries({ queryKey: DISPLAY_MOVEMENTS_QUERY_KEY }),
         qc.invalidateQueries({ queryKey: ['inv-prod', 'bom-full'] }),
       ]);
     },

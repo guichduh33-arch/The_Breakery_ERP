@@ -8,12 +8,25 @@
 // selector and convert the entered quantity to the base unit before submit.
 
 import { useQuery } from '@tanstack/react-query';
+import type { Database } from '@breakery/supabase';
 import { supabase } from '@/lib/supabase.js';
+
+// Valeur de l'enum Postgres `display_feed`, vérifiée par le typecheck.
+const FED_BY_PRODUCTION: Database['public']['Enums']['display_feed'] = 'production';
 
 export interface ProducibleUnitOption {
   code: string;
   /** Multiply a quantity in this unit by factor_to_base to get the base unit. */
   factor_to_base: number;
+}
+
+/** ADR-079 — produit de vitrine que la recette consomme (Croissant pour Croissant Almond). */
+export interface FreshBase {
+  id: string;
+  name: string;
+  unit: string;
+  /** Pièces de base par unité produite ; NULL si l'unité de recette diffère : le serveur contrôle alors le plafond. */
+  per_unit: number | null;
 }
 
 export interface ProducibleProduct {
@@ -26,6 +39,8 @@ export interface ProducibleProduct {
   current_stock: number | null;
   /** Base unit first, then any alternative units. */
   units: ProducibleUnitOption[];
+  /** Présent si la recette a UN produit de vitrine alimenté par la production. */
+  fresh_base?: FreshBase | null;
 }
 
 export const producibleBySectionKey = (sectionId: string) =>
@@ -59,12 +74,20 @@ export function useProducibleProductsBySection(sectionId: string | null) {
       // 3. active recipes → only products that can actually be produced.
       const { data: recs, error: recErr } = await supabase
         .from('recipes')
-        .select('product_id')
+        .select('product_id, quantity, unit, material:products!recipes_material_id_fkey(id, name, unit, is_display_item, display_feed, deleted_at)')
         .in('product_id', prodIds)
         .eq('is_active', true)
         .is('deleted_at', null);
       if (recErr) throw recErr;
       const withRecipe = new Set((recs ?? []).map((r) => r.product_id));
+      const freshBases = new Map<string, FreshBase[]>();
+      for (const r of recs ?? []) {
+        const m = r.material;
+        if (!m || !m.is_display_item || m.display_feed !== FED_BY_PRODUCTION || m.deleted_at !== null) continue;
+        const list = freshBases.get(r.product_id) ?? [];
+        list.push({ id: m.id, name: m.name, unit: m.unit, per_unit: r.unit === m.unit ? Number(r.quantity) : null });
+        freshBases.set(r.product_id, list);
+      }
 
       // 4. alternative units (base unit is added first, below).
       const { data: alts, error: altErr } = await supabase
@@ -86,6 +109,7 @@ export function useProducibleProductsBySection(sectionId: string | null) {
         .filter((p) => withRecipe.has(p.id))
         .map((p): ProducibleProduct => {
           const base: ProducibleUnitOption = { code: p.unit, factor_to_base: 1 };
+          const bases = freshBases.get(p.id) ?? [];
           const extra = (altsByProduct.get(p.id) ?? []).filter((u) => u.code !== p.unit);
           return {
             id: p.id,
@@ -95,6 +119,7 @@ export function useProducibleProductsBySection(sectionId: string | null) {
             product_type: p.product_type,
             current_stock: null,
             units: [base, ...extra],
+            fresh_base: bases.length === 1 ? bases[0] ?? null : null,
           };
         });
     },

@@ -98,7 +98,7 @@ describe('published production RPC callers', () => {
         { productId: 'cake', quantityProduced: 3, quantityWaste: 0 }],
       })).resolves.toBe(receipt);
     });
-    expect(rpc).toHaveBeenCalledExactlyOnceWith('record_batch_production_v14', {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('record_batch_production_v15', {
       p_batch: { section_id: 'bakery', idempotency_key: 'batch-key', notes: 'Late entry',
         production_date: '2026-11-07T06:00:00+08:00', force_negative: true },
       p_items: [{ product_id: 'bread', quantity_produced: 12, quantity_waste: 2,
@@ -108,6 +108,23 @@ describe('published production RPC callers', () => {
     });
   });
 
+  it.each([9, 0])('sends the fresh pieces taken from the display (%s), zero included', async freshQty => {
+    rpc.mockResolvedValue({ data: {}, error: null });
+    const { result } = renderHook(() => useRecordBatchProduction(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ ...batchInput, items: [{ productId: 'almond', quantityProduced: 14, freshQty }] });
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('record_batch_production_v15', expect.objectContaining({
+      p_items: [{ product_id: 'almond', quantity_produced: 14, fresh_qty: freshQty }],
+    }));
+  });
+
+  it.each(['invalid_fresh_qty', 'fresh_base_not_found', 'fresh_qty_exceeds_recipe'])('names the %s refusal', async code => {
+    rpc.mockResolvedValue({ data: null, error: { message: code } });
+    const { result } = renderHook(() => useRecordBatchProduction(), { wrapper });
+    await act(async () => { await expect(result.current.mutateAsync(batchInput)).rejects.toMatchObject({ code }); });
+  });
+
   it.each([undefined, false])('omits force and blank date from the batch when forceNegative is %s', async forceNegative => {
     rpc.mockResolvedValue({ data: {}, error: null });
     const { result } = renderHook(() => useRecordBatchProduction(), { wrapper });
@@ -115,7 +132,7 @@ describe('published production RPC callers', () => {
       await result.current.mutateAsync({ ...batchInput, productionDate: '',
         ...(forceNegative === undefined ? {} : { forceNegative }) });
     });
-    expect(rpc).toHaveBeenCalledExactlyOnceWith('record_batch_production_v14', {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('record_batch_production_v15', {
       p_batch: { section_id: 'bakery', idempotency_key: 'batch-key' },
       p_items: [{ product_id: 'bread', quantity_produced: 12 }],
     });
