@@ -2,7 +2,10 @@
 
 Date : 2027-01-01
 
-Statut : accepté. Le rapport de surplus est réservé au propriétaire.
+Statut : décision de Mamat du 2027-01-01, prise en conversation (« lance la
+version complète avec les almonds faits du frais »), puis précisée le même jour :
+« le signalement doit d'abord être signalé que au super admin dans la page de
+report ».
 
 **Complète l'[ADR-058](058-comptage-vitrine-cloture-et-reserve-delight.md)**
 sans changer ce que la caisse montre. L'[ADR-067](067-production-saisie-apres-le-comptage-hors-vitrine.md)
@@ -28,6 +31,9 @@ de la vitrine : un Croissant frais devenu almond passait pour une perte.
    rien.
 
 ## Choix de méthode
+
+Choix techniques de l'agent, pris dans le mandat ; ils ne sont pas des décisions
+de Mamat.
 
 - La question se pose pour tout produit dont la recette contient un produit de
   vitrine alimenté par la production, pas pour une liste de noms. Le back-office
