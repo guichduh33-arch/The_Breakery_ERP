@@ -570,7 +570,7 @@ plus bas). La dissociation reste.
 
 **FAIT** — Le code est conforme : aucune des six fonctions de vitrine ne touche
 le stock général, n'écrit de mouvement général ni n'émet d'écriture comptable. Le
-journal de vitrine distingue les quatre gestes.
+journal de vitrine distingue chaque type de geste.
 
 **FAIT** — Du 2026-10-31 au 2026-11-08 : 1 416 ventes (−1 866,57 unités), 398
 entrées (+2 491), 8 pertes déclarées (−14), **4 recomptages (−30)**.
@@ -603,9 +603,9 @@ le stock général. Les pièces en trop du comptage du soir sont signalées d'ab
 au super admin seulement, dans la page Contrôles ; la caisse ne les montre pas
 ([ADR-079](adr/079-viennoiseries-fraiches-pour-almonds-et-surplus.md), décision
 de Mamat du 2027-01-01).
-**FAIT** — La règle ci-dessus est en production depuis le 2027-01-01, base et
-back-office. L'écran de production de la cuisine ne demande pas encore les pièces
-venues du frais (limite écrite dans l'ADR-079).
+**FAIT** — Depuis le 2027-01-01, la règle de l'ADR-079 est en production pour la
+saisie au back-office et la page Contrôles. L'écran de production de la cuisine
+ne demande pas encore les pièces venues du frais (limite écrite dans l'ADR-079).
 
 **RÈGLE** — Chaque perte dit son origine : saisie par le personnel, ou
 automatique (réserve Delight expirée au comptage). La revue des déclarations, le
