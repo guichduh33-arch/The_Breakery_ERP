@@ -44,6 +44,33 @@ Git, les PR et leurs preuves. Les plans de session restent en conversation.
 | Configuré mais non vérifié | Déclaration ou mécanisme présent, sans preuve d'exécution |
 | Inconnu | Accès ou preuve insuffisants ; ne pas compléter par déduction |
 
+## Complément du 1er janvier 2027, 18 h 39 — lot #897 à #900 : base et back-office `c156d2f`, caisse `6764afb3`
+
+Relevé du 1er janvier 2027, UTC+8. Base de production du VPS, back-office et
+poste de caisse ; aucune Edge Function, aucune APK. Observé directement, sauf
+les lignes rapportées par GitHub.
+
+Motif : demande de Mamat du 1er janvier, livrer ensemble les PR #897, #898, #899
+et #900 après la fermeture de la caisse. La première demande de publication, sur
+`af5f9201`, avait été refusée par Mamat pour tout regrouper.
+
+| Surface | Observation | Limite |
+|---|---|---|
+| Preuves | CI `53061041494` et pgTAP `53061527325` verts sur `c156d2f8` | Rapporté par GitHub |
+| Avant la bascule | Dernière session de caisse close à 18 h 26, aucune ouverte. Corps des fonctions de départ égaux aux empreintes attendues ; aucune des dix migrations présente | — |
+| Sauvegarde | `vps-prod-20270101-182937.cms`, 308 471 288 octets, SHA-256 `11602134…` égal à son fichier `.sha256` | Restauration non rejouée |
+| Base de production | Répétition complète avec annulation, sans reste en base, puis application à 18 h 31 en trois transactions : `20261230000001` à `20261230000004` et `20261231000001` ; `20270101000001` seule (valeur d'énumération) ; `20270101000002` à `20270101000005`. Contrôle final réussi : corps et droits des fonctions, retrait des anciennes, déclencheurs, tâche planifiée des partitions, horodatage du comptage | Aucune réception, production ou vente créée pour vérifier |
+| Back-office | Préparé sans domaine par le run `53065469471`, approuvé dans GitHub, puis promu sans reconstruction à 18 h 31 : `dpl_5cegHgpcEwDop9xPvfH3CBndwi59`. Les 387 fichiers HTML, JS et CSS servis par `backoffice.the-breakery.com` sont égaux au manifeste ; cible `https://erp-api.the-breakery.com` seule | Écrans non parcourus avec un compte |
+| Paquet caisse | Archive `6764afb3`, SHA-256 `aa1a22e7…`, égale à son `.sha256`. Ses appels de fonctions existent tous dans la base migrée | — |
+| Poste de caisse `Pos` | Installation par MeshCentral dans `C:\BreakeryV3\updates-6764afb3`, configuration reprise de `updates-vps-4beda7b3`, empreintes du lanceur et de la configuration externe relues sur le poste. `SHOP_RELEASE_VERIFIED 6764afb3`, état `verified` à 18 h 38 ; les deux `/health` rendent `6764afb3` ; tâche planifiée en cours. Signal d'une imprimante reçu en base à 18 h 39 | Écran caisse non rechargé, impression papier non contrôlée |
+| Tablettes | Non mises à jour : l'APK embarque son propre paquet | Version installée non relue |
+
+Retour possible : paquet caisse `4beda7b3` et lanceur sauvegardé gardés sur le
+poste ; back-office précédent `dpl_7sf4SRPEJ1oKbdkAiEDfz6QHG4ZQ` ; scripts SQL de
+retour hors Git sous `.release-manifests/db-c156d2f-20270101/`. Le back-office et
+la base se ramènent ensemble : l'ancien back-office appelle des fonctions que ce
+lot a retirées. La valeur d'énumération ajoutée reste en base après un retour.
+
 ## Complément du 21 décembre 2026, 21 h 42 — production ERP et Rekana sur VPS
 
 La bascule autorisée de la base, de l'API, des fichiers et des clients de

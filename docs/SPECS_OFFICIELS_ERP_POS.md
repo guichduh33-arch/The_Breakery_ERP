@@ -524,9 +524,9 @@ pas — quand le stock de départ est nul ou négatif. Il se pondère contre le 
 
 **FAIT** — Le stock négatif est autorisé à la vente (réglage global), **toujours
 bloqué** pour une commande B2B quel que soit le réglage (ADR-036), et bloqué en
-production sauf forçage sous permission dédiée (ADR-008). Depuis le 2026-12-31,
-en dev seulement, la réception d'un bon de commande passe même si le stock reste
-sous zéro après l'entrée ; en production elle est encore refusée.
+production sauf forçage sous permission dédiée (ADR-008). Depuis le 2027-01-01,
+en dev et en production, la réception d'un bon de commande passe même si le stock
+reste sous zéro après l'entrée.
 
 **FAIT** — Depuis le 2026-11-14, sur les deux bases, une vente, une annulation,
 un remboursement ou une perte sur commande annulée ne change plus le compteur
@@ -603,7 +603,9 @@ le stock général. Les pièces en trop du comptage du soir sont signalées d'ab
 au super admin seulement, dans la page Contrôles ; la caisse ne les montre pas
 ([ADR-079](adr/079-viennoiseries-fraiches-pour-almonds-et-surplus.md), décision
 de Mamat du 2027-01-01).
-**À LIVRER** — La règle ci-dessus.
+**FAIT** — La règle ci-dessus est en production depuis le 2027-01-01, base et
+back-office. L'écran de production de la cuisine ne demande pas encore les pièces
+venues du frais (limite écrite dans l'ADR-079).
 
 **RÈGLE** — Chaque perte dit son origine : saisie par le personnel, ou
 automatique (réserve Delight expirée au comptage). La revue des déclarations, le
