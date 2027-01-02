@@ -64,7 +64,7 @@ export function ComboConfigModal({
   onConfirm,
   onClose,
 }: ComboConfigModalProps): JSX.Element {
-  const { data: rawDef, isLoading } = useComboConfig(product?.id ?? '');
+  const { data: rawDef, isLoading, isError, refetch } = useComboConfig(product?.id ?? '');
   // ADR-058 — seule la réserve Delight limite un choix, et seulement dans le
   // combo Delight : « Available » / « Sold out », sans quantité. La vitrine ne
   // bloque plus la vente : les autres combos n'ont plus d'étiquette de stock.
@@ -79,12 +79,19 @@ export function ComboConfigModal({
   );
 
   // Internal selection state — reset whenever the loaded definition changes
-  // (i.e. when a different product is opened). Never on a stock refresh: the
+  // (i.e. when a different product is opened) and on every close: the modal stays
+  // mounted and the cached definition keeps its identity, so the next customer
+  // would otherwise inherit these picks (ADR-017 dec. 4). Never on a stock refresh: the
   // cashier's picks stay, and validation speaks if one ran out meanwhile.
   const [selection, setSelection] = useState<ComboSelection[]>([]);
   const initialisedFor = useRef<ComboDefinition | null>(null);
 
   useEffect(() => {
+    if (!open) {
+      initialisedFor.current = null;
+      setSelection([]);
+      return;
+    }
     if (!rawDef || stockPending || initialisedFor.current === rawDef) return;
     initialisedFor.current = rawDef;
     // ADR-017 — the combo's own options keep their pre-selection (minus the
@@ -92,7 +99,7 @@ export function ComboConfigModal({
     // an answer posted by default is never missing, so the required block
     // would never fire.
     setSelection(defaultSelection(withDelightAvailability(rawDef, delight.availability)));
-  }, [rawDef, delight.availability, stockPending]);
+  }, [open, rawDef, delight.availability, stockPending]);
 
   // Validation
   const validation = useMemo(() => {
@@ -152,7 +159,15 @@ export function ComboConfigModal({
           </Badge>
         </DialogHeader>
 
-        {isLoading || stockPending || !def ? (
+        {isError && !def ? (
+          <div role="alert" className="space-y-4 py-8 text-center">
+            <p>Unable to load this combo. Check your connection and retry.</p>
+            <div className="flex gap-3">
+              <Button variant="ghost" className="min-h-12 flex-1" onClick={onClose}>Cancel</Button>
+              <Button className="min-h-12 flex-1" onClick={() => { void refetch(); }}>Retry</Button>
+            </div>
+          </div>
+        ) : isLoading || stockPending || !def ? (
           <div className="py-8 text-center text-text-muted">Loading…</div>
         ) : (
           <>

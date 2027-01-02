@@ -10,7 +10,7 @@
 import { isOrderSending } from '@/stores/orderSendGuard';
 import { useEffect, useState } from 'react';
 import {
-  calculateTotals,
+  calculateCartTotals, normalizeCart,
   validateTenders, sumTenders, computeRemaining,
   classifyCheckoutError, type RetryClassification,
   type Tender,
@@ -105,7 +105,7 @@ export function usePaymentFlowLogic() {
   const quickAmounts = presets.quickPayments;
 
   // Estimation au tarif serveur ; le reçu utilise les montants confirmés.
-  const totals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
+  const totals = calculateCartTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   const { tax_amount, total } = totals;
 
   const tenderedSum = sumTenders(tenders);
@@ -343,7 +343,7 @@ export function usePaymentFlowLogic() {
       const sessionId = saved?.context.sessionId ?? useShiftStore.getState().current?.id;
       if (!sessionId || !user) throw new Error('no_open_shift');
       const snapshot = saved && saved.state !== 'refused' ? saved : JSON.parse(JSON.stringify({
-        version: 1, state: 'pending', stationPrinting: 'prepared', cart: state.cart, tenders: tendersToShip,
+        version: 1, state: 'pending', stationPrinting: 'prepared', cart: normalizeCart(state.cart, loyaltyConfig), tenders: tendersToShip,
         context: {
           idempotencyKey, appendUuid: crypto.randomUUID(), sessionId, userId: user.id, outstanding,
           pickedUpOrderId: state.pickedUpOrderId, orderOrigin: state.orderOrigin,

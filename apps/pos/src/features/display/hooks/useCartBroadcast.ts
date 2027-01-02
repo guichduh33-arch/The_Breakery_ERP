@@ -3,7 +3,7 @@ import { usePaymentStore } from '@/stores/paymentStore';
 import { useEffect, useRef } from 'react';
 import { useCartStore } from '@/stores/cartStore';
 import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
-import { calculateTotals, DEFAULT_TAX_RATE } from '@breakery/domain';
+import { calculateCartTotals, DEFAULT_TAX_RATE } from '@breakery/domain';
 import { firstNameOf } from '../phoneEntry';
 export const CART_CHANNEL = 'breakery-cart';
 
@@ -97,11 +97,11 @@ export function useCartBroadcast(
       const cart = attempt && attempt.state !== 'refused' ? attempt.cart : state.cart;
       const attachedCustomer = attempt && attempt.state !== 'refused' ? attempt.customer : state.attachedCustomer;
       // ADR-013 D11 — la promo vit dans `cart.promotionTotal` (écrit par
-      // setAppliedPromotions) : calculateTotals applique l'ordre canonique
+      // setAppliedPromotions) : calculateCartTotals applique l'ordre canonique
       // items → promo → redemption → remise → taxe (split PB1 unique), miroir
       // de usePaymentFlowLogic, source of truth for what the customer owes.
       // ADR-064 — valeur du bon lue dans le cache des réglages fidélité.
-      const baseTotals = calculateTotals(cart, taxRate, taxInclusive, readLoyaltyConfig());
+      const baseTotals = calculateCartTotals(cart, taxRate, taxInclusive, readLoyaltyConfig());
       const { tax_amount, total } = baseTotals;
       const msg: CartBroadcastMessage = {
         type: 'cart_update',

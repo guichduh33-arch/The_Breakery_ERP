@@ -1,6 +1,6 @@
 // apps/pos/src/features/discounts/hooks/useApplyCartDiscount.ts
 import { useState } from 'react';
-import { calculateTotals } from '@breakery/domain';
+import { calculateCartTotals } from '@breakery/domain';
 import type { Discount } from '@breakery/domain';
 import { useCartStore } from '@/stores/cartStore';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
@@ -34,7 +34,7 @@ export function useApplyCartDiscount(): ApplyCartDiscountState {
   // Taux serveur (useTaxConfig), plus de DEFAULT_TAX_RATE hardcodé.
   // ADR-064 — le rachat est valorisé en bons, selon les réglages fidélité.
   const { taxRate } = useTaxConfig();
-  const totals = calculateTotals(cart, taxRate, true, useLoyaltyConfig());
+  const totals = calculateCartTotals(cart, taxRate, true, useLoyaltyConfig());
   const redemption = totals.redemption_amount;
   const base = Math.max(0, totals.subtotal - (cart.promotionTotal ?? 0) - redemption);
 

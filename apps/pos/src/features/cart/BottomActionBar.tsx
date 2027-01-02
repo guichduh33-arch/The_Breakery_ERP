@@ -23,7 +23,7 @@ import {
   RedeemPointsModal,
   cn,
 } from '@breakery/ui';
-import { calculateTotals } from '@breakery/domain';
+import { calculateCartTotals } from '@breakery/domain';
 import { useCartStore, resetCartAfterCheckout } from '@/stores/cartStore';
 import { usePaymentStore } from '@/stores/paymentStore';
 import { useShiftStore } from '@/stores/shiftStore';
@@ -137,12 +137,12 @@ export function BottomActionBar({
   }, [moreOpen]);
 
   // Amount due on the checkout bar — ADR-013 D11 : la promo vit dans
-  // `cart.promotionTotal`, calculateTotals applique l'ordre canonique
+  // `cart.promotionTotal`, calculateCartTotals applique l'ordre canonique
   // items → promo → redemption → remise → taxe (split PB1 unique, config
   // serveur) ; plus aucun post-traitement ici.
   const { taxRate, taxInclusive } = useTaxConfig();
   const loyaltyConfig = useLoyaltyConfig();
-  const baseTotals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
+  const baseTotals = calculateCartTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   const { total } = baseTotals;
 
   const hasItems = cart.items.some((i) => !i.is_cancelled);

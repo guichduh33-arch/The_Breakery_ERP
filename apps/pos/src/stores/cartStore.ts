@@ -13,7 +13,6 @@ import {
   detachCustomer as domainDetachCustomer,
   setRedeemPoints as domainSetRedeemPoints,
   pointsToValue,
-  calculateTotals,
 } from '@breakery/domain';
 import { reconcileOrderItems, snapshotCart } from './orderSnapshot';
 import { usePosSettingsStore } from './posSettingsStore';
@@ -23,11 +22,14 @@ export type { CartState, CustomerWithCategory, ReopenOrderItem, ReopenOrderPaylo
 import { customerPricingPatch } from './cartCustomerPricing';
 import { reconcilePromotions } from './cartPromotions';
 import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
+import { emitAutoDiscount, mergePersistedCart, normalizingSetter, restoreLinePatch } from './cartNormalization';
 import { guardCartActions, isCartPaymentLocked } from './cartPaymentGuard';
 
 export const useCartStore = create<CartState>()(
   persist(
-    (set, get) => guardCartActions({
+    (rawSet, get) => {
+      const set = normalizingSetter(rawSet);
+      return guardCartActions({
       // Session 43 / P2-6 — default order type is take_out (counter bakery
       // flow ; D9, owner to ratify). Resets (clear/voidOrder/checkout) keep the
       // current order_type via spread, so this is the only default site.
@@ -103,21 +105,12 @@ export const useCartStore = create<CartState>()(
             const next = new Set(s.dismissedPromotionIds);
             next.add(removed.promotion_id);
             const nextApplied = s.appliedPromotions.filter((ap) => ap.promotion_id !== removed.promotion_id);
-            // ADR-013 D11 — recompute synchrone : `promotionTotal` suit `appliedPromotions`
-            // dans le même set (l'éval débouncée arrive 200ms+RPC plus tard). Même clamp
-            // aux items que setAppliedPromotions ; config fidélité lue comme ailleurs (ADR-064).
-            const cartAfterRemove = removeItem(s.cart, id);
-            const remainingItemsTotal = calculateTotals(
-              { items: cartAfterRemove.items, order_type: cartAfterRemove.order_type },
-              0, true, readLoyaltyConfig(),
-            ).subtotal;
+            // ADR-013 D11 — `promotionTotal` suit `appliedPromotions` dans le même set ;
+            // le plafond aux articles restants est posé par normalizingSetter.
             return {
               cart: {
-                ...cartAfterRemove,
-                promotionTotal: Math.min(
-                  nextApplied.reduce((sum, ap) => sum + ap.amount, 0),
-                  remainingItemsTotal,
-                ),
+                ...removeItem(s.cart, id),
+                promotionTotal: nextApplied.reduce((sum, ap) => sum + ap.amount, 0),
               },
               dismissedPromotionIds: next,
               appliedPromotions: nextApplied,
@@ -133,14 +126,12 @@ export const useCartStore = create<CartState>()(
         });
       },
 
-      restoreLine: (item, index) =>
-        set((s) => {
-          if (s.cart.items.some((i) => i.id === item.id)) return s; // already back
-          const items = [...s.cart.items];
-          const at = Math.max(0, Math.min(index, items.length));
-          items.splice(at, 0, item);
-          return { cart: { ...s.cart, items } };
-        }),
+      restoreLine: (item, index, before) => {
+        const hadDiscount = get().cart.cartDiscount !== undefined;
+        set((s) => restoreLinePatch(s, item, index, before));
+        const restored = get().cart.cartDiscount;
+        if (!hadDiscount && restored) emitAutoDiscount('discount_applied', restored);
+      },
 
       clear: () =>
         set((s) => {
@@ -417,7 +408,8 @@ export const useCartStore = create<CartState>()(
         }),
 
       setOffline: (offline) => set({ isOffline: offline }),
-    }),
+      });
+    },
     {
       name: 'breakery.cart.v2',
       storage: createJSONStorage(() => sessionStorage),
@@ -425,6 +417,7 @@ export const useCartStore = create<CartState>()(
       // double-mount / tab reload / realtime reconnect doesn't drop pending
       // edits. `isOffline` is intentionally NOT persisted — it is recomputed
       // from `navigator.onLine` on rehydrate (and live-updated by the listener).
+      merge: mergePersistedCart,
       partialize: (state) => ({
         // ADR-013 D11 — `promotionTotal` est exclu du persist : il est dérivé
         // de `appliedPromotions` (mémoire seule) et serait STALE au rehydrate

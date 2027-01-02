@@ -1,4 +1,4 @@
-import { calculateTotals } from '@breakery/domain';
+import { calculateCartTotals } from '@breakery/domain';
 import { AdaptiveCartPanel } from '@/components/AdaptiveCartPanel';
 import { useCartStore } from '@/stores/cartStore';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
@@ -9,7 +9,7 @@ export function ResponsiveOrderPanel({ onDetachCustomer }: { onDetachCustomer: (
   const cart = useCartStore((s) => s.cart);
   const { taxRate, taxInclusive } = useTaxConfig();
   const loyaltyConfig = useLoyaltyConfig();
-  const totals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
+  const totals = calculateCartTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   return <AdaptiveCartPanel count={totals.item_count} total={totals.total} desktopMinWidth={900}>
     <ActiveOrderPanel onDetachCustomer={onDetachCustomer} />
   </AdaptiveCartPanel>;

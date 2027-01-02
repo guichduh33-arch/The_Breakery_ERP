@@ -29,6 +29,8 @@ export interface DiscountModalProps {
   open: boolean;
   onClose: () => void;
   onConfirm: (discount: Discount) => void;
+  /** Set when a discount is already applied: offers to remove it. */
+  onRemove?: () => void;
   /** Amount that the discount applies to (items_total − redemption for cart, line_total for line-level). */
   base: number;
   /**
@@ -52,6 +54,7 @@ export function DiscountModal({
   open,
   onClose,
   onConfirm,
+  onRemove,
   base,
   onRequireAuthorization,
   presets,
@@ -259,6 +262,11 @@ export function DiscountModal({
       </ScrollArea>
 
       <footer className="px-6 py-4 border-t border-border-subtle bg-bg-elevated flex justify-end gap-3">
+        {onRemove && (
+          <Button variant="ghost" size="lg" className="mr-auto" onClick={onRemove} disabled={isSubmitting}>
+            Remove discount
+          </Button>
+        )}
         <Button variant="secondary" size="lg" onClick={onClose}>
           Cancel
         </Button>

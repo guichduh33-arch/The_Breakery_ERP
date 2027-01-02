@@ -71,9 +71,10 @@ export interface CartState {
    * Cart redesign v2 — re-insert a line that was just removed, at its former
    * index. Backs the 5s "undo" toast on the delete gesture (no blocking
    * confirm on a frequent action). No-op if a line with the same id already
-   * exists (double-undo / race safety).
+   * exists (double-undo / race safety). `before` is the cart as it was before
+   * the removal: a discount or voucher the removal dropped comes back too.
    */
-  restoreLine: (item: CartItem, index: number) => void;
+  restoreLine: (item: CartItem, index: number, before?: Cart) => void;
   clear: () => void;
   /**
    * Session 36 — full order void. Unlike {@link clear} (which keeps locked /

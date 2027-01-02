@@ -1,5 +1,6 @@
 export * from './types/index.js';
 export { calculateTotals } from './cart/calculateTotals.js';
+export { calculateCartTotals, normalizeCart } from './cart/normalizeCart.js';
 export { lineUnitEach, lineTotalOf } from './cart/lineTotal.js';
 export * from './cart/mutations.js';
 export { calculateChange } from './payment/calculateChange.js';
