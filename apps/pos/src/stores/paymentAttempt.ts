@@ -14,6 +14,9 @@ export interface CheckoutContext {
   appliedPromotions: AppliedPromotion[];
   appendDiscountAuthId?: string;
   paymentDiscountAuthId?: string;
+  /** Émission des jetons ci-dessus (ms) : ils expirent après 60 s. */
+  appendDiscountAuthIdAt?: number;
+  paymentDiscountAuthIdAt?: number;
   sourceCode?: string | null;
   offlineOrder?: { clientUuid: string; localNumber: string } | null;
   outstanding?: boolean;
@@ -41,6 +44,13 @@ const KEY = 'breakery.payment-attempt.v1';
 export function savePaymentAttempt(attempt: PaymentAttempt | null): void {
   if (attempt) localStorage.setItem(KEY, JSON.stringify(attempt));
   else localStorage.removeItem(KEY);
+}
+
+/** Met de côté un enregistrement illisible, sans le détruire, et libère la caisse. */
+export function archiveUnreadableAttempt(): void {
+  const raw = localStorage.getItem(KEY);
+  if (raw) localStorage.setItem(`${KEY}.unreadable`, raw);
+  localStorage.removeItem(KEY);
 }
 
 export function readPaymentAttempt(): PaymentAttempt | null {

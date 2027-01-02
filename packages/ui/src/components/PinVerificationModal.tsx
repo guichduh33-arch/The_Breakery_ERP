@@ -34,13 +34,15 @@ export interface PinVerificationModalProps {
    * The caller wires this to the auth-verify-pin Edge Function.
    */
   verifyFn: (pin: string, requiredPermission?: string) => Promise<VerifyResult>;
+  /** What the PIN authorizes, shown above the keypad. */
+  prompt?: string;
 }
 
 const ERROR_MESSAGES = {
   wrong_pin: 'Wrong PIN',
   permission_missing: 'User lacks permission',
   // S38 — lockout from RPCs with in-arg PIN validation (SEC-06/07)
-  account_locked: 'Compte verrouillé 15 min — trop de tentatives erronées.',
+  account_locked: 'Account locked for 15 min — too many wrong attempts.',
   unknown: 'Verification failed',
 } as const satisfies Record<string, string>;
 
@@ -50,6 +52,7 @@ export function PinVerificationModal({
   onVerified,
   requiredPermission,
   verifyFn,
+  prompt = 'Enter manager PIN to authorize discount',
 }: PinVerificationModalProps): JSX.Element {
   const [isLoading, setIsLoading] = useState(false);
   const [pinKey, setPinKey] = useState(0); // increment to force NumpadPin reset
@@ -98,7 +101,7 @@ export function PinVerificationModal({
       </header>
 
       <div className="flex-1 flex flex-col items-center justify-center gap-6 p-6">
-        <p className="text-sm text-text-secondary">Enter manager PIN to authorize discount</p>
+        <p className="text-sm text-text-secondary">{prompt}</p>
 
         <NumpadPin
           key={pinKey}

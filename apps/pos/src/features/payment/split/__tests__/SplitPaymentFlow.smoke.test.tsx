@@ -140,4 +140,26 @@ describe('SplitPaymentFlow', () => {
     fireEvent.click(screen.getByLabelText(/Cancel split/i));
     expect(onCancel).toHaveBeenCalled();
   });
+
+  it('shares a discounted total and ignores cancelled lines', () => {
+    const onComplete = vi.fn();
+    const cancelled: CartItem = { ...cartItems[0]!, id: 'line-3', name: 'Cancelled Cake', is_cancelled: true };
+    render(
+      <SplitPaymentFlow cartItems={[...cartItems, cancelled]} grandTotal={130_500} onCancel={vi.fn()} onComplete={onComplete} />,
+      { wrapper },
+    );
+    selectItemsMode();
+    fireEvent.click(screen.getByTestId('split-payer-count-3')); // le 3e payeur ne prend rien
+    expect(screen.queryByText('Cancelled Cake')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('split-assign-line-line-1'));
+    fireEvent.click(screen.getAllByText(/Client 2/)[0]!);
+    fireEvent.click(screen.getByTestId('split-assign-line-line-2'));
+    fireEvent.click(screen.getByTestId('split-proceed-to-payment'));
+    for (const id of ['client-1', 'client-2']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Card' }));
+      fireEvent.click(screen.getByTestId(`split-confirm-payer-${id}`));
+    }
+    fireEvent.click(screen.getByTestId('split-finalize-all'));
+    expect(onComplete).toHaveBeenCalledWith([{ method: 'card', amount: 54_000 }, { method: 'card', amount: 76_500 }]);
+  });
 });

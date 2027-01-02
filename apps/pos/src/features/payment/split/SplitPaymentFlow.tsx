@@ -24,7 +24,7 @@ import { useCallback, useMemo, useState, type JSX } from 'react';
 import { ArrowLeft, Users, X } from 'lucide-react';
 import { BrandMark, Button, cn } from '@breakery/ui';
 import type { CartItem, Tender } from '@breakery/domain';
-import { splitEqualAmounts } from '@breakery/domain';
+import { MAX_TENDERS, buildSplitTenders, lineTotalOf, splitByWeight, splitEqualAmounts } from '@breakery/domain';
 import { ModeSelectStep } from './ModeSelectStep';
 import { PayerCountStep } from './PayerCountStep';
 import { ItemAssignStep, payerSubtotal } from './ItemAssignStep';
@@ -52,11 +52,13 @@ function effectiveSubtotal(payer: SplitPayer, cartItems: readonly CartItem[]): n
 }
 
 export function SplitPaymentFlow({
-  cartItems,
+  cartItems: allItems,
   grandTotal,
   onCancel,
   onComplete,
 }: SplitPaymentFlowProps): JSX.Element {
+  // Une ligne annulée n'est due par personne.
+  const cartItems = useMemo(() => allItems.filter((i) => !i.is_cancelled), [allItems]);
   const [step, setStep] = useState<SplitStep>('mode_select');
   const [mode, setMode] = useState<SplitMode>('items');
   const [payerCount, setPayerCount] = useState<number | null>(null);
@@ -108,10 +110,28 @@ export function SplitPaymentFlow({
   // ─── Step 2 (custom mode) : amounts confirmed ──────────────────────────
   const handleCustomAmountsContinue = useCallback((amounts: number[]) => {
     setPayers((prev) =>
-      prev.map((p, i) => ({ ...p, assignedAmount: amounts[i]! })),
+      prev.map((p, i) => ({ ...p, assignedAmount: amounts[i]!, confirmed: false, cashReceivedStr: '' })),
     );
     setStep('per_payer_method');
   }, []);
+
+  // ─── Items mode : chaque payeur prend sa part du total réel, remises et taxe
+  // comprises, AVANT le premier encaissement. Un payeur sans rien à payer sort.
+  const handleItemsAssigned = useCallback(() => {
+    const weightOf = (p: SplitPayer): number => p.items.reduce((sum, a) => {
+      const line = cartItems.find((i) => i.id === a.cartItemId);
+      if (!line || line.quantity <= 0) return sum;
+      return sum + Math.max(0, lineTotalOf(line) - (line.discount?.amount ?? 0)) * (a.quantity / line.quantity);
+    }, 0);
+    const shares = splitByWeight(grandTotal, payers.map(weightOf));
+    const due = payers
+      .map((p, i) => ({ ...p, assignedAmount: shares[i]!, confirmed: false, cashReceivedStr: '' }))
+      .filter((p) => p.assignedAmount > 0);
+    if (due.length === 0) return;
+    setPayers(due);
+    setActivePayerId(due[0]!.id);
+    setStep('per_payer_method');
+  }, [payers, cartItems, grandTotal]);
 
   // ─── Step 2 (items mode) : assign items ───────────────────────────────
   const handleAssign = useCallback((cartItemId: string) => {
@@ -137,7 +157,7 @@ export function SplitPaymentFlow({
 
   const handleAddPayer = useCallback(() => {
     setPayers((prev) => {
-      const idx = prev.length + 1;
+      const idx = Math.max(0, ...prev.map((p) => Number(p.id.split('-')[1]))) + 1;
       const id = `client-${idx}`;
       const colors = ['blue', 'green', 'orange', 'purple', 'pink'] as const;
       const color = colors[(idx - 1) % colors.length]!;
@@ -183,21 +203,10 @@ export function SplitPaymentFlow({
 
   // ─── Finalize : build tenders + ship ───────────────────────────────────
   const handleProcessAll = useCallback(() => {
-    const tenders: Tender[] = payers.map((p) => {
+    onComplete(buildSplitTenders(payers.map((p) => {
       const amount = effectiveSubtotal(p, cartItems);
-      const base: Tender = { method: p.method!, amount };
-      if (p.method === 'cash') {
-        const received = Number(p.cashReceivedStr || amount);
-        const change = Math.max(0, received - amount);
-        return {
-          ...base,
-          cash_received: received,
-          ...(change > 0 ? { change_given: change } : {}),
-        };
-      }
-      return base;
-    });
-    onComplete(tenders);
+      return { method: p.method!, amount, received: Number(p.cashReceivedStr || amount) };
+    })));
   }, [payers, cartItems, onComplete]);
 
   // ─── Back navigation ────────────────────────────────────────────────────
@@ -215,7 +224,11 @@ export function SplitPaymentFlow({
       case 'per_payer_method':
         if (mode === 'custom') setStep('custom_amounts');
         else if (mode === 'equal') setStep('payer_count');
-        else setStep('assign_items');
+        else {
+          // Les parts seront recalculées sur la nouvelle répartition.
+          setPayers((prev) => prev.map(({ assignedAmount: _share, ...p }) => ({ ...p, confirmed: false })));
+          setStep('assign_items');
+        }
         break;
       case 'per_payer_cash':
         setStep('per_payer_method');
@@ -255,7 +268,7 @@ export function SplitPaymentFlow({
             size="lg"
             className="uppercase tracking-widest"
             disabled={!allAssigned}
-            onClick={() => setStep('per_payer_method')}
+            onClick={handleItemsAssigned}
             data-testid="split-proceed-to-payment"
           >
             → Proceed to Payment
@@ -283,7 +296,7 @@ export function SplitPaymentFlow({
       );
     }
     return null;
-  }, [step, assignedUnits, totalCartUnits, allAssigned, allConfirmed, handleProcessAll, handleBack]);
+  }, [step, assignedUnits, totalCartUnits, allAssigned, allConfirmed, handleProcessAll, handleItemsAssigned, handleBack]);
 
   return (
     <div className="absolute inset-0 z-30 bg-bg-base flex flex-col" data-testid="split-payment-flow">
@@ -330,7 +343,7 @@ export function SplitPaymentFlow({
           activePayerId={activePayerId}
           grandTotal={grandTotal}
           onSetActivePayer={setActivePayerId}
-          onAddPayer={handleAddPayer}
+          {...(payers.length < MAX_TENDERS ? { onAddPayer: handleAddPayer } : {})}
           onAssign={handleAssign}
           onUnassign={handleUnassign}
         />

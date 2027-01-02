@@ -24,6 +24,7 @@ import { SplitPaymentFlow } from './split/SplitPaymentFlow';
 import { useOrgDisplaySettings } from '@/features/settings/hooks/useOrgDisplaySettings';
 import { usePaymentFlowLogic } from './hooks/usePaymentFlowLogic';
 import { RetryBanner } from './components/RetryBanner';
+import { PaymentRecoveryPanel } from './components/PaymentRecoveryPanel';
 import { PaymentMethodGrid } from './components/PaymentMethodGrid';
 import { TenderDraftPanel } from './components/TenderDraftPanel';
 import { QuickPayRow } from './components/QuickPayRow';
@@ -62,6 +63,7 @@ export function PaymentTerminal({ onOpenShift }: PaymentTerminalProps = {}) {
         <p>{recoveryError}</p>
         <p className="text-text-secondary">Keep this browser's saved data. Reload to retry reading the saved payment.</p>
         <Button variant="gold" onClick={() => window.location.reload()}>Reload terminal</Button>
+        <PaymentRecoveryPanel readable={false} />
       </div>
     </FullScreenModal>
   );
@@ -231,6 +233,9 @@ export function PaymentTerminal({ onOpenShift }: PaymentTerminalProps = {}) {
             onDismissAlreadyPaid={handleDismissAlreadyPaid}
             {...(onOpenShift ? { onOpenShift: () => { close(); onOpenShift(); } } : {})}
           />
+          {attemptLocked && lastError && lastError.kind !== 'already_paid' && (
+            <PaymentRecoveryPanel disabled={checkoutPending} />
+          )}
 
           {/* Quick-pay row : prominent CASH EXACT (when fast-path-ready) + SPLIT BY ITEM */}
           {remaining > 0 && !attemptLocked && (

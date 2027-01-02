@@ -43,6 +43,7 @@ interface PromotionWirePayload {
 }
 import { supabase, supabaseUrl } from '@/lib/supabase';
 import { getAccessToken } from '@/lib/accessToken';
+import { withTimeout } from '@/lib/withTimeout';
 import { useShiftStore } from '@/stores/shiftStore';
 import { getOrderSourceCode } from '@/stores/posSettingsStore';
 import { usePaymentStore } from '@/stores/paymentStore';
@@ -155,7 +156,7 @@ export function useCheckout() {
           const appendAuthorizer = unsynced.find((i) => i.discount?.authorized_by)?.discount?.authorized_by;
           const authorizationId = unsynced.some((i) => i.discount) ? await savedDiscountAuthorization(input.context, 'appendDiscountAuthId') : undefined;
           const sourceCode = input.context?.sourceCode ?? getOrderSourceCode();
-          const { data: appended, error: appendErr, status: appendStatus } = await supabase.rpc('fire_counter_order_v15', {
+          const { data: appended, error: appendErr, status: appendStatus } = await withTimeout(supabase.rpc('fire_counter_order_v15', {
             p_client_uuid: appendUuidRef.current.uuid,
             p_session_id: sessionId,
             p_items: unsynced.map((i) => ({
@@ -183,7 +184,7 @@ export function useCheckout() {
             // (déc. 3.2). Seuls ce point et le rejeu hors-ligne posent ce drapeau.
             p_tolerate_unsellable: true,
             ...(appendAuthorizer ? { p_discount_authorized_by: appendAuthorizer } : {}),
-          });
+          }));
           checkRpcConfirmation(appendStatus, appendErr);
           if (!appended || typeof appended !== 'object' || !('order_id' in appended)
             || typeof appended.order_id !== 'string' || !appended.order_id) {
@@ -244,10 +245,10 @@ export function useCheckout() {
 
         // S37 — v8 returns a jsonb envelope: the POS finally shows the REAL
         // pickup total instead of the hardcoded 0 (POS-01).
-        const { error, data, status } = outstanding
-          ? await supabase.rpc('defer_pos_order_v6', { ...args, p_order_id: pickedUpOrderId, p_customer_id: customerId!,
+        const { error, data, status } = await withTimeout(outstanding
+          ? supabase.rpc('defer_pos_order_v6', { ...args, p_order_id: pickedUpOrderId, p_customer_id: customerId!,
             p_session_id: sessionId, p_idempotency_key: idempotencyKey, p_payments: input.payment as unknown as Json })
-          : await supabase.rpc('pay_existing_order_v27', args as PayExistingOrderArgs);
+          : supabase.rpc('pay_existing_order_v27', args as PayExistingOrderArgs));
         checkRpcConfirmation(status, error);
         const envelope = data as unknown as {
           outstanding_due?: number;
@@ -375,9 +376,12 @@ function paidItemsFromResponse(body: { order_id: string; order_snapshot?: OrderS
 
 async function savedDiscountAuthorization(context: CheckoutContext | undefined, key: 'appendDiscountAuthId' | 'paymentDiscountAuthId'): Promise<string> {
   const saved = context?.[key] ?? (context ? usePaymentStore.getState().attempt?.context[key] : undefined);
-  if (saved) return saved;
-  const authorizationId = await mintDiscountAuthorization();
-  if (context) usePaymentStore.getState().updateContext({ [key]: authorizationId });
+  // Le jeton vit 60 s. Une reprise plus tardive en demande un neuf tant que le PIN
+  // est en mémoire ; sinon l'ancien suffit si le premier envoi avait abouti.
+  const issuedAt = usePaymentStore.getState().attempt?.context[`${key}At`] ?? 0;
+  if (saved && (Date.now() - issuedAt < 45_000 || !getManagerPin())) return saved;
+  const authorizationId = await withTimeout(mintDiscountAuthorization());
+  if (context) usePaymentStore.getState().updateContext({ [key]: authorizationId, [`${key}At`]: Date.now() });
   return authorizationId;
 }
 /** Keep the timeout active through the response body; supports older tablet WebViews. */

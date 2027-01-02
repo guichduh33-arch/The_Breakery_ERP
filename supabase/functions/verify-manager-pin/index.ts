@@ -65,6 +65,9 @@ const MINT_SCOPES: Record<string, string> = {
   // Décision 2026-11-21 — nonce du crédit de points fidélité (BO), consommé par
   // adjust_loyalty_points_v4 quand p_delta > 0.
   loyalty_points_grant: 'loyalty.adjust',
+  // Encaissement au résultat inconnu : un manager fait vérifier à la caisse ce
+  // que l'ERP a enregistré. Consommé par reconcile_payment_attempt.
+  payment_recovery: 'pos.sale.void',
 };
 
 serve(withPermissionErrors(async (req) => {

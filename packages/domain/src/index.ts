@@ -23,6 +23,7 @@ export {
   validateCustomSplit,
   type CustomSplitValidation,
 } from './payment/splitModes.js';
+export { splitByWeight, buildSplitTenders, type SplitPayment } from './payment/splitShares.js';
 export * from './refunds/index.js';
 export { buildOrderPayload } from './orders/buildOrderPayload.js';
 export { formatOrderNumberShort } from './orders/formatOrderNumber.js';

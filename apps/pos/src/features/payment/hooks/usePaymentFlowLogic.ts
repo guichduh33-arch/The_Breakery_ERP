@@ -1,11 +1,6 @@
 // apps/pos/src/features/payment/hooks/usePaymentFlowLogic.ts
-// Iso-behaviour extraction of PaymentTerminal's flow logic (S-refactor 2026-06-01).
-// Owns store selectors + derivations + local UI state + handlers. NOT IO-free
-// (consumes Zustand + React Query) — stays in apps/pos by design. Pure math stays
-// in @breakery/domain.
-//
-// IMPORTANT: imports useCheckout from './useCheckout' so the test mock
-// vi.mock('../hooks/useCheckout', ...) (resolved from __tests__/) hits this module.
+// Logique du terminal de paiement : stores, état local, gestes. Calculs purs dans
+// @breakery/domain. useCheckout s'importe par './useCheckout' (chemin des mocks).
 
 import { isOrderSending } from '@/stores/orderSendGuard';
 import { useEffect, useState } from 'react';
@@ -38,6 +33,9 @@ import { nextLocalOrderNumber } from '@/features/lan/localOrderNumber';
 import { getOrderSourceCode } from '@/stores/posSettingsStore';
 import { assertTerminalPaymentAllowed } from '@/features/lan/terminalPaymentAccess';
 import { paymentJournalDetail } from './paymentJournal';
+import { settlementOf, stillUnknown } from './paymentSettlement';
+import { validateOfflinePayment } from './offlinePaymentRules';
+import { syncOfflineOrderFirst } from '@/features/lan/offlineOrderSync';
 export type { PaymentSuccessState } from './paymentSuccess';
 
 let dispatching = false;
@@ -80,17 +78,13 @@ export function usePaymentFlowLogic() {
   const taxInclusive = activeAttempt?.taxInclusive ?? taxConfig.taxInclusive;
   const loyaltyConfig = readLoyaltyConfig(); // ADR-064 — cache lu par le panier, sans requête.
   const enabledMethods = useEnabledPaymentMethods();
-  // S64 — si la méthode draft vient d'être désactivée au BO (ou si le défaut
-  // 'cash' posé par open() est désactivé), on désélectionne. paymentStore.
-  // selectMethod n'accepte pas null → setState direct.
+  // S64 — méthode désactivée au BO : désélection (selectMethod refuse null).
   useEffect(() => {
     if (selectedMethod && !enabledMethods.has(selectedMethod)) {
       usePaymentStore.setState({ selectedMethod: null, cashReceivedStr: '' });
     }
   }, [selectedMethod, enabledMethods]);
-  // ADR-013 Lot 4 (D8) — store_credit exige un client rattaché (gate serveur
-  // P0015) : si le client est détaché après sélection, on désélectionne
-  // (la tuile a déjà disparu de la grille — miroir du guard S64 ci-dessus).
+  // ADR-013 Lot 4 (D8) — store_credit exige un client rattaché (gate serveur P0015).
   useEffect(() => {
     if (selectedMethod === 'store_credit' && !attachedCustomer) {
       usePaymentStore.setState({ selectedMethod: null, cashReceivedStr: '' });
@@ -146,10 +140,21 @@ export function usePaymentFlowLogic() {
   const [lastTendersShipped, setLastTendersShipped] = useState<Tender[] | null>(() => activeAttempt?.tenders ?? null);
   const [splitOpen, setSplitOpen] = useState(false);
 
+  // Tentative libérée (vente finie ou vérifiée par un manager) : rien d'elle ne
+  // doit rester à l'écran, sinon « Retry » encaisserait le client suivant.
+  useEffect(() => {
+    if (attempt !== null) return;
+    setLastError(null);
+    setLastTendersShipped(null);
+    setSuccessState(null);
+    setSplitOpen(false);
+  }, [attempt]);
+
   function close(): void {
     // S43 P0-1b — un fatal corrigé hors modal (ex: discount ré-autorisé au PIN) ne doit pas
     // réapparaître en bannière périmée au reopen. retryable/already_paid sont préservés.
-    setLastError((prev) => (prev?.kind === 'fatal' ? null : prev));
+    // Une tentative verrouillée garde la sienne : elle porte la sortie par manager.
+    setLastError((prev) => (prev?.kind === 'fatal' && activeAttempt === null ? null : prev));
     closeStore();
   }
 
@@ -207,34 +212,6 @@ export function usePaymentFlowLogic() {
   // encaisse par sa propre SIM et le POS ne fait qu'enregistrer, tandis que le
   // solde d'un avoir se vérifie serveur sous verrou — un intent d'avoir rejeté
   // au replay bloquerait tout le drain derrière lui.
-  function validateOfflinePayment(snapshot: PaymentAttempt): void {
-    const tendersToShip = snapshot.tenders;
-    if (offlineGate.offlineMode && !offlineGate.paymentsAllowed) {
-      throw new Error('Offline payments are disabled — ask a manager to enable them in the Back Office');
-    }
-    if (tendersToShip.length < 1 || tendersToShip.length > 5) {
-      throw new Error('Offline: 1 to 5 tenders per sale');
-    }
-    if (tendersToShip.some((t) => t.method === 'store_credit')) {
-      throw new Error('Store credit unavailable offline — remove this tender');
-    }
-    if (snapshot.context.pickedUpOrderId !== null) {
-      throw new Error('Cloud order — payment unavailable offline');
-    }
-    if (snapshot.context.appliedPromotions.length > 0 || snapshot.cart.cartDiscount !== undefined) {
-      throw new Error('Promotions and order discounts unavailable offline — remove before checkout');
-    }
-    // Lot antifraude 1 (2026-12-05) : le rejeu hors ligne refuse toute remise,
-    // de commande comme de ligne (pas de jeton PIN manager hors ligne).
-    if (snapshot.cart.items.some((item) => !item.is_cancelled && item.discount)) {
-      throw new Error('Line discounts unavailable offline — remove them before checkout');
-    }
-    if ((snapshot.cart.loyaltyPointsToRedeem ?? 0) > 0) {
-      throw new Error('Points redemption unavailable offline');
-    }
-
-  }
-
   async function dispatchOfflinePayment(snapshot: PaymentAttempt): Promise<void> {
     const tendersToShip = snapshot.tenders;
     const cartState = useCartStore.getState();
@@ -339,6 +316,11 @@ export function usePaymentFlowLogic() {
       assertTerminalPaymentAllowed();
       const stored = usePaymentStore.getState().attempt;
       const saved = stored?.state !== 'refused' ? stored : null;
+      if (!saved && !offlineGate.offlineMode && useCartStore.getState().offlineOrder && await syncOfflineOrderFirst()) {
+        // La commande porte maintenant les prix du serveur.
+        const synced = calculateCartTotals(useCartStore.getState().cart, taxRate, taxInclusive, loyaltyConfig).total;
+        if (synced !== total) throw new Error('The order synced and its total changed — check the amount and pay again');
+      }
       const state = useCartStore.getState();
       const sessionId = saved?.context.sessionId ?? useShiftStore.getState().current?.id;
       if (!sessionId || !user) throw new Error('no_open_shift');
@@ -356,7 +338,7 @@ export function usePaymentFlowLogic() {
       if (snapshot.context.outstanding && snapshot.offline) throw new Error('Outstanding requires an online connection');
       if (snapshot.offline && !snapshot.context.offlineOrder) snapshot.context.offlineOrder = { clientUuid: snapshot.context.appendUuid, localNumber: nextLocalOrderNumber() };
       if (snapshot.result) { setSuccessState(snapshot.result); return; }
-      if (snapshot.offline && !saved) validateOfflinePayment(snapshot);
+      if (snapshot.offline && !saved) validateOfflinePayment(snapshot, offlineGate);
       usePaymentStore.getState().beginAttempt({ ...snapshot, state: 'pending' });
       setLastTendersShipped(snapshot.tenders);
       if (snapshot.offline) useCartStore.setState({ cart: snapshot.cart, offlineOrder: snapshot.context.offlineOrder ?? null, lockedItemIds: snapshot.context.lockedItemIds, printedItemIds: snapshot.context.printedItemIds, pickedUpOrderId: snapshot.context.pickedUpOrderId });
@@ -433,20 +415,20 @@ export function usePaymentFlowLogic() {
       const classified = classifyCheckoutError(err);
       // Une autre commande ou un refus lors du rejeu ne prouve pas
       // l'échec du premier enregistrement. Ne jamais libérer sa clé.
-      if ((err instanceof Error && ['checkout_order_conflict', 'idempotency_conflict'].includes(err.message))
-        || (snapshot.state === 'unknown' && snapshot.context.pickedUpOrderId && classified.kind === 'fatal')) {
+      const settlement = settlementOf(snapshot, err, classified);
+      if (settlement === 'reconcile') {
         usePaymentStore.getState().settleAttempt('unknown', true);
         setLastError(reconcile);
         return;
       }
-      setLastError(classified);
+      setLastError(settlement === 'unknown' ? stillUnknown(classified) : classified);
       // ADR-013 D13 — un échec RETRYABLE laisse la tentative en suspens : la
       // clé d'idempotence survit à close()/open() tant que la bannière Retry
       // est vivante (pas de double charge, pas de double intent offline). Un
       // échec fatal ou already_paid SOLDE la tentative (clé régénérée au
       // prochain open/reset, comportement historique conservé).
-      usePaymentStore.getState().settleAttempt(classified.kind === 'retryable' ? 'unknown' : 'refused');
-      markAttemptUnsettled(classified.kind === 'retryable');
+      usePaymentStore.getState().settleAttempt(settlement);
+      markAttemptUnsettled(settlement === 'unknown');
       // S72 audit — journal the failed charge (fraud/ops signal: repeated
       // failures, or a "failed" payment that actually went through). No order_id:
       // the order isn't created on the failure path.

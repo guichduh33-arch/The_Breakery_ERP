@@ -17,7 +17,7 @@
 // de double intent cash offline (la clé sert d'id d'intent).
 
 import { create } from 'zustand';
-import { readPaymentAttempt, savePaymentAttempt, type PaymentAttempt } from './paymentAttempt';
+import { archiveUnreadableAttempt, readPaymentAttempt, savePaymentAttempt, type PaymentAttempt } from './paymentAttempt';
 import type { CheckoutContext } from './paymentAttempt';
 import type { PaymentSuccessState } from '@/features/payment/hooks/paymentSuccess';
 let recoveredAttempt: PaymentAttempt | null = null;
@@ -33,6 +33,8 @@ interface PaymentState {
   completeAttempt: (result: PaymentSuccessState) => void;
   updateContext: (context: Partial<CheckoutContext>) => void;
   beginAttempt: (attempt: PaymentAttempt) => void;
+  /** Un manager a fait vérifier la tentative : la caisse peut reprendre. */
+  releaseAttempt: () => void;
   settleAttempt: (state: 'unknown' | 'confirmed' | 'refused', reconciliationRequired?: boolean) => void;
   isOpen: boolean;
   /** Current draft method for the next tender being composed. */
@@ -94,6 +96,12 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     if (recoveryError) throw new Error(recoveryError);
     savePaymentAttempt(attempt);
     set({ attempt, attemptUnsettled: true, idempotencyKey: attempt.context.idempotencyKey });
+  },
+  releaseAttempt: () => {
+    if (get().recoveryError) archiveUnreadableAttempt();
+    get().reset();
+    recoveryError = null;
+    set({ recoveryError: null });
   },
   settleAttempt: (state, reconciliationRequired) => set((s) => {
     const attempt = s.attempt ? { ...s.attempt, state, ...(reconciliationRequired ? { reconciliationRequired } : {}) } : null;
