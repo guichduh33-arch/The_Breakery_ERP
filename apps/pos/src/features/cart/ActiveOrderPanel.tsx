@@ -118,12 +118,13 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
   // re-inserts it exactly where it was.
   function removeWithUndo(target: CartItem): void {
     const index = cart.items.findIndex((i) => i.id === target.id);
+    const before = cart;
     remove(target.id);
     toast(`${target.name} removed`, {
       duration: 5000,
       action: {
         label: 'Undo',
-        onClick: () => restoreLine(target, index < 0 ? 0 : index),
+        onClick: () => restoreLine(target, index < 0 ? 0 : index, before),
       },
     });
   }

@@ -223,6 +223,11 @@ export function CustomerAttachModal({
   const [searchFailed, setSearchFailed] = useState(false);
   const [searchAttempt, setSearchAttempt] = useState(0);
   const [createFailed, setCreateFailed] = useState(false);
+  // Dernière saisie dont la recherche a réellement abouti : seule elle permet
+  // de conclure « aucun client » et de proposer une création.
+  const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
+  const searchFnRef = useRef(searchFn);
+  searchFnRef.current = searchFn;
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Reset state whenever the dialog closes.
@@ -232,6 +237,7 @@ export function CustomerAttachModal({
       setQuery('');
       setResults([]);
       setSearchFailed(false);
+      setSearchedQuery(null);
       setCreateFailed(false);
     }
   }, [open]);
@@ -240,6 +246,7 @@ export function CustomerAttachModal({
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setSearchFailed(false);
+    setSearchedQuery(null);
     if (tab !== 'search' || query.trim().length < 2) {
       setResults([]);
       return;
@@ -249,8 +256,8 @@ export function CustomerAttachModal({
     const run = async (): Promise<void> => {
       setIsSearching(true);
       try {
-        const res = await searchFn(query);
-        if (active) setResults(res);
+        const res = await searchFnRef.current(query);
+        if (active) { setResults(res); setSearchedQuery(query); }
       } catch {
         // Un échec n'est pas « aucun client » : proposer la création ici
         // fabriquait des doublons.
@@ -267,7 +274,7 @@ export function CustomerAttachModal({
       setIsSearching(false);
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [tab, query, searchFn, searchAttempt]);
+  }, [tab, query, searchAttempt]);
 
   function selectCustomer(customer: Customer): void {
     const outcome = onSelect(customer);
@@ -301,9 +308,9 @@ export function CustomerAttachModal({
       query.trim().length >= 2 &&
       results.length === 0 &&
       !isSearching &&
-      !searchFailed &&
+      searchedQuery === query &&
       Boolean(createFn),
-    [tab, query, results.length, isSearching, searchFailed, createFn],
+    [tab, query, results.length, isSearching, searchedQuery, createFn],
   );
 
   return (

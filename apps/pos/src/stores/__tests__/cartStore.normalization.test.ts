@@ -48,6 +48,29 @@ describe('cartStore — reductions follow the cart', () => {
     expect(state().cart.cartDiscount).toBeUndefined();
   });
 
+  it('undo brings back the discount and voucher the removal dropped', () => {
+    state().setRedeemPoints(pointsPerVoucher);
+    state().setCartDiscount(discount);
+    const before = state().cart;
+    state().remove('a');
+    state().restoreLine(before.items[0]!, 0, before);
+    expect(state().cart.cartDiscount?.value).toBe(10);
+    expect(state().cart.loyaltyPointsToRedeem).toBe(pointsPerVoucher);
+  });
+
+  it('undo does not bring back what the cashier removed since', () => {
+    useCartStore.setState({ cart: { ...state().cart, items: [item('a', 100_000), item('b', 100_000)] } });
+    state().setRedeemPoints(pointsPerVoucher);
+    state().setCartDiscount(discount);
+    const before = state().cart;
+    state().remove('a');
+    state().setCartDiscount(null);
+    state().setRedeemPoints(0);
+    state().restoreLine(before.items[0]!, 0, before);
+    expect(state().cart.cartDiscount).toBeUndefined();
+    expect(state().cart.loyaltyPointsToRedeem ?? 0).toBe(0);
+  });
+
   it('caps a voucher when a sent line is cancelled', () => {
     state().setRedeemPoints(pointsPerVoucher);
     state().markCancelled('a');

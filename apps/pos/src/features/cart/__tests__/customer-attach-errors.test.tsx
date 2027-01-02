@@ -18,6 +18,17 @@ describe('CustomerAttachModal — failures are visible', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('typing again or re-rendering after a failure does not bring the create button back', async () => {
+    const view = (searchFn: () => Promise<never>) => <CustomerAttachModal {...props} searchFn={searchFn} createFn={vi.fn()} />;
+    const { rerender } = render(view(() => Promise.reject(new Error('down'))));
+    fireEvent.change(screen.getByLabelText('Search customer'), { target: { value: 'Ayu' } });
+    await screen.findByRole('alert');
+    rerender(view(() => Promise.reject(new Error('down'))));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search customer'), { target: { value: 'Ayun' } });
+    expect(screen.queryByText(/as new customer/)).not.toBeInTheDocument();
+  });
+
   it('a failed creation tells the cashier to search first', async () => {
     render(<CustomerAttachModal {...props} initialPhone="0812" searchFn={vi.fn()} createFn={vi.fn().mockRejectedValue(new Error('x'))} />);
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Ayu' } });

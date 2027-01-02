@@ -22,7 +22,7 @@ export type { CartState, CustomerWithCategory, ReopenOrderItem, ReopenOrderPaylo
 import { customerPricingPatch } from './cartCustomerPricing';
 import { reconcilePromotions } from './cartPromotions';
 import { readLoyaltyConfig } from '@/features/settings/loyaltyConfigCache';
-import { mergePersistedCart, normalizingSetter } from './cartNormalization';
+import { emitAutoDiscount, mergePersistedCart, normalizingSetter, restoreLinePatch } from './cartNormalization';
 import { guardCartActions, isCartPaymentLocked } from './cartPaymentGuard';
 
 export const useCartStore = create<CartState>()(
@@ -126,21 +126,12 @@ export const useCartStore = create<CartState>()(
         });
       },
 
-      restoreLine: (item, index) =>
-        set((s) => {
-          if (s.cart.items.some((i) => i.id === item.id)) return s; // already back
-          const items = [...s.cart.items];
-          const at = Math.max(0, Math.min(index, items.length));
-          items.splice(at, 0, item);
-          // Annuler le retrait d'un cadeau rétablit aussi sa promotion : la
-          // réévaluation remet la ligne que le serveur enregistrera.
-          if (item.is_promo_gift && item.promotion_id) {
-            const dismissed = new Set(s.dismissedPromotionIds);
-            dismissed.delete(item.promotion_id);
-            return { cart: { ...s.cart, items }, dismissedPromotionIds: dismissed };
-          }
-          return { cart: { ...s.cart, items } };
-        }),
+      restoreLine: (item, index, before) => {
+        const hadDiscount = get().cart.cartDiscount !== undefined;
+        set((s) => restoreLinePatch(s, item, index, before));
+        const restored = get().cart.cartDiscount;
+        if (!hadDiscount && restored) emitAutoDiscount('discount_applied', restored);
+      },
 
       clear: () =>
         set((s) => {
