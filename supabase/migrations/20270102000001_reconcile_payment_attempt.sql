@@ -6,14 +6,56 @@
 -- répondrait « introuvable » à tort. Un manager s'identifie (nonce à usage
 -- unique minté par l'EF verify-manager-pin, scope 'payment_recovery',
 -- permission pos.sale.void) et cette fonction dit ce que l'ERP a réellement
--- enregistré. Elle ne modifie aucune commande ni aucun règlement : elle lit,
--- consomme le nonce et trace la vérification.
+-- enregistré. Elle ne modifie aucune commande ni aucun règlement.
+--
+-- Répondre « rien n'est enregistré » n'est vrai que si le premier envoi ne peut
+-- plus aboutir ensuite. La fonction condamne donc ses clés : un envoi tardif est
+-- refusé à l'écriture, par des triggers communs à toutes les voies de vente.
 
 ALTER TABLE public.discount_authorizations
   DROP CONSTRAINT discount_authorizations_scope_check;
 ALTER TABLE public.discount_authorizations
   ADD CONSTRAINT discount_authorizations_scope_check
   CHECK (scope IN ('discount', 'order_item_edit', 'store_credit_grant', 'loyalty_points_grant', 'payment_recovery'));
+
+-- ── Clés condamnées ─────────────────────────────────────────────────────────
+
+CREATE TABLE public.released_payment_keys (
+  key         uuid PRIMARY KEY,
+  released_by uuid NOT NULL REFERENCES public.user_profiles(id),
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE public.released_payment_keys IS
+  'Clés d''idempotence condamnées par reconcile_payment_attempt : plus aucune vente ne peut s''écrire avec elles. Accès par fonctions seulement.';
+ALTER TABLE public.released_payment_keys ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.released_payment_keys FROM PUBLIC, anon, authenticated;
+
+-- Le verrou est celui que prend reconcile_payment_attempt : l'écriture en cours
+-- se termine avant la réponse, ou bien elle lit la condamnation.
+CREATE FUNCTION public._refuse_released_payment_key_v1() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_key uuid := (to_jsonb(NEW) ->> TG_ARGV[0])::uuid;
+BEGIN
+  IF v_key IS NULL THEN RETURN NEW; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(TG_ARGV[1] || v_key::text, 0));
+  IF EXISTS (SELECT 1 FROM released_payment_keys WHERE key = v_key) THEN
+    RAISE EXCEPTION 'payment_attempt_released' USING ERRCODE = '22023';
+  END IF;
+  RETURN NEW;
+END $function$;
+REVOKE ALL ON FUNCTION public._refuse_released_payment_key_v1() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER refuse_released_payment_key BEFORE INSERT ON public.orders
+  FOR EACH ROW WHEN (NEW.idempotency_key IS NOT NULL)
+  EXECUTE FUNCTION public._refuse_released_payment_key_v1('idempotency_key', '');
+CREATE TRIGGER refuse_released_payment_key BEFORE INSERT ON public.pos_payment_attempt_keys
+  FOR EACH ROW EXECUTE FUNCTION public._refuse_released_payment_key_v1('key', '');
+CREATE TRIGGER refuse_released_payment_key BEFORE INSERT ON public.counter_fire_idempotency_keys
+  FOR EACH ROW EXECUTE FUNCTION public._refuse_released_payment_key_v1('client_uuid', 'counter-fire:');
+
+-- ── Vérification ────────────────────────────────────────────────────────────
 
 CREATE FUNCTION public.reconcile_payment_attempt_v1(
   p_authorization_id uuid,
@@ -60,8 +102,6 @@ BEGIN
   END IF;
 
   IF p_idempotency_key IS NOT NULL THEN
-    -- Même verrou que le règlement d'une commande existante : un enregistrement
-    -- encore en cours se termine avant que l'on réponde.
     PERFORM pg_advisory_xact_lock(hashtextextended(p_idempotency_key::text, 0));
     SELECT order_id INTO v_order_id FROM pos_payment_attempt_keys WHERE key = p_idempotency_key;
     IF v_order_id IS NULL THEN
@@ -70,7 +110,14 @@ BEGIN
     v_by_key := v_order_id IS NOT NULL;
   END IF;
   IF v_order_id IS NULL AND p_client_uuid IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('counter-fire:' || p_client_uuid::text, 0));
     SELECT order_id INTO v_order_id FROM counter_fire_idempotency_keys WHERE client_uuid = p_client_uuid;
+    IF v_order_id IS NULL THEN
+      INSERT INTO released_payment_keys(key, released_by) VALUES (p_client_uuid, v_actor) ON CONFLICT DO NOTHING;
+    END IF;
+  END IF;
+  IF p_idempotency_key IS NOT NULL AND NOT v_by_key THEN
+    INSERT INTO released_payment_keys(key, released_by) VALUES (p_idempotency_key, v_actor) ON CONFLICT DO NOTHING;
   END IF;
   v_order_id := COALESCE(v_order_id, p_order_id);
 
@@ -85,7 +132,9 @@ BEGIN
     WHEN v_by_key THEN 'recorded'
     WHEN v_order.id IS NULL THEN 'not_recorded'
     WHEN v_order.status = 'voided' THEN 'order_voided'
-    WHEN v_order.status IN ('paid', 'completed') OR v_order.outstanding_at IS NOT NULL OR v_paid > 0 THEN 'settled_otherwise'
+    -- Une ardoise se règle en plusieurs fois : seul son solde dit si elle est close.
+    WHEN v_order.outstanding_at IS NOT NULL THEN CASE WHEN v_paid >= v_order.total THEN 'settled_otherwise' ELSE 'not_recorded' END
+    WHEN v_order.status IN ('paid', 'completed') OR v_paid > 0 THEN 'settled_otherwise'
     ELSE 'not_recorded'
   END;
 
@@ -106,7 +155,7 @@ BEGIN
 END $function$;
 
 COMMENT ON FUNCTION public.reconcile_payment_attempt_v1(uuid, uuid, uuid, uuid) IS
-  'Vérifie, sous nonce manager (scope payment_recovery), ce que l''ERP a enregistré pour une tentative d''encaissement au résultat inconnu. Lecture seule sur les ventes ; audit payment.attempt_reconciled.';
+  'Vérifie, sous nonce manager (scope payment_recovery), ce que l''ERP a enregistré pour une tentative d''encaissement au résultat inconnu. Condamne les clés non enregistrées, ne modifie aucune vente ; audit payment.attempt_reconciled.';
 
 REVOKE ALL ON FUNCTION public.reconcile_payment_attempt_v1(uuid, uuid, uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.reconcile_payment_attempt_v1(uuid, uuid, uuid, uuid) TO authenticated, service_role;

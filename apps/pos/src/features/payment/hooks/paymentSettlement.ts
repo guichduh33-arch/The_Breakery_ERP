@@ -1,5 +1,5 @@
-// Que prouve un échec d'encaissement ? Une première réponse perdue laisse un
-// doute que seul un refus prononcé APRÈS la recherche de la clé peut lever.
+// Que prouve un échec d'encaissement ? Un premier envoi refusé ne laisse rien.
+// Une première réponse perdue laisse un doute qu'aucun refus suivant ne lève.
 import type { RetryClassification } from '@breakery/domain';
 import type { PaymentAttempt } from '@/stores/paymentAttempt';
 
@@ -19,9 +19,10 @@ export function settlementOf(snapshot: PaymentAttempt, err: unknown, classified:
   const shape = err as { status?: number; details?: { error?: string } } | null;
   if (shape?.status === 401 || BEFORE_LOOKUP.includes(message) || BEFORE_LOOKUP.includes(shape?.details?.error ?? '')) return 'unknown';
   if (snapshot.context.pickedUpOrderId || snapshot.context.outstanding) return 'reconcile';
-  // Vente directe : process-payment rend 409 pour les refus métier, tous
-  // prononcés après la recherche de la clé. Tout autre code ne prouve rien.
-  return shape?.status === 409 ? 'refused' : 'unknown';
+  // Vente directe : un refus métier (409) dit que la clé était absente à cet
+  // instant, pas que le premier envoi, peut-être encore en cours, n'aboutira pas.
+  // Seule la vérification manager, qui condamne la clé, le garantit.
+  return shape?.status === 409 ? 'reconcile' : 'unknown';
 }
 
 /** Un refus qui ne lève pas le doute reste affiché comme un règlement à reprendre. */

@@ -7614,6 +7614,32 @@ export type Database = {
           },
         ]
       }
+      released_payment_keys: {
+        Row: {
+          created_at: string
+          key: string
+          released_by: string
+        }
+        Insert: {
+          created_at?: string
+          key: string
+          released_by: string
+        }
+        Update: {
+          created_at?: string
+          key?: string
+          released_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "released_payment_keys_released_by_fkey"
+            columns: ["released_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       restaurant_tables: {
         Row: {
           created_at: string

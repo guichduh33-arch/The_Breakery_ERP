@@ -17,8 +17,8 @@ describe('settlementOf', () => {
     ['cloud_session_not_validated', undefined]])('%s on a retry does not prove the first attempt failed', (code, status) => {
     expect(settle(attempt('unknown'), failure(code, status))).toBe('unknown');
   });
-  it('a business refusal after the key lookup proves nothing was recorded', () => {
-    expect(settle(attempt('unknown'), failure('promo_cap_exceeded', 409))).toBe('refused');
+  it('a business refusal on a retry goes to a manager: the first request may still land', () => {
+    expect(settle(attempt('unknown'), failure('promo_cap_exceeded', 409))).toBe('reconcile');
   });
   it('a refusal on an existing order goes to a manager, an expired login does not', () => {
     const saved = attempt('unknown', { pickedUpOrderId: 'o1' });

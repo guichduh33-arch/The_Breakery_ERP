@@ -12,6 +12,7 @@ function explain({ status, order_number: number }: RecoveryResult, readable: boo
   switch (status) {
     case 'recorded': return `${order} is recorded. Do not charge the customer again.`;
     case 'settled_otherwise': return `${order} was already settled by another payment. Do not charge again. If the customer paid twice, refund one payment.`;
+    case 'queued': return 'This sale is saved on this till and will sync by itself. Do not charge the customer again.';
     case 'order_voided': return `${order} was voided and this payment is not recorded. If the customer paid, refund them.`;
     case 'not_recorded': return 'No payment is recorded for this order. If the card terminal or QRIS already took the money, record it again with the same method, without charging again.';
   }

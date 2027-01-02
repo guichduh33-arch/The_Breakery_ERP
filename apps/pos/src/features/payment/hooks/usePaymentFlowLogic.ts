@@ -1,11 +1,6 @@
 // apps/pos/src/features/payment/hooks/usePaymentFlowLogic.ts
-// Iso-behaviour extraction of PaymentTerminal's flow logic (S-refactor 2026-06-01).
-// Owns store selectors + derivations + local UI state + handlers. NOT IO-free
-// (consumes Zustand + React Query) — stays in apps/pos by design. Pure math stays
-// in @breakery/domain.
-//
-// IMPORTANT: imports useCheckout from './useCheckout' so the test mock
-// vi.mock('../hooks/useCheckout', ...) (resolved from __tests__/) hits this module.
+// Logique du terminal de paiement : stores, état local, gestes. Calculs purs dans
+// @breakery/domain. useCheckout s'importe par './useCheckout' (chemin des mocks).
 
 import { isOrderSending } from '@/stores/orderSendGuard';
 import { useEffect, useState } from 'react';
@@ -83,17 +78,13 @@ export function usePaymentFlowLogic() {
   const taxInclusive = activeAttempt?.taxInclusive ?? taxConfig.taxInclusive;
   const loyaltyConfig = readLoyaltyConfig(); // ADR-064 — cache lu par le panier, sans requête.
   const enabledMethods = useEnabledPaymentMethods();
-  // S64 — si la méthode draft vient d'être désactivée au BO (ou si le défaut
-  // 'cash' posé par open() est désactivé), on désélectionne. paymentStore.
-  // selectMethod n'accepte pas null → setState direct.
+  // S64 — méthode désactivée au BO : désélection (selectMethod refuse null).
   useEffect(() => {
     if (selectedMethod && !enabledMethods.has(selectedMethod)) {
       usePaymentStore.setState({ selectedMethod: null, cashReceivedStr: '' });
     }
   }, [selectedMethod, enabledMethods]);
-  // ADR-013 Lot 4 (D8) — store_credit exige un client rattaché (gate serveur
-  // P0015) : si le client est détaché après sélection, on désélectionne
-  // (la tuile a déjà disparu de la grille — miroir du guard S64 ci-dessus).
+  // ADR-013 Lot 4 (D8) — store_credit exige un client rattaché (gate serveur P0015).
   useEffect(() => {
     if (selectedMethod === 'store_credit' && !attachedCustomer) {
       usePaymentStore.setState({ selectedMethod: null, cashReceivedStr: '' });
@@ -148,6 +139,16 @@ export function usePaymentFlowLogic() {
   const [lastError, setLastError] = useState<RetryClassification | null>(() => activeAttempt && !activeAttempt.result ? { kind: 'retryable', userMessage: 'Do not charge again. Check the terminal and order first. Resume only the saved attempt or ask a manager to reconcile it.' } : null);
   const [lastTendersShipped, setLastTendersShipped] = useState<Tender[] | null>(() => activeAttempt?.tenders ?? null);
   const [splitOpen, setSplitOpen] = useState(false);
+
+  // Tentative libérée (vente finie ou vérifiée par un manager) : rien d'elle ne
+  // doit rester à l'écran, sinon « Retry » encaisserait le client suivant.
+  useEffect(() => {
+    if (attempt !== null) return;
+    setLastError(null);
+    setLastTendersShipped(null);
+    setSuccessState(null);
+    setSplitOpen(false);
+  }, [attempt]);
 
   function close(): void {
     // S43 P0-1b — un fatal corrigé hors modal (ex: discount ré-autorisé au PIN) ne doit pas

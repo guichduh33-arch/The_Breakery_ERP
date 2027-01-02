@@ -2,7 +2,7 @@
 -- unique, état réel rendu, aucune vente modifiée. Tout est annulé par ROLLBACK.
 BEGIN;
 \ir helpers/pin_session.sql
-SELECT plan(14);
+SELECT plan(20);
 
 CREATE FUNCTION pg_temp.mint(p_manager uuid, p_scope text DEFAULT 'payment_recovery',
   p_ttl interval DEFAULT '60 seconds') RETURNS uuid LANGUAGE sql AS $$
@@ -77,6 +77,29 @@ SELECT is((SELECT count(*)::int FROM public.audit_logs WHERE action = 'payment.a
   AND metadata ->> 'authorized_by' = current_setting('rp.profile') AND created_at = now()), 5, 'every check is audited');
 SELECT is((SELECT status::text FROM public.orders WHERE id = current_setting('rp.open')::uuid), 'pending_payment',
   'the check never changes the order');
+
+-- Ardoise : un acompte ne prouve pas que ce règlement-ci a été reçu.
+UPDATE public.orders SET outstanding_at = now() WHERE id = current_setting('rp.paid')::uuid;
+INSERT INTO public.order_payments(order_id, method, amount) VALUES (current_setting('rp.paid')::uuid, 'cash', 4000);
+SELECT is(pg_temp.check_attempt(gen_random_uuid(), NULL, current_setting('rp.paid')::uuid) ->> 'status',
+  'not_recorded', 'an outstanding order with a balance is not reported as settled');
+INSERT INTO public.order_payments(order_id, method, amount) VALUES (current_setting('rp.paid')::uuid, 'cash', 6000);
+SELECT is(pg_temp.check_attempt(gen_random_uuid(), NULL, current_setting('rp.paid')::uuid) ->> 'status',
+  'settled_otherwise', 'an outstanding order paid in full is reported as settled');
+
+-- Un envoi tardif de la tentative libérée ne peut plus rien écrire.
+SELECT set_config('rp.late', gen_random_uuid()::text, true), set_config('rp.late_client', gen_random_uuid()::text, true);
+SELECT is(pg_temp.check_attempt(current_setting('rp.late')::uuid, current_setting('rp.late_client')::uuid, NULL) ->> 'status',
+  'not_recorded', 'a lost attempt is released');
+SELECT throws_ok($q$ INSERT INTO public.orders(order_number, order_type, status, subtotal, tax_amount, total, session_id, served_by, idempotency_key)
+  SELECT 'RP-LATE', 'take_out', 'pending_payment', 1, 0, 1, session_id, served_by, current_setting('rp.late')::uuid
+    FROM public.orders WHERE id = current_setting('rp.open')::uuid $q$, '22023', 'payment_attempt_released', 'a late direct sale is refused');
+SELECT throws_ok($q$ INSERT INTO public.pos_payment_attempt_keys(key, order_id, actor_id, request, result)
+  VALUES (current_setting('rp.late')::uuid, current_setting('rp.open')::uuid, current_setting('rp.profile')::uuid, '{}', '{}') $q$,
+  '22023', 'payment_attempt_released', 'a late payment of an order is refused');
+SELECT throws_ok($q$ INSERT INTO public.counter_fire_idempotency_keys(client_uuid, order_id)
+  VALUES (current_setting('rp.late_client')::uuid, current_setting('rp.open')::uuid) $q$,
+  '22023', 'payment_attempt_released', 'a late order send is refused');
 
 SELECT * FROM finish();
 ROLLBACK;

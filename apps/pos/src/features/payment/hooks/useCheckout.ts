@@ -43,6 +43,7 @@ interface PromotionWirePayload {
 }
 import { supabase, supabaseUrl } from '@/lib/supabase';
 import { getAccessToken } from '@/lib/accessToken';
+import { withTimeout } from '@/lib/withTimeout';
 import { useShiftStore } from '@/stores/shiftStore';
 import { getOrderSourceCode } from '@/stores/posSettingsStore';
 import { usePaymentStore } from '@/stores/paymentStore';
@@ -379,17 +380,9 @@ async function savedDiscountAuthorization(context: CheckoutContext | undefined, 
   // est en mémoire ; sinon l'ancien suffit si le premier envoi avait abouti.
   const issuedAt = usePaymentStore.getState().attempt?.context[`${key}At`] ?? 0;
   if (saved && (Date.now() - issuedAt < 45_000 || !getManagerPin())) return saved;
-  const authorizationId = await mintDiscountAuthorization();
+  const authorizationId = await withTimeout(mintDiscountAuthorization());
   if (context) usePaymentStore.getState().updateContext({ [key]: authorizationId, [`${key}At`]: Date.now() });
   return authorizationId;
-}
-/** Une RPC muette ne doit pas figer la caisse : au-delà, le résultat est inconnu. */
-async function withTimeout<T>(call: PromiseLike<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error('network_error'), { details: { error: 'timeout' } })), 30_000);
-  });
-  try { return await Promise.race([call, expired]); } finally { clearTimeout(timer); }
 }
 /** Keep the timeout active through the response body; supports older tablet WebViews. */
 async function requestPayment(url: string, options: RequestInit): Promise<CheckoutResponse> {

@@ -56,7 +56,6 @@ export function PaymentTerminal({ onOpenShift }: PaymentTerminalProps = {}) {
 
   const paymentId = usePaymentStore((s) => s.idempotencyKey);
   const recoveryError = usePaymentStore((s) => s.recoveryError);
-  const offlineAttempt = usePaymentStore((s) => s.attempt?.offline === true);
   if (recoveryError) return (
     <FullScreenModal open={isOpen} onOpenChange={close} accessibleTitle="Payment recovery required">
       <div className="m-auto max-w-lg p-6 space-y-4" role="alert">
@@ -234,7 +233,7 @@ export function PaymentTerminal({ onOpenShift }: PaymentTerminalProps = {}) {
             onDismissAlreadyPaid={handleDismissAlreadyPaid}
             {...(onOpenShift ? { onOpenShift: () => { close(); onOpenShift(); } } : {})}
           />
-          {attemptLocked && lastError && lastError.kind !== 'already_paid' && !offlineAttempt && (
+          {attemptLocked && lastError && lastError.kind !== 'already_paid' && (
             <PaymentRecoveryPanel disabled={checkoutPending} />
           )}
 
