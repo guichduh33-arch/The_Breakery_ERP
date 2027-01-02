@@ -236,6 +236,8 @@ function friendlyFatalMessage(code: string, message?: string): string {
     case '':
       return message ?? 'Payment failed for an unknown reason. Try again or contact support.';
     default:
+      // Une phrase écrite par la caisse pour le caissier s'affiche telle quelle.
+      if (message?.includes(' ') && code === message.toLowerCase()) return message;
       // Surface the raw code first so support / logs can correlate ; suffix
       // server message when present for human context.
       return message ? `Payment failed (${code}): ${message}` : `Payment failed (${code}).`;

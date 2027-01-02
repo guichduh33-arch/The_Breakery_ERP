@@ -12067,6 +12067,15 @@ export type Database = {
           has_drift: boolean
         }[]
       }
+      reconcile_payment_attempt_v1: {
+        Args: {
+          p_authorization_id: string
+          p_client_uuid?: string
+          p_idempotency_key?: string
+          p_order_id?: string
+        }
+        Returns: Json
+      }
       record_b2b_payment_v8: {
         Args: {
           p_amount: number

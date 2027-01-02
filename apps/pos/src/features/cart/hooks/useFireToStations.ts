@@ -25,6 +25,7 @@ import { getOrderSourceCode } from '@/stores/posSettingsStore';
 import { emitPosEvent } from '@/features/audit/emitPosEvent';
 import { getKotCopies } from '@/features/settings/hooks/useKotCopies';
 import { isOfflineMode } from '@/features/lan/offlineMode';
+import { syncOfflineOrderFirst } from '@/features/lan/offlineOrderSync';
 import { hubBus } from '@/features/lan/hubBusClient';
 import { nextLocalOrderNumber } from '@/features/lan/localOrderNumber';
 import { enqueueIntent, nextIntentSeq } from '@/features/lan/offlineOutbox';
@@ -145,6 +146,7 @@ export function useFireToStations(): UseFireToStationsResult {
       if (!printOnly) beginOrderSend();
       try {
 
+      if (!printOnly && !ctx?.forceOffline) await syncOfflineOrderFirst();
       const sessionId = useShiftStore.getState().current?.id;
       const auth = useAuthStore.getState();
       const actorId = auth.user?.id ?? '';
