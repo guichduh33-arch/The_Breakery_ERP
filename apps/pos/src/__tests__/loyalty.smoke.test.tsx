@@ -167,6 +167,8 @@ describe('Loyalty smoke — customer attach + earn display', () => {
   });
 
   it('detachCustomer removes customer and resets loyalty points', () => {
+    // Un bon ne dépasse jamais les articles : le panier doit en contenir.
+    useCartStore.setState((s) => ({ cart: { ...s.cart, items: [{ id: 'l1', product_id: 'p1', name: 'Cake', unit_price: 1500000, quantity: 1, modifiers: [] }] } }));
     useCartStore.getState().attachCustomer(GOLD_CUSTOMER);
     useCartStore.getState().setRedeemPoints(500);
     expect(useCartStore.getState().cart.loyaltyPointsToRedeem).toBe(500);
@@ -177,6 +179,8 @@ describe('Loyalty smoke — customer attach + earn display', () => {
   });
 
   it('redemptionAmount computed getter returns correct value', () => {
+    // Un bon ne dépasse jamais les articles : le panier doit en contenir.
+    useCartStore.setState((s) => ({ cart: { ...s.cart, items: [{ id: 'l1', product_id: 'p1', name: 'Cake', unit_price: 100000, quantity: 1, modifiers: [] }] } }));
     useCartStore.getState().attachCustomer(GOLD_CUSTOMER);
     useCartStore.getState().setRedeemPoints(20);
     // ADR-064 — 2 bons de 30 000 IDR (réglages par défaut, cache vide).

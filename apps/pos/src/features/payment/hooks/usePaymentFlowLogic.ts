@@ -10,7 +10,7 @@
 import { isOrderSending } from '@/stores/orderSendGuard';
 import { useEffect, useState } from 'react';
 import {
-  calculateTotals,
+  calculateCartTotals,
   validateTenders, sumTenders, computeRemaining,
   classifyCheckoutError, type RetryClassification,
   type Tender,
@@ -105,7 +105,7 @@ export function usePaymentFlowLogic() {
   const quickAmounts = presets.quickPayments;
 
   // Estimation au tarif serveur ; le reçu utilise les montants confirmés.
-  const totals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
+  const totals = calculateCartTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   const { tax_amount, total } = totals;
 
   const tenderedSum = sumTenders(tenders);

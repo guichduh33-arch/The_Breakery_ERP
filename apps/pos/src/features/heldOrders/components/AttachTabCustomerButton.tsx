@@ -25,10 +25,11 @@ import {
 // CustomerAttachModal instance (search_customers_v4, ADR-013 Lot 4).
 async function searchCustomers(query: string): Promise<CustomerWithCategory[]> {
   if (query.trim().length < 2) return [];
-  const { data } = await supabase.rpc('search_customers_v4', {
+  const { data, error } = await supabase.rpc('search_customers_v4', {
     p_query: query,
     p_limit: 10,
   });
+  if (error) throw new Error('Customer search unavailable — try again');
   return (data ?? []).map((row) => ({
     ...row,
     category: (row as { category?: unknown }).category ?? null,

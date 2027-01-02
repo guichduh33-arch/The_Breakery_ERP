@@ -15,11 +15,11 @@
 // (tablet pickups) remains because it is triggered from the rows themselves.
 
 import { useCallback, useState, type JSX } from 'react';
-import { MapPin, ShoppingBag, User } from 'lucide-react';
+import { MapPin, ShoppingBag, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { DiscountModal, PinVerificationModal, SectionLabel, cn } from '@breakery/ui';
 import { formatIdr } from '@breakery/utils';
-import { calculateTotals } from '@breakery/domain';
+import { calculateCartTotals } from '@breakery/domain';
 import type { CartItem, OrderType } from '@breakery/domain';
 import { useCartStore } from '@/stores/cartStore';
 import { useTaxConfig } from '@/features/settings/hooks/useTaxConfig';
@@ -89,6 +89,8 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
   const remove = useCartStore((s) => s.remove);
   const restoreLine = useCartStore((s) => s.restoreLine);
   const setOrderType = useCartStore((s) => s.setOrderType);
+  const setCartDiscount = useCartStore((s) => s.setCartDiscount);
+  const setRedeemPoints = useCartStore((s) => s.setRedeemPoints);
   const appliedPromotions = useCartStore((s) => s.appliedPromotions);
 
   // Tax estimated at the SERVER config (useTaxConfig: rate + inclusive mode) —
@@ -141,9 +143,9 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
 
   // ── totals — ADR-013 D11 : ordre canonique dans le domaine ───────────────
   // La promo vit dans `cart.promotionTotal` (écrit par setAppliedPromotions) ;
-  // calculateTotals applique items → promo → redemption → remise → taxe et le
+  // calculateCartTotals applique items → promo → redemption → remise → taxe et le
   // split PB1 une seule fois. Plus aucun post-traitement ici.
-  const baseTotals = calculateTotals(cart, taxRate, taxInclusive, loyaltyConfig);
+  const baseTotals = calculateCartTotals(cart, taxRate, taxInclusive, loyaltyConfig);
   const { tax_amount, total } = baseTotals;
 
   const isEmpty = cart.items.length === 0;
@@ -279,7 +281,15 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
               <span className="uppercase tracking-wide">
                 Loyalty voucher ({cart.loyaltyPointsToRedeem ?? 0} pts)
               </span>
-              <span className="font-mono tabular-nums">-{formatIdr(baseTotals.redemption_amount)}</span>
+              <span className="ml-auto font-mono tabular-nums">-{formatIdr(baseTotals.redemption_amount)}</span>
+              <button
+                type="button"
+                onClick={() => setRedeemPoints(0)}
+                aria-label="Remove loyalty voucher"
+                className="h-11 w-11 shrink-0 grid place-items-center rounded-md text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-gold"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
             </div>
           )}
 
@@ -288,7 +298,15 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
               <span className="uppercase tracking-wide">
                 Discount ({cart.cartDiscount.type === 'percentage' ? `${cart.cartDiscount.value}%` : 'fixed'})
               </span>
-              <span className="font-mono tabular-nums">-{formatIdr(cart.cartDiscount.amount)}</span>
+              <span className="ml-auto font-mono tabular-nums">-{formatIdr(cart.cartDiscount.amount)}</span>
+              <button
+                type="button"
+                onClick={() => setCartDiscount(null)}
+                aria-label="Remove order discount"
+                className="h-11 w-11 shrink-0 grid place-items-center rounded-md text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-gold"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
             </div>
           )}
 
@@ -364,6 +382,7 @@ export function ActiveOrderPanel({ onDetachCustomer }: ActiveOrderPanelProps): J
           open={Boolean(lineDiscount.targetItem)}
           onClose={lineDiscount.closeDiscountModal}
           onConfirm={lineDiscount.onConfirm}
+          {...(lineDiscount.targetItem.discount ? { onRemove: lineDiscount.onRemove } : {})}
           base={lineDiscountBase(lineDiscount.targetItem)}
           onRequireAuthorization={lineDiscount.onRequireAuthorization}
           presets={posPresets.discountPresets}

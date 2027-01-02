@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Search } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, EmptyState, FullScreenModal, Input, ModifierModal, type ModifierModalProduct } from '@breakery/ui';
+import { EmptyState, Input, ModifierModal, type ModifierModalProduct } from '@breakery/ui';
 import { ErrorState } from '@/components/ErrorState';
 import type { Product, SelectedModifiers } from '@breakery/domain';
 import { ComboBadge } from '@/features/combos/components/ComboBadge';
@@ -26,6 +26,7 @@ import { ComboConfigModal } from '@/features/combos/components/ComboConfigModal'
 import { VariantSelectModal } from '@/features/cart/VariantSelectModal';
 import type { POSVariantRow } from '@/features/products/hooks/useProductVariants';
 import { ProductCard } from '@/features/products/ProductCard';
+import { ProductOptionsFallback } from '@/features/products/ProductOptionsFallback';
 import { useProducts } from '@/features/products/hooks/useProducts';
 import { useCategories } from '@/features/products/hooks/useCategories';
 import { lowStockText, productUnavailableLabel } from '@/features/products/productAvailability';
@@ -295,18 +296,12 @@ export function TabletProductGrid({ selectedSlug }: TabletProductGridProps): JSX
         />
       )}
       {product && !modifiersQuery.isSuccess && (
-        <FullScreenModal open onOpenChange={(open) => { if (!open) handleClose(); }} accessibleTitle={`Options for ${product.name}`}>
-          <div className="m-auto w-full max-w-lg space-y-6 p-6">
-            <h2 className="text-xl font-semibold">{product.name}</h2>
-            {modifiersQuery.isError ? (
-              <div role="alert" className="space-y-4">
-                <p>Unable to load product options. Check your connection and retry.</p>
-                <Button className="min-h-12" onClick={() => { void modifiersQuery.refetch(); }}>Retry</Button>
-              </div>
-            ) : <p role="status">Loading product options…</p>}
-            <Button className="min-h-12" variant="secondary" onClick={handleClose}>Cancel</Button>
-          </div>
-        </FullScreenModal>
+        <ProductOptionsFallback
+          productName={product.name}
+          isError={modifiersQuery.isError}
+          onRetry={() => { void modifiersQuery.refetch(); }}
+          onClose={handleClose}
+        />
       )}
 
       {/* Lot D — configurateur combo, miroir du comptoir (ProductTapHandler).

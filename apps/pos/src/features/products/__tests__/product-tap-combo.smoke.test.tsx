@@ -76,9 +76,15 @@ const mocks = vi.hoisted(() => {
     data: COMBO_DEF as ComboDefinition | undefined,
   };
 
+  // Même définition en cache d'une ouverture à l'autre, sans choix par défaut.
+  const OPTIONAL_DEF = {
+    ...COMBO_DEF,
+    groups: [{ ...COMBO_DEF.groups[0]!, options: [{ ...COMBO_DEF.groups[0]!.options[0]!, label: 'Iced latte', is_default: false }] }],
+  };
+
   const addComboSpy = vi.fn();
 
-  return { COMBO_PRODUCT, COMBO_DEF, comboQuery, addComboSpy };
+  return { COMBO_PRODUCT, COMBO_DEF, OPTIONAL_DEF, comboQuery, addComboSpy };
 });
 
 // ---------------------------------------------------------------------------
@@ -225,4 +231,20 @@ describe('ProductTapHandler — combo flow (Session 47 D3)', () => {
     },
     20000,
   );
+
+  it('T3: reopening the same combo starts from a clean selection', async () => {
+    const Wrapper = makeWrapper();
+    mocks.comboQuery.data = mocks.OPTIONAL_DEF;
+    render(<Wrapper><ProductTapHandler selectedSlug={null} /></Wrapper>);
+    const card = screen.getByTestId('product-card-prod-combo-tap-001');
+    fireEvent.click(card);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Iced latte' }));
+    expect(screen.getByRole('button', { name: /confirm/i })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByText('Choose a drink')).not.toBeInTheDocument());
+
+    fireEvent.click(card);
+    expect(await screen.findByRole('radio', { name: 'Iced latte' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: /confirm/i })).toBeDisabled();
+  }, 20000);
 });

@@ -11,6 +11,7 @@ export interface ApplyLineDiscountState {
   openForItem: (item: CartItem) => void;
   closeDiscountModal: () => void;
   onConfirm: (d: Discount) => void;
+  onRemove: () => void;
   onRequireAuthorization: () => Promise<string | null>;
   onPinVerified: (userId: string) => void;
   onPinClose: () => void;
@@ -30,6 +31,12 @@ export function useApplyLineDiscount(): ApplyLineDiscountState {
 
   function onConfirm(d: Discount) {
     if (targetItem) setLineDiscount(targetItem.id, d);
+    setTargetItem(null);
+  }
+
+  // Retirer une remise remonte le prix : aucun PIN, comme un prix plein.
+  function onRemove() {
+    if (targetItem) setLineDiscount(targetItem.id, null);
     setTargetItem(null);
   }
 
@@ -58,6 +65,7 @@ export function useApplyLineDiscount(): ApplyLineDiscountState {
     openForItem,
     closeDiscountModal,
     onConfirm,
+    onRemove,
     onRequireAuthorization,
     onPinVerified,
     onPinClose,

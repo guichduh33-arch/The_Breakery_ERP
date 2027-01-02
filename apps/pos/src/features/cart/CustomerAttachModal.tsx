@@ -3,6 +3,7 @@ import { Heart, QrCode, Search, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { Customer } from '@breakery/domain';
 import {
+  Button,
   CustomerCategoryBadge,
   Dialog,
   DialogContent,
@@ -219,6 +220,9 @@ export function CustomerAttachModal({
   const [results, setResults] = useState<CustomerWithCategory[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
+  const [createFailed, setCreateFailed] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Reset state whenever the dialog closes.
@@ -227,32 +231,43 @@ export function CustomerAttachModal({
       setTab('search');
       setQuery('');
       setResults([]);
+      setSearchFailed(false);
+      setCreateFailed(false);
     }
   }, [open]);
 
   // Debounced search.
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    setSearchFailed(false);
     if (tab !== 'search' || query.trim().length < 2) {
       setResults([]);
       return;
     }
+    // Une réponse en retard ne doit pas écraser celle de la saisie en cours.
+    let active = true;
     const run = async (): Promise<void> => {
       setIsSearching(true);
       try {
         const res = await searchFn(query);
-        setResults(res);
+        if (active) setResults(res);
+      } catch {
+        // Un échec n'est pas « aucun client » : proposer la création ici
+        // fabriquait des doublons.
+        if (active) { setResults([]); setSearchFailed(true); }
       } finally {
-        setIsSearching(false);
+        if (active) setIsSearching(false);
       }
     };
     debounceRef.current = setTimeout(() => {
       void run();
     }, 300);
     return () => {
+      active = false;
+      setIsSearching(false);
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [tab, query, searchFn]);
+  }, [tab, query, searchFn, searchAttempt]);
 
   function selectCustomer(customer: Customer): void {
     const outcome = onSelect(customer);
@@ -264,6 +279,7 @@ export function CustomerAttachModal({
   async function handleCreate(data: QuickCreateState): Promise<void> {
     if (!createFn) return;
     setIsCreating(true);
+    setCreateFailed(false);
     try {
       const input: { name: string; phone: string; email?: string } = {
         name: data.name,
@@ -272,6 +288,8 @@ export function CustomerAttachModal({
       if (data.email) input.email = data.email;
       const created = await createFn(input);
       selectCustomer(created);
+    } catch {
+      setCreateFailed(true);
     } finally {
       setIsCreating(false);
     }
@@ -283,8 +301,9 @@ export function CustomerAttachModal({
       query.trim().length >= 2 &&
       results.length === 0 &&
       !isSearching &&
+      !searchFailed &&
       Boolean(createFn),
-    [tab, query, results.length, isSearching, createFn],
+    [tab, query, results.length, isSearching, searchFailed, createFn],
   );
 
   return (
@@ -374,6 +393,12 @@ export function CustomerAttachModal({
                   Type at least 2 characters to search by name or phone.
                 </p>
               )}
+              {searchFailed && (
+                <div role="alert" className="flex items-center justify-between gap-3 px-1">
+                  <p className="text-sm text-danger-as-text">Customer search failed. Check the connection and retry.</p>
+                  <Button variant="secondary" className="min-h-11" onClick={() => setSearchAttempt((n) => n + 1)}>Retry</Button>
+                </div>
+              )}
               {results.map((c) => (
                 <CustomerRow
                   key={c.id}
@@ -425,6 +450,11 @@ export function CustomerAttachModal({
             </div>
           )}
 
+          {tab === 'new' && createFailed && (
+            <p role="alert" className="px-1 text-sm text-danger-as-text">
+              Customer not confirmed. Search by phone before trying again — the customer may already exist.
+            </p>
+          )}
           {tab === 'new' && (
             <QuickCreateForm
               {...(initialPhone ? { initialPhone } : {})}

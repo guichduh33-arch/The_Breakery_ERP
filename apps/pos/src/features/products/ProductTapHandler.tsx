@@ -31,6 +31,7 @@ import { VariantSelectModal } from '@/features/cart/VariantSelectModal';
 import type { POSVariantRow } from '@/features/products/hooks/useProductVariants';
 import { ComboConfigModal } from '@/features/combos/components/ComboConfigModal';
 import { ProductGrid } from './ProductGrid';
+import { ProductOptionsFallback } from './ProductOptionsFallback';
 import { useProductModifiers } from './hooks/useProductModifiers';
 
 export interface ProductTapHandlerProps {
@@ -220,6 +221,14 @@ export function ProductTapHandler({ selectedSlug }: ProductTapHandlerProps) {
           groups={groups}
           onClose={handleClose}
           onConfirm={handleConfirm}
+        />
+      )}
+      {product && modifiersQuery.isError && (
+        <ProductOptionsFallback
+          productName={product.name}
+          isError
+          onRetry={() => { void modifiersQuery.refetch(); }}
+          onClose={handleClose}
         />
       )}
       {/* Session 47 — combo configuration modal */}
