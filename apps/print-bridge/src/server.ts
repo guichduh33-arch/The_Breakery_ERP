@@ -12,6 +12,7 @@ import { createHub } from './hub/hubServer.js';
 import { HubRingBuffer } from './hub/ringBuffer.js';
 import { startCloudSync } from './hub/cloudSync.js';
 import { reachablePrinterCodes } from './hub/printerPresence.js';
+import { probeTcp } from './scan.js';
 import { PrinterQueue } from './printerQueue.js';
 import { readTls, watchTls } from './security/tlsReload.js';
 
@@ -36,7 +37,8 @@ const cloudSync =
     ? startCloudSync({
         presentCodes: async () => [
           ...hub.presence().map((d) => d.device_code),
-          ...await reachablePrinterCodes(registry.printers(), undefined, undefined, (printer) => queue.isBusy(printer)),
+          ...await reachablePrinterCodes(registry.printers(), (ip, port, timeout) => queue.run({ ip_address: ip, port }, () => probeTcp(ip, port, timeout)),
+            undefined, (printer) => queue.isBusy(printer)),
         ],
         url: config.hubCloudUrl,
         secret: config.hubCloudSecret,
