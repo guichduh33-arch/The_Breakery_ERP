@@ -29,6 +29,12 @@ it('a released payment leaves no retry for the next customer', () => {
     wrapper: ({ children }: { children: React.ReactNode }) => React.createElement(QueryClientProvider, { client }, children),
   });
   expect(result.current.lastError?.kind).toBe('retryable');
+  // Un règlement bloqué garde sa bannière, donc la sortie par manager, une fois refermé.
+  act(() => usePaymentStore.getState().settleAttempt('unknown', true));
+  act(() => result.current.handleRetry());
+  expect(result.current.lastError?.kind).toBe('fatal');
+  act(() => result.current.close());
+  expect(result.current.lastError?.kind).toBe('fatal');
   act(() => usePaymentStore.getState().releaseAttempt());
   expect(result.current.lastError).toBeNull();
   act(() => result.current.handleRetry());

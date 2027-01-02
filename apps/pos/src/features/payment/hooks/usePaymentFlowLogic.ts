@@ -153,7 +153,8 @@ export function usePaymentFlowLogic() {
   function close(): void {
     // S43 P0-1b — un fatal corrigé hors modal (ex: discount ré-autorisé au PIN) ne doit pas
     // réapparaître en bannière périmée au reopen. retryable/already_paid sont préservés.
-    setLastError((prev) => (prev?.kind === 'fatal' ? null : prev));
+    // Une tentative verrouillée garde la sienne : elle porte la sortie par manager.
+    setLastError((prev) => (prev?.kind === 'fatal' && activeAttempt === null ? null : prev));
     closeStore();
   }
 

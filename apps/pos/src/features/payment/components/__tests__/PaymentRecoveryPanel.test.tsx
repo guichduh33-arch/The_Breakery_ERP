@@ -10,6 +10,11 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase', () => ({ supabaseUrl: 'http://stub.local', supabase: { rpc } }));
 vi.mock('@/lib/accessToken', () => ({ getAccessToken: () => Promise.resolve('token') }));
 
+const outbox = vi.hoisted(() => ({ pending: [] as { id: string }[], setAside: [] as { intent: { id: string } }[] }));
+vi.mock('@/features/lan/offlineOutbox', () => ({
+  getPendingIntents: () => Promise.resolve(outbox.pending), getQuarantinedIntents: () => Promise.resolve(outbox.setAside),
+}));
+
 const cart = { items: [{ id: 'l1', product_id: 'p1', name: 'Cake', unit_price: 25_000, quantity: 1, modifiers: [] }], order_type: 'take_out' as const };
 const attempt: PaymentAttempt = {
   version: 1, state: 'unknown', reconciliationRequired: true, cart, tenders: [{ method: 'card', amount: 25_000 }], customer: null,
@@ -31,7 +36,7 @@ beforeEach(() => {
   usePaymentStore.getState().beginAttempt(attempt);
   usePaymentStore.getState().settleAttempt('unknown', true);
 });
-afterEach(() => { cleanup(); rpc.mockReset(); vi.unstubAllGlobals(); usePaymentStore.getState().reset(); });
+afterEach(() => { cleanup(); rpc.mockReset(); vi.unstubAllGlobals(); usePaymentStore.getState().reset(); outbox.pending = []; outbox.setAside = []; });
 
 describe('PaymentRecoveryPanel', () => {
   it('not recorded: brings the ticket back with a new payment key', async () => {
@@ -53,6 +58,19 @@ describe('PaymentRecoveryPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close this ticket' }));
     expect(useCartStore.getState().cart.items).toHaveLength(0);
     expect(usePaymentStore.getState().attempt).toBeNull();
+  });
+
+  it.each([
+    ['queued', () => { outbox.pending = [{ id: 'key-1' }]; }, /will sync by itself/],
+    ['refused by the ERP', () => { outbox.setAside = [{ intent: { id: 'key-1' } }]; }, /A manager must review it/],
+  ] as const)('an offline sale %s is never offered for payment again, even without network', async (_, hold, message) => {
+    hold();
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+    usePaymentStore.setState({ attempt: { ...attempt, offline: true } });
+    await check();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Return to payment' })).not.toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('a failed check releases nothing', async () => {
