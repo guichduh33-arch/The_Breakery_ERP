@@ -29,6 +29,11 @@ COMMENT ON TABLE public.released_payment_keys IS
   'Clés d''idempotence condamnées par reconcile_payment_attempt : plus aucune vente ne peut s''écrire avec elles. Accès par fonctions seulement.';
 ALTER TABLE public.released_payment_keys ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.released_payment_keys FROM PUBLIC, anon, authenticated;
+-- Défense PIN commune à toutes les tables publiques, en plus des ACL fermées.
+CREATE POLICY pin_session_required ON public.released_payment_keys
+ AS RESTRICTIVE FOR ALL TO authenticated
+ USING (public.request_has_active_pin_session_v1())
+ WITH CHECK (public.request_has_active_pin_session_v1());
 
 -- Le verrou est celui que prend reconcile_payment_attempt : l'écriture en cours
 -- se termine avant la réponse, ou bien elle lit la condamnation.
