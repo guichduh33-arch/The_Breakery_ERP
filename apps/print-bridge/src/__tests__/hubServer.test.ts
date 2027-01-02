@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { createHub, type HubHandle } from '../hub/hubServer.js';
@@ -221,5 +222,21 @@ describe('hub relay + buffer + catchup', () => {
       check();
     });
     expect(hub.presence()).toHaveLength(0);
+  });
+});
+
+describe('upgrade', () => {
+  it('drops an unreadable address and keeps serving', async () => {
+    await startHub();
+    await new Promise<void>((resolve, reject) => {
+      const socket = net.connect(port, '127.0.0.1', () => {
+        socket.write('GET // HTTP/1.1\r\nHost: hub\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+      });
+      socket.once('close', () => { resolve(); });
+      socket.once('error', reject);
+    });
+    const ws = connect();
+    await new Promise<void>((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+    ws.terminate();
   });
 });

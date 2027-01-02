@@ -12,6 +12,9 @@ import { createHub } from './hub/hubServer.js';
 import { HubRingBuffer } from './hub/ringBuffer.js';
 import { startCloudSync } from './hub/cloudSync.js';
 import { reachablePrinterCodes } from './hub/printerPresence.js';
+import { probeTcp } from './scan.js';
+import { PrinterQueue } from './printerQueue.js';
+import { readTls, watchTls } from './security/tlsReload.js';
 
 const config = loadConfig();
 const identityPath = new URL('./release-identity.json', import.meta.url);
@@ -23,6 +26,7 @@ if (!config.tlsCert || !config.tlsKey || config.allowedOrigins.length === 0)
 if (config.hubCloudUrl && !config.hubCloudUrl.startsWith('https://'))
   throw new Error('Cloud URL must use HTTPS');
 const registry = new DeviceRegistry(config.registryFile, config.hubCloudUrl ?? '');
+const queue = new PrinterQueue();
 const hub = createHub({
   registry,
   allowedOrigins: config.allowedOrigins,
@@ -33,7 +37,8 @@ const cloudSync =
     ? startCloudSync({
         presentCodes: async () => [
           ...hub.presence().map((d) => d.device_code),
-          ...await reachablePrinterCodes(registry.printers()),
+          ...await reachablePrinterCodes(registry.printers(), (ip, port, timeout) => queue.run({ ip_address: ip, port }, () => probeTcp(ip, port, timeout)),
+            undefined, (printer) => queue.isBusy(printer)),
         ],
         url: config.hubCloudUrl,
         secret: config.hubCloudSecret,
@@ -45,20 +50,16 @@ const app = createApp({
   config,
   send: sendToPrinter,
   kick: kickDrawer,
+  queue,
   hub,
   registry,
   ...(cloudSync !== undefined ? { cloudSync } : {}),
 });
 void cloudSync?.tick();
 
-const server = https.createServer(
-  {
-    cert: fs.readFileSync(config.tlsCert),
-    key: fs.readFileSync(config.tlsKey),
-    minVersion: 'TLSv1.2',
-  },
-  app,
-);
+const tlsFiles = { cert: config.tlsCert, key: config.tlsKey };
+const server = https.createServer(readTls(tlsFiles), app);
+watchTls(server, tlsFiles);
 server.on('upgrade', hub.handleUpgrade);
 
 server.listen(config.port, () => {

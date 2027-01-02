@@ -37,8 +37,9 @@ anonyme.
 Un certificat que les navigateurs des terminaux n'acceptent pas bloque tout :
 la caisse ne charge pas, les tablettes ne joignent pas le bus. Un certificat
 public pour le nom servi évite d'installer une autorité sur chaque terminal.
-Son renouvellement est une tâche à part, à relever comme telle : le pont ne
-relit les fichiers TLS qu'au démarrage.
+Son renouvellement est une tâche à part, à relever comme telle. Le pont relit
+les fichiers TLS chaque minute et garde l'ancien certificat si le nouveau est
+inutilisable ; une version antérieure à cette relecture exige un redémarrage.
 
 ## 2. Disposer les fichiers
 
@@ -193,4 +194,5 @@ appairés. Ce relevé ne contient ni secret, ni code d'activation, ni clé.
   automatisée : l'installateur de [shop-install](shop-install.md) ne fait que
   mettre à jour un lanceur existant.
 - Le renouvellement du certificat reste une tâche distincte ; son succès ne
-  prouve pas que le pont sert le nouveau certificat avant son redémarrage.
+  prouve pas que le pont sert le nouveau certificat : vérifier la date
+  d'expiration reçue par un terminal.
