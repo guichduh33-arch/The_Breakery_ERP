@@ -69,6 +69,12 @@ export function clearMockPrintBuffer(): void {
   _mockBuffer = [];
 }
 
+/**
+ * Le bridge attend l'imprimante jusqu'à 5 s et passe les travaux un par un. Couper
+ * avant sa réponse ferait annoncer un échec pour un tiroir ou un ticket servi.
+ */
+const PRINT_TIMEOUT_MS = 8000;
+
 export async function checkPrintServer(): Promise<boolean> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 2000);
@@ -99,7 +105,7 @@ export async function printReceipt(
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), PRINT_TIMEOUT_MS);
   try {
     const body = printer ? JSON.stringify({ ...payload, printer }) : JSON.stringify(payload);
     const res = await fetch(`${getPrintServerUrl()}/print/receipt`, {
@@ -122,7 +128,7 @@ export async function printReceipt(
 
 export async function openCashDrawer(): Promise<{ success: boolean; error?: string }> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2000);
+  const timeout = setTimeout(() => controller.abort(), PRINT_TIMEOUT_MS);
   try {
     const res = await fetch(`${getPrintServerUrl()}/drawer/open`, {
       method: 'POST',
@@ -156,7 +162,7 @@ export async function printStationTicket(
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), PRINT_TIMEOUT_MS);
   try {
     const res = await fetch(`${getPrintServerUrl()}/print/ticket`, {
       method: 'POST',

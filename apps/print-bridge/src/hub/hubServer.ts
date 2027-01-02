@@ -68,6 +68,11 @@ function isAllowedIp(ip: string): boolean {
   return ip === '::1' || isPrivateIpv4(ip);
 }
 
+/** Adresse illisible = adresse inconnue. */
+function pathnameOf(url: string | undefined): string | null {
+  try { return new URL(url ?? '/', 'http://hub.local').pathname; } catch { return null; }
+}
+
 export function createHub(opts: HubOptions): HubHandle {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   const clients = new Map<WebSocket, ClientState>();
@@ -207,8 +212,9 @@ export function createHub(opts: HubOptions): HubHandle {
 
   return {
     handleUpgrade(req, socket, head) {
-      const url = new URL(req.url ?? '/', 'http://hub.local');
-      if (url.pathname !== '/ws') {
+      // Une coupure pendant l'échange ne concerne que ce socket, pas le hub.
+      socket.on('error', () => { socket.destroy(); });
+      if (pathnameOf(req.url) !== '/ws') {
         socket.destroy();
         return;
       }

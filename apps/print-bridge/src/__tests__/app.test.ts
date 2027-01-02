@@ -381,6 +381,12 @@ describe('POS SPA serving (POS_DIST_DIR)', () => {
     expect(asset.status).toBe(200);
   });
 
+  it('a missing build file is a 404, never the page', async () => {
+    const res = await request(spaApp()).get('/assets/old-build.js');
+    expect(res.status).toBe(404);
+    expect(res.text).not.toContain('POS SPA');
+  });
+
   it('falls back to index.html on unknown GET routes (client routing)', async () => {
     const res = await request(spaApp()).get('/pos/checkout');
     expect(res.status).toBe(200);

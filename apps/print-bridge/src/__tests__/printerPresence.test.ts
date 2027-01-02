@@ -12,4 +12,11 @@ describe('reachablePrinterCodes', () => {
     expect(probe).toHaveBeenCalledTimes(2);
     expect(probe).toHaveBeenCalledWith('192.168.1.8', 9100, 1_500);
   });
+
+  it('does not disturb a printer that is printing', async () => {
+    const probe = vi.fn(() => Promise.resolve(null));
+    await expect(reachablePrinterCodes([{ code: 'PRN-CASHIER', ip_address: '192.168.1.8', port: 9100 }], probe, 1_500, () => true))
+      .resolves.toEqual(['PRN-CASHIER']);
+    expect(probe).not.toHaveBeenCalled();
+  });
 });

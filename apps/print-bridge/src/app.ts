@@ -12,6 +12,7 @@ import { probeTcp as realProbe, scanHosts as realScan, hostsForPrefix } from './
 import { renderReceipt } from './render/receipt.js';
 import { renderStationTicket } from './render/stationTicket.js';
 import type { sendToPrinter, kickDrawer } from './transport.js';
+import { PrinterQueue } from './printerQueue.js';
 import type { HubHandle } from './hub/hubServer.js';
 import { DISABLED_CLOUD_SYNC_STATUS, type CloudSyncHandle } from './hub/cloudSync.js';
 import type { DeviceRegistry, LanPermission } from './security/deviceRegistry.js';
@@ -27,6 +28,8 @@ export interface AppDeps {
   config: BridgeConfig;
   send: typeof sendToPrinter;
   kick: typeof kickDrawer;
+  /** Partagée avec la sonde de présence du hub. */
+  queue?: PrinterQueue;
   probe?: typeof realProbe;
   scan?: typeof realScan;
   hub?: HubStatusSource;
@@ -67,11 +70,17 @@ function isValidPrinterTarget(target: PrinterTarget): boolean {
   );
 }
 
+/** Vrai dès que l'appelant a raccroché sans attendre la réponse. */
+function abandoned(res: express.Response): () => boolean {
+  return () => res.destroyed && !res.writableEnded;
+}
+
 export function createApp({
   releaseSha,
   config,
   send,
   kick,
+  queue = new PrinterQueue(),
   probe = realProbe,
   scan = realScan,
   hub,
@@ -177,7 +186,7 @@ export function createApp({
       res.status(400).json({ success: false, error: 'no_receipt_printer_configured' });
       return;
     }
-    send(target, (p) => renderReceipt(p, body))
+    queue.run(target, () => send(target, (p) => renderReceipt(p, body)), abandoned(res))
       .then(() => res.json({ success: true }))
       .catch((err: Error) => res.status(502).json({ success: false, error: err.message }));
   });
@@ -207,7 +216,7 @@ export function createApp({
       res.status(400).json({ success: false, error: 'invalid_wifi_code' });
       return;
     }
-    send(printer, (p) => renderStationTicket(p, payload))
+    queue.run(printer, () => send(printer, (p) => renderStationTicket(p, payload)), abandoned(res))
       .then(() => res.json({ success: true }))
       .catch((err: Error) => res.status(502).json({ success: false, error: err.message }));
   });
@@ -217,7 +226,8 @@ export function createApp({
       res.status(400).json({ success: false, error: 'no_receipt_printer_configured' });
       return;
     }
-    kick(config.receiptPrinter)
+    const printer = config.receiptPrinter;
+    queue.run(printer, () => kick(printer), abandoned(res))
       .then(() => res.json({ success: true }))
       .catch((err: Error) => res.status(502).json({ success: false, error: err.message }));
   });
@@ -256,7 +266,7 @@ export function createApp({
         }
         const portRaw = Number(req.query.port);
         const port = Number.isInteger(portRaw) && portRaw > 0 && portRaw <= 65535 ? portRaw : 9100;
-        const latencyMs = await probe(ip, port, 1500);
+        const latencyMs = await queue.run({ ip_address: ip, port }, () => probe(ip, port, 1500), abandoned(res));
         res.json(latencyMs === null ? { reachable: false } : { reachable: true, latencyMs });
       } catch (err) {
         res.status(502).json({ error: (err as Error).message });
@@ -272,6 +282,9 @@ export function createApp({
     const distDir = path.resolve(config.posDistDir);
     const indexHtml = path.join(distDir, 'index.html');
     app.use(express.static(distDir));
+    // Un fichier de build absent est une erreur, pas une page : rendre index.html
+    // ferait échouer la caisse sur un type de fichier inattendu.
+    app.get('/assets/*', (_req, res) => { res.status(404).json({ error: 'asset_not_found' }); });
     app.get('*', (_req, res) => {
       res.sendFile(indexHtml, (err) => {
         if (err !== undefined && !res.headersSent) {
